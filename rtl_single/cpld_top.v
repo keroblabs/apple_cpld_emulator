@@ -47,9 +47,7 @@ module cpld_top(
     input           CAS_IN,
     input           SW0,
     input           SW1,
-
-    input           PDL0,
-    input           PDL1
+    input           SW2
 );
 
 assign          DATA          = CPU_RW ? dbus_out : 8'bzzzzzzzz;
@@ -73,6 +71,11 @@ wire            C01X_N;
 wire            C06X_N;
 wire            C0FX_N;
 
+wire            PDL0;
+wire            PDL1;
+wire            PDL2;
+wire            PDL3;
+
 wire [7:0]      reg_wr_data;
 
 wire  [6:0]     reg_kbd_data;
@@ -86,6 +89,10 @@ wire            reg_kbd_pending_set;
 wire            reg_wr_pending_state;
 wire            reg_rd_pending_state;
 wire            kbd_pending_wire;
+wire  [7:0]     reg_paddle_0;
+wire  [7:0]     reg_paddle_1;
+wire  [7:0]     reg_paddle_2;
+wire  [7:0]     reg_paddle_3;
 
 wire            EXP16_BANK;
 wire            EXP16_RAM;
@@ -101,6 +108,23 @@ wire            SW_SLOT3ROM;
 wire            SW_80STORE;
 
 wire            C0XX_N;
+
+paddle_block u_paddle_block (
+    .PHI_0              (PHI_0),
+    .RESET              (RESET),
+
+    .PDL_STROBE_n       (PDL_STROBE_n),
+
+    .PDL_VALUE_0        (reg_paddle_0),
+    .PDL_VALUE_1        (reg_paddle_1),
+    .PDL_VALUE_2        (reg_paddle_2),
+    .PDL_VALUE_3        (reg_paddle_3),
+
+    .PDL0               (PDL0),
+    .PDL1               (PDL1),
+    .PDL2               (PDL2),
+    .PDL3               (PDL3)
+);
 
 io_common u_io_common (
     // Inputs
@@ -150,9 +174,12 @@ io_common u_io_common (
     .CAS_IN             (CAS_IN),
     .SW0                (SW0),
     .SW1                (SW1),
+    .SW2                (SW2),
 
     .PDL0               (PDL0),
-    .PDL1               (PDL1)
+    .PDL1               (PDL1),
+    .PDL2               (PDL2),
+    .PDL3               (PDL3)
 );
 
 iomem_block iomem_instance (
@@ -192,6 +219,7 @@ iomem_block iomem_instance (
 );
 
 spi_iface u_spi_iface (
+    .reset                  (RESET),
     .spi_cs                 (spi_cs),
     .spi_clk                (spi_clk),
     .spi_mosi               (spi_mosi),
@@ -201,6 +229,10 @@ spi_iface u_spi_iface (
 
     .reg_rd_data            (reg_rd_data),
     .reg_kbd_data           (reg_kbd_data),
+    .reg_paddle_0           (reg_paddle_0),
+    .reg_paddle_1           (reg_paddle_1),
+    .reg_paddle_2           (reg_paddle_2),
+    .reg_paddle_3           (reg_paddle_3),
 
     .reg_wr_pending_clr     (reg_wr_pending_clr),
 

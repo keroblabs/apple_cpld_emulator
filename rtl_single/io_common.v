@@ -45,9 +45,12 @@ module io_common (
     input           CAS_IN,
     input           SW0,
     input           SW1,
+    input           SW2,
 
     input           PDL0,
-    input           PDL1
+    input           PDL1,
+    input           PDL2,
+    input           PDL3
 );
 
 assign      DHIRES_state_n   = DHIRES_state_wire;
@@ -166,11 +169,11 @@ TTL_ls251 my_ls251_c06x (
     .D0     (CAS_IN),
     .D1     (SW0),
     .D2     (SW1),
-    .D3     (1'b0), //SW2),
+    .D3     (SW2),
     .D4     (PDL0),
     .D5     (PDL1),
-    .D6     (1'b0), //PDL2),
-    .D7     (1'b0), //PDL3),
+    .D6     (PDL2),
+    .D7     (PDL3),
 
     .ADDR   (ADDR[2:0]),
     .ENABLE (C06X),
