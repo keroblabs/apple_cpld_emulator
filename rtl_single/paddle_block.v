@@ -55,16 +55,16 @@ begin
             end     
 
             PADDLE_STATE_CHARGE: begin
-                if (paddle_count >= PDL_VALUE_0) begin
+                if (paddle_count == PDL_VALUE_0) begin
                     PDL0 <= FALSE;
                 end 
-                if (paddle_count >= PDL_VALUE_1) begin
+                if (paddle_count == PDL_VALUE_1) begin
                     PDL1 <= FALSE;
                 end
-                if (paddle_count >= PDL_VALUE_2) begin
+                if (paddle_count == PDL_VALUE_2) begin
                     PDL2 <= FALSE;
                 end
-                if (paddle_count >= PDL_VALUE_3) begin
+                if (paddle_count == PDL_VALUE_3) begin
                     PDL3 <= FALSE;
                 end
 

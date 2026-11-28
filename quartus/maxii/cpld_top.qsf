@@ -24,3 +24,4 @@ set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls138_2.v
 set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls251.v
 set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls251_2.v
 set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls259.v
+set_global_assignment -name VERILOG_FILE ../../rtl_single/paddle_block.v
