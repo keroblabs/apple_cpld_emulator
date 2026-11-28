@@ -1,6 +1,11 @@
 module cpld_top(
     input           RESET,
+`ifdef VERILATOR_RUN
+    // Preserve the emulator's existing cycle scheduler and model ABI.
     input           PHI_0,
+`else
+    input           CLK_14M,
+`endif
     input           CPU_RW,
     input  [15:0]   ADDR,
 
@@ -50,6 +55,15 @@ module cpld_top(
 assign          DATA          = CPU_RW ? dbus_out : 8'bzzzzzzzz;
 assign          dbus_in       = DATA; //  CPU_RW ? 8'd0 : DATA;
 assign          DATA_EN_N     = dbus_en;
+
+`ifndef VERILATOR_RUN
+// Hardware: the oscillator drives a free-running, registered CPU clock.
+wire            PHI_0;
+clock_block u_clock_block (
+    .CLK_14M         (CLK_14M),
+    .PHI_0           (PHI_0)
+);
+`endif
 
 assign          PHIO_0        = PHI_0 & DMA_N;
 assign          BUS_N         = ~DMA_N;

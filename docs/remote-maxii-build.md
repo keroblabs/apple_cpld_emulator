@@ -14,16 +14,22 @@ This is **separate** from the working ATF1508ASV scripts described by [remote-rt
 | `bash scripts/build-maxii.sh epm570` | `EPM570T100C5` | Compact | Higher-logic fallback |
 | `bash scripts/build-maxii.sh epm570t144 full` | `EPM570T144C5` | Full | Higher-pin-count fallback |
 
-The existing single-chip `rtl_single/cpld_top.v` deliberately omits SW2, PDL2 and PDL3 and ties their C06x inputs low. It exposes **64 logical I/O signals** in compact mode and **76** in full mode; neither count proves a particular package can fit. Check the real development board's part marking and pin availability before assigning pads.
+The current single-chip `rtl_single/cpld_top.v` implements four internal paddle timers and three SPI-controlled buttons. The pre-clock-divider EPM570 compact fitting result reported on 2026-11-28 was 320/570 LEs and 60/76 I/O pins. The clock change replaces an input rather than adding a pin; refit to confirm. Check the real development board's part marking and pin availability before assigning pads.
 
 ## Tracked project inputs
 
 `quartus/maxii/cpld_top.qpf`: project revision.
 `quartus/maxii/cpld_top.qsf`: top entity, MAX II family, explicit source list, output directory and experimental SDC, **without any invented PCB pin assignments**.
-`quartus/maxii/cpld_top.sdc`: illustrative 1 MHz PHI_0 and 125 kHz SPI SCK clocks matching prior digital phase-sweep assumptions; this is **not** verified physical clock/timing sign-off.
+`quartus/maxii/cpld_top.sdc`: nominal 14.318180 MHz oscillator, generated /14 PHI_0 and illustrative 125 kHz SPI SCK; this is **not** verified physical clock/timing sign-off.
 `quartus/maxii/configure.tcl`: sets exact target part and optional `FULL_MMU_ADDR` macro inside an **isolated copy** of the project.
 
 All RTL is taken from `rtl_single/*.v`. No old MMU/IOU tops, `obj_dir`, ignored EDIF, JED or historic fitter artifacts are inputs.
+
+## On-board CPU clock
+
+The hardware top takes `CLK_14M` instead of the former `PHI_0` input. `clock_block.v` toggles its registered output every seven oscillator cycles: 1.022727 MHz nominal, 50% duty cycle. All existing PHI_0 consumers use the internal generated clock. `PHIO_0` remains the existing DMA-gated CPU clock output (`PHI_0 & DMA_N`); no additional pin is needed. The divider is free-running through active-low RESET, so the existing synchronous reset logic receives clock edges. MAX II power-up-low registers establish the initial phase. The fixed divide-by-14 does not reproduce the original Apple's video-related stretched cycles.
+
+The existing `rtl_single/build.sh` defines `VERILATOR_RUN`; that configuration deliberately retains the direct `PHI_0` input and the C++ scheduler, so the emulator interface and SPI scheduling do not change. The hardware divider is tested separately with `bash tests/test_clock_block.sh` (Icarus or timing-capable Verilator). Rebuild the Quartus target and inspect clock recognition, clock routing, and timing; the eventual board should place `CLK_14M` on a suitable global clock pin. No final PCB pin assignments are made.
 
 ## Prerequisites
 
