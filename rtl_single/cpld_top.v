@@ -44,10 +44,7 @@ module cpld_top(
     output          AN3,
 
     input           VIDEO_VLB,
-    input           CAS_IN,
-    input           SW0,
-    input           SW1,
-    input           SW2
+    input           CAS_IN
 );
 
 assign          DATA          = CPU_RW ? dbus_out : 8'bzzzzzzzz;
@@ -75,6 +72,10 @@ wire            PDL0;
 wire            PDL1;
 wire            PDL2;
 wire            PDL3;
+
+wire            reg_sw0;
+wire            reg_sw1;
+wire            reg_sw2;
 
 wire [7:0]      reg_wr_data;
 
@@ -172,9 +173,9 @@ io_common u_io_common (
     .KBD_PENDING_IN     (kbd_pending_wire),
     .VIDEO_VLB          (VIDEO_VLB),
     .CAS_IN             (CAS_IN),
-    .SW0                (SW0),
-    .SW1                (SW1),
-    .SW2                (SW2),
+    .SW0                (reg_sw0),
+    .SW1                (reg_sw1),
+    .SW2                (reg_sw2),
 
     .PDL0               (PDL0),
     .PDL1               (PDL1),
@@ -233,6 +234,9 @@ spi_iface u_spi_iface (
     .reg_paddle_1           (reg_paddle_1),
     .reg_paddle_2           (reg_paddle_2),
     .reg_paddle_3           (reg_paddle_3),
+    .reg_sw0                (reg_sw0),
+    .reg_sw1                (reg_sw1),
+    .reg_sw2                (reg_sw2),
 
     .reg_wr_pending_clr     (reg_wr_pending_clr),
 

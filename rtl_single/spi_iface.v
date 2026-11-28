@@ -14,6 +14,9 @@ module spi_iface (
     output [7:0]    reg_paddle_1,
     output [7:0]    reg_paddle_2,
     output [7:0]    reg_paddle_3,
+    output reg      reg_sw0,
+    output reg      reg_sw1,
+    output reg      reg_sw2,
 
     output reg      reg_wr_pending_clr,
 
@@ -99,6 +102,9 @@ always @(posedge spi_clk) begin
         reg_paddle_1_int <= 8'd200;
         reg_paddle_2_int <= 8'd70;
         reg_paddle_3_int <= 8'd90;
+        reg_sw0 <= 1'b0;
+        reg_sw1 <= 1'b0;
+        reg_sw2 <= 1'b0;
     end else begin
         if (spi_cs) begin
             bit_count_r <= 4'd0;
@@ -122,6 +128,11 @@ always @(posedge spi_clk) begin
                     // Selector 5 is reserved for SPI_REGISTER_NONE status polls.
                     5'd6: reg_paddle_2_int <= rx_shifter_x[7:0];
                     5'd7: reg_paddle_3_int <= rx_shifter_x[7:0];
+                    5'd8: begin
+                        reg_sw0 <= rx_shifter_x[0];
+                        reg_sw1 <= rx_shifter_x[1];
+                        reg_sw2 <= rx_shifter_x[2];
+                        end
                     default: begin
                     end
                 endcase
