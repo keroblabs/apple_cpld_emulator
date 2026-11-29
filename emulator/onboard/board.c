@@ -49,7 +49,6 @@ const static uint8_t disk_drive_fw[256] =
 static timer_data_t benchmark_ms;
 
 static rtl_access_t rtl_context;
-static rtl_video_t  rtl_video;
 
 static cpld_data_t cpld_model;
 
@@ -137,8 +136,6 @@ void board_startup( void )
 
     mmu_controller_init();
 
-    video_rtl_init( &rtl_video, TRUE );
-
     spi_controller_init();
     iomem_controller_init();
 
@@ -147,18 +144,6 @@ void board_startup( void )
     cpld_model.IOU.spi_slave_state = SPI_SLAVE_STATE_IDLE;
 
     cpld_model.MMU.C0XX_N = TRUE;
-}
-
-void board_video_execute( void )
-{
-    video_rtl_dma_pixels( &rtl_video );
-    
-    if( rtl_video.bus_mode == Video_State_BusRead )
-    {
-        rtl_video.data_xfer = mmu_controller_read_16( rtl_video.addr_req );
-    }
-    
-    video_rtl_dma_complete( &rtl_video );
 }
 
 void board_execute( void )

@@ -112,8 +112,13 @@ static void memory_map_hires2( bool_t * ram_switch, mmu_data_t * mmu )
 
 uint16_t mmu_controller_read_16( uint32_t address )
 {
+    tthread_mutex_lock( vram_mutex );
+
     uint16_t * video_ram_16 = ( uint16_t * )video_ram_memory;
-    return video_ram_16[ address & 0x0FFFF ];
+    uint16_t ret = video_ram_16[ address & 0x0FFFF ];
+    
+    tthread_mutex_unlock( vram_mutex );
+    return ret;
 }
 
 void mmu_controller_set_io_handler( uint8_t page, io_addr_t io_read, io_addr_t io_write )

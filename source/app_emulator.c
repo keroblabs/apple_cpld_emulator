@@ -10,7 +10,9 @@
 #include "heap_mngr.h"
 #include "timer.h"
 //#include "rtl_self_test.h"
+
 #include "sdl_main.h"
+#include "rtl_video.h"
 
 #include "keyboard_controller.h"
 #include "rom_backing.h"
@@ -26,9 +28,13 @@ static void * video_thread;
 
 static void video_thread_handler( void )
 {
+    rtl_video_t  rtl_video;
+
+    video_rtl_init( &rtl_video, TRUE );
+
     while( sdl_is_running() )
     {
-        board_video_execute();
+        video_rtl_dma_pixels( &rtl_video );
         //tthread_sleep_usecs( 1 );
     }
 }

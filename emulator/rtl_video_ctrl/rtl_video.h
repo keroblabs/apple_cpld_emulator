@@ -85,7 +85,6 @@ typedef struct rtl_video_t_
 
 void video_rtl_init( rtl_video_t * state, bool_t zoom );
 void video_rtl_dma_pixels( rtl_video_t * state );
-void video_rtl_dma_complete( rtl_video_t * state );
 
 uint32_t video_rtl_benchmark_read( void );
 

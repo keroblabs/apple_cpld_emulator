@@ -107,7 +107,6 @@ typedef struct spi_data_t_
 
 void board_startup( void );
 void board_execute( void );
-void board_video_execute( void );
 
 uint8_t board_spi_data_exchange( uint8_t addr, uint8_t data_in, uint8_t * data_out );
 bool_t board_spi_check_complete( uint8_t id, spi_data_t * spi_resp );
