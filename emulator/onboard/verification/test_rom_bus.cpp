@@ -5,15 +5,14 @@
 #include "rom_backing.h"
 #include "rtl_model.h"
 #include "rtl_interface.h"
-#include "ram_bus_hw.h"
 #include <fstream>
 
 extern "C" {
 #include "disc_drive.h"
 }
 
-// The video mirror and disk media are outside this test. Observe the
-// controller's slot-6 I/O handoff without touching a disk image.
+// The memory controller is independent of the video subsystem. Stub disk
+// media only to observe the slot-6 I/O handoff without touching a disk image.
 static unsigned floppy_reads;
 extern "C" void disc_drive_init(void) {}
 extern "C" void disc_process(uint64_t) {}
@@ -22,8 +21,6 @@ extern "C" uint8_t disc_io_access(uint8_t, uint8_t, bool_t write)
     floppy_reads += !write;
     return 0x6E;
 }
-
-uint8_t ram_bus_hw_access(uint32_t, uint8_t, bool_t) { return 0; }
 
 static unsigned checks;
 static unsigned failures;
