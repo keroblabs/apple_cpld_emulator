@@ -163,10 +163,8 @@ static void * rtl_video_mutex;
 
 static bool_t is_video_backtrace( rtl_video_t * state )
 {
-    state->back_trace = (   ( state->pixel_cntx < SCREEN_APPLE_MARGIN )
-                         || ( state->pixel_cntx >= ( SCREEN_WIDTH - SCREEN_APPLE_MARGIN ) ) );
-    
-    return state->back_trace;
+    return (   ( state->pixel_cntx < SCREEN_APPLE_MARGIN )
+               || ( state->pixel_cntx >= ( SCREEN_WIDTH - SCREEN_APPLE_MARGIN ) ) );
 }
 
 static void video_dma_backtrace( rtl_video_t * state )
@@ -184,40 +182,44 @@ static void video_dma_text_pixels( rtl_video_t * state )
     uint32_t addr = state->scan_addr + state->addr_posx;
     uint16_t posy = state->addr_posy - SCREEN_APPLE_TOP_MARGIN;
     uint8_t  bit_cnt;
+    uint32_t temp_pixel = 0;
 
-    state->data_xfer = VRAM_READ_16( addr );
+    uint8_t video_char_1 = 0;
+    uint8_t video_char_2 = 0;
+
+    uint8_t reg_colour = RAM_SW_SWITCH( SW_REG_SCREEN_COLOUR );
+    uint16_t foreground_colour = pixel_lores[ reg_colour >> 4 ];
+    uint16_t background_colour = pixel_lores[ reg_colour & 0x0F ];
+    
+    uint32_t data_xfer = VRAM_READ_16( addr );
 
     if( state->sw_80col )
     {
-        state->video_char_1 = ( state->data_xfer >> 8 ) & 0x0FF;
-        state->video_char_2 = state->data_xfer & 0x0FF;
+        video_char_1 = ( data_xfer >> 8 ) & 0x0FF;
+        video_char_2 = data_xfer & 0x0FF;
 
         uint32_t char_map_addr;
 
         // 80 col - decode main char map first
-        char_map_addr = ( state->char_addr + ( state->video_char_2 << 3 ) + ( posy & 0x07 ) );
-        state->temp_pixel = char_map[ char_map_addr ];
+        char_map_addr = ( state->char_addr + ( video_char_2 << 3 ) + ( posy & 0x07 ) );
+        temp_pixel = char_map[ char_map_addr ];
 
         // get next pixel map
-        char_map_addr = ( state->char_addr + ( state->video_char_1 << 3 ) + ( posy & 0x07 ) );
-        state->temp_pixel = ( state->temp_pixel << 7 ) | char_map[ char_map_addr ];
+        char_map_addr = ( state->char_addr + ( video_char_1 << 3 ) + ( posy & 0x07 ) );
+        temp_pixel = ( temp_pixel << 7 ) | char_map[ char_map_addr ];
     }
     else
     {
         // 40 col, store main char 1
-        uint32_t char_map_addr = ( state->char_addr + ( ( state->data_xfer & 0x0FF ) << 3 ) + ( posy & 0x07 ) );
+        uint32_t char_map_addr = ( state->char_addr + ( ( data_xfer & 0x0FF ) << 3 ) + ( posy & 0x07 ) );
         uint8_t char_xfer = char_map[ char_map_addr ];
-        state->temp_pixel = expand_byte[ char_xfer & 0x0F ] | ( expand_byte[ char_xfer >> 4 ] << 8 );
+        temp_pixel = expand_byte[ char_xfer & 0x0F ] | ( expand_byte[ char_xfer >> 4 ] << 8 );
     }
 
     for( bit_cnt = 0; bit_cnt < 14; bit_cnt++ )
-    {
-        uint8_t text_index =   ( state->temp_pixel & 0x01 )
-                                ? ( RAM_SW_SWITCH( SW_REG_SCREEN_COLOUR ) >> 4 )
-                                : ( RAM_SW_SWITCH( SW_REG_SCREEN_COLOUR ) & 0x0F );
-        
-        state->vid_buffer[ state->pixel_cntx ] = pixel_lores[ text_index ];  // pixel_mono[ local_pixel & 0x01 ];
-        state->temp_pixel >>= 1;
+    {        
+        state->vid_buffer[ state->pixel_cntx ] = ( temp_pixel & 0x01 ) ? foreground_colour : background_colour;
+        temp_pixel >>= 1;
         state->pixel_cntx++;
     }
     
@@ -229,43 +231,45 @@ static void video_dma_lores_pixels( rtl_video_t * state )
     uint8_t bit_cnt;
     uint32_t addr = state->scan_addr + state->addr_posx;
     uint16_t posy = state->addr_posy - SCREEN_APPLE_TOP_MARGIN;
+    
+    uint8_t video_char_1 = 0;
+    uint8_t video_char_2 = 0;
 
-    state->data_xfer = VRAM_READ_16( addr );
+    uint32_t data_xfer = VRAM_READ_16( addr );
 
     if( state->sw_dhires )
     {
         // 80 col, split 16 bits
-        state->video_char_1 = state->data_xfer >> 8;
-        state->video_char_2 = state->data_xfer & 0x0FF;
+        video_char_1 = data_xfer >> 8;
+        video_char_2 = data_xfer & 0x0FF;
     }
     else
     {
         // 40 col, store in both slots
-        state->video_char_1 = state->data_xfer;
-        state->video_char_2 = state->data_xfer;
+        video_char_1 = data_xfer;
+        video_char_2 = data_xfer;
     }
 
     if( posy & 0x04 )
     {
-        state->video_char_1 >>= 4;
-        state->video_char_2 >>= 4;
+        video_char_1 >>= 4;
+        video_char_2 >>= 4;
     }
     else
     {
-        state->video_char_1 &= 0x0F;
-        state->video_char_2 &= 0x0F;
+        video_char_1 &= 0x0F;
+        video_char_2 &= 0x0F;
     }
     
     for( bit_cnt = 0; bit_cnt < 7; bit_cnt++ )
     {
-        state->vid_buffer[ state->pixel_cntx     ] = pixel_lores[ state->video_char_1 ];
-        state->vid_buffer[ state->pixel_cntx + 7 ] = pixel_lores[ state->video_char_2 ];
+        state->vid_buffer[ state->pixel_cntx     ] = pixel_lores[ video_char_1 ];
+        state->vid_buffer[ state->pixel_cntx + 7 ] = pixel_lores[ video_char_2 ];
         state->pixel_cntx++;
     }
     
     state->pixel_cntx += 7;
     state->addr_posx++;
-    state->bus_mode = Video_State_Done;
 }
 
 static void video_dma_hires_pixels( rtl_video_t * state )
@@ -273,11 +277,11 @@ static void video_dma_hires_pixels( rtl_video_t * state )
     uint32_t addr = state->scan_addr + state->addr_posx;
     uint8_t bit_cnt;
 
-    state->data_xfer = VRAM_READ_16( addr );
+    uint32_t data_xfer = VRAM_READ_16( addr );
 
     for( bit_cnt = 0; bit_cnt < 7; bit_cnt++ )
     {
-        if( ( state->data_xfer & ( 1 << bit_cnt ) ) )
+        if( ( data_xfer & ( 1 << bit_cnt ) ) )
         {
             if(    ( state->pixel_cntx >= ( SCREEN_APPLE_MARGIN + 2 ) )
                 && ( state->vid_buffer[ state->pixel_cntx - 2 ] != pixel_mono[0] ) )
@@ -289,8 +293,8 @@ static void video_dma_hires_pixels( rtl_video_t * state )
             }
             else
             {
-                state->vid_buffer[ state->pixel_cntx     ] = pixel_colour[ ( ( state->data_xfer >> 6 ) & 0x02 ) | ( ( state->pixel_cntx >> 1 ) & 0x01 ) ];
-                state->vid_buffer[ state->pixel_cntx + 1 ] = pixel_colour[ ( ( state->data_xfer >> 6 ) & 0x02 ) | ( ( state->pixel_cntx >> 1 ) & 0x01 ) ];
+                state->vid_buffer[ state->pixel_cntx     ] = pixel_colour[ ( ( data_xfer >> 6 ) & 0x02 ) | ( ( state->pixel_cntx >> 1 ) & 0x01 ) ];
+                state->vid_buffer[ state->pixel_cntx + 1 ] = pixel_colour[ ( ( data_xfer >> 6 ) & 0x02 ) | ( ( state->pixel_cntx >> 1 ) & 0x01 ) ];
             }
 
             if(    ( state->pixel_cntx >= ( SCREEN_APPLE_MARGIN + 4 ) )
@@ -311,29 +315,30 @@ static void video_dma_hires_pixels( rtl_video_t * state )
     }
     
     state->addr_posx++;
-    state->bus_mode = Video_State_Done;
 }
 
 static void video_dma_dhires_pixel( rtl_video_t * state )
 {
     uint32_t addr = state->scan_addr + state->addr_posx;
     uint8_t bit_cnt;
-    
-    state->data_xfer = VRAM_READ_16( addr );
 
-    state->video_char_1 = state->data_xfer >> 8;
-    state->video_char_2 = state->data_xfer & 0x0FF;
+    uint8_t video_char_1 = 0;
+    uint8_t video_char_2 = 0;
+
+    uint32_t data_xfer = VRAM_READ_16( addr );
+
+    video_char_1 = data_xfer >> 8;
+    video_char_2 = data_xfer & 0x0FF;
             
     for( bit_cnt = 0; bit_cnt < 7; bit_cnt++ )
     {
-        state->vid_buffer[ state->pixel_cntx     ] = pixel_mono[ ( state->video_char_1 >> bit_cnt ) & 0x01 ];
-        state->vid_buffer[ state->pixel_cntx + 7 ] = pixel_mono[ ( state->video_char_2 >> bit_cnt ) & 0x01 ];
+        state->vid_buffer[ state->pixel_cntx     ] = pixel_mono[ ( video_char_1 >> bit_cnt ) & 0x01 ];
+        state->vid_buffer[ state->pixel_cntx + 7 ] = pixel_mono[ ( video_char_2 >> bit_cnt ) & 0x01 ];
         state->pixel_cntx++;
     }
     
     state->pixel_cntx += 7;
     state->addr_posx++;
-    state->bus_mode = Video_State_Done;
 }
 
 #if 0
@@ -703,8 +708,6 @@ void video_rtl_init( rtl_video_t * state, bool_t zoom )
     video_v_scan( state );
     state->scan_addr = video_h_scan( state );
     state->pixel_cntx = 0;
-    state->video_state = Video_State_Idle;
-    state->bus_busy = TRUE;
     
     video_zoom = video_zoom_req = zoom;
 
