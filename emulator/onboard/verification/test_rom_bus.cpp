@@ -208,7 +208,7 @@ static bool read_export(const char *path, uint8_t *bytes)
         }
     }
     check(memcmp(bytes, expected, sizeof(expected)) == 0,
-          "file matches all compiled sources and zero-filled regions at their physical offsets");
+          "file matches all runtime slot images, Apple ROM and zero-filled regions at their physical offsets");
     return true;
 }
 
@@ -223,6 +223,18 @@ int main(int argc, char **argv)
     rtl_model_init();
     rtl_model_reset();
     rtl_model_state_reset(&cpld);
+    // Load distinct runtime firmware bytes before the physical ROM is populated.
+    const unsigned offsets[] = {0x000, 0x0FF, 0x100, 0x7FF, 0x800, 0xFFE, 0xFFF};
+    for (unsigned slot : compiled_slots) {
+        uint8_t *buffer = rom_backing_slot_buffer(slot);
+        if (!buffer) {
+            fprintf(stderr, "Missing runtime ROM buffer for slot %u\n", slot);
+            return 1;
+        }
+        for (unsigned i = 0; i < sizeof(offsets) / sizeof(offsets[0]); ++i) {
+            buffer[offsets[i]] = 0x10 * (i + 1) + slot;
+        }
+    }
     memory_controller_init();
     rom_backing_set_trace(trace_rom);
 
@@ -246,7 +258,7 @@ int main(int argc, char **argv)
     expect_rom(cpld, 0xCFFF, 0x03FFF, 0, 1);
     expect_rom(cpld, 0xC800, 0x00800, 0, 1);
 
-    // Probe every reachable byte of the six compiled slot fixtures.
+    // Probe every reachable byte of the six runtime slot fixtures.
     for (unsigned slot : compiled_slots) {
         const uint16_t cpu_entry = 0xC000 + slot * 0x100;
         const uint32_t base = slot * 0x1000;

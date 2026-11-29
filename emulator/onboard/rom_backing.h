@@ -13,7 +13,14 @@ extern "C" {
 #define ROM_SYSTEM_SIZE  0x08000u
 #define ROM_SLOT_SIZE    0x01000u
 
-// Populate the shared backing from the compiled Apple and slot ROM arrays.
+// Writable, zero-initialized ROM_SLOT_SIZE-byte assembly destination for
+// external slots 1, 2, 4, 5, 6 and 7. Other slot numbers return NULL.
+// Populate before rom_backing_init(), which publishes the slot images into
+// the physical flash backing. Do not modify buffers during CPU execution.
+uint8_t *rom_backing_slot_buffer( unsigned slot );
+
+// Populate the shared backing from the fixed Apple ROM and runtime slot arrays.
+// Reinitialization preserves the assembled slot images.
 void rom_backing_init( void );
 
 // Export the populated backing in physical address order. Returns -1 on error.

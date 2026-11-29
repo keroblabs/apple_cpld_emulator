@@ -50,7 +50,7 @@ static void check_export(const char *path, const uint8_t *expected)
     fclose(file);
 
     check(memcmp(actual, expected, sizeof(actual)) == 0,
-          "export matches the Apple ROM and zero-filled slot and reserved areas");
+          "export matches the Apple ROM, runtime slot images and zero-filled reserved areas");
 }
 
 static void capture_oob(uint32_t cpu_addr, uint32_t phys_addr,
@@ -125,9 +125,30 @@ int main(int argc, char **argv)
           "trace and count the higher OOB address");
     rom_backing_set_trace(NULL);
 
+    // Populate the same writable slot buffers that the embedded assembler will use.
+    const unsigned slots[] = {1, 2, 4, 5, 6, 7};
+    check(rom_backing_slot_buffer(0) == NULL && rom_backing_slot_buffer(3) == NULL &&
+          rom_backing_slot_buffer(8) == NULL && rom_backing_slot_buffer(~0u) == NULL,
+          "reject released, internal and out-of-range slot selectors");
+    for (size_t i = 0; i < sizeof(slots) / sizeof(slots[0]); ++i) {
+        const unsigned slot = slots[i];
+        uint8_t *buffer = rom_backing_slot_buffer(slot);
+        check(buffer != NULL, "external slot has a writable assembly buffer");
+        if (!buffer) {
+            return 1;
+        }
+        for (size_t offset = 0; offset < ROM_SLOT_SIZE; ++offset) {
+            buffer[offset] = (uint8_t)(slot * 17 + offset);
+        }
+        memcpy(expected + slot * ROM_SLOT_SIZE, buffer, ROM_SLOT_SIZE);
+    }
     rom_backing_init();
     check_backing(expected);
     check(rom_backing_oob_count() == 0, "initialisation clears OOB count");
+    check(rom_backing_write_image(argv[1]) == 0, "export runtime slot images");
+    check_export(argv[1], expected);
+    rom_backing_init();
+    check_backing(expected);
 
     printf("rom_backing: %d checks, %d failures\n", checks, failures);
     return failures != 0;

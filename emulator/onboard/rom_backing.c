@@ -2,22 +2,22 @@
 
 #include "rom_backing.h"
 #include "apple2rom.h"
-#include "slot_roms.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 _Static_assert( sizeof( apple_rom_bin ) == ROM_SYSTEM_SIZE, "Unexpected Apple ROM size" );
-_Static_assert( sizeof( slot1_rom_bin ) == ROM_SLOT_SIZE, "slot1_rom_bin must contain 4096 bytes" );
-_Static_assert( sizeof( slot2_rom_bin ) == ROM_SLOT_SIZE, "slot2_rom_bin must contain 4096 bytes" );
-_Static_assert( sizeof( slot4_rom_bin ) == ROM_SLOT_SIZE, "slot4_rom_bin must contain 4096 bytes" );
-_Static_assert( sizeof( slot5_rom_bin ) == ROM_SLOT_SIZE, "slot5_rom_bin must contain 4096 bytes" );
-_Static_assert( sizeof( slot6_rom_bin ) == ROM_SLOT_SIZE, "slot6_rom_bin must contain 4096 bytes" );
-_Static_assert( sizeof( slot7_rom_bin ) == ROM_SLOT_SIZE, "slot7_rom_bin must contain 4096 bytes" );
+// Runtime assembly destinations. Slot 0 is the released selector and
+// slot 3 is reserved for the internal Apple ROM.
+static uint8_t slot1_rom_bin[ ROM_SLOT_SIZE ];
+static uint8_t slot2_rom_bin[ ROM_SLOT_SIZE ];
+static uint8_t slot4_rom_bin[ ROM_SLOT_SIZE ];
+static uint8_t slot5_rom_bin[ ROM_SLOT_SIZE ];
+static uint8_t slot6_rom_bin[ ROM_SLOT_SIZE ];
+static uint8_t slot7_rom_bin[ ROM_SLOT_SIZE ];
 
-// Slot 0 is the released selector. Slot 3 uses the internal Apple ROM.
-static const uint8_t *const slot_roms[8] = {
+static uint8_t *const slot_roms[8] = {
     [1] = slot1_rom_bin,
     [2] = slot2_rom_bin,
     [4] = slot4_rom_bin,
@@ -29,6 +29,12 @@ static const uint8_t *const slot_roms[8] = {
 static uint8_t rom_space[ ROM_BACKING_SIZE ];
 static rom_backing_trace_fn rom_trace;
 static uint32_t rom_oob_reads;
+
+uint8_t *rom_backing_slot_buffer( unsigned slot )
+{
+    return slot < sizeof( slot_roms ) / sizeof( slot_roms[0] )
+        ? slot_roms[slot] : NULL;
+}
 
 void rom_backing_init( void )
 {

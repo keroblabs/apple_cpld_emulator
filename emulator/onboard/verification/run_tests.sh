@@ -40,20 +40,9 @@ if compgen -G "$build_dir/*.tmp.*" > /dev/null; then
     exit 1
 fi
 
-printf '%s\n' '#define SLOT1_ROM' 'static const unsigned char slot1_rom_bin[] = {0};' > "$build_dir/short_slot.h"
-if "$CC" -std=c11 -I"$onboard" -include "$build_dir/short_slot.h" \
-        -c "$onboard/rom_backing.c" -o "$build_dir/short_slot.o" 2> "$build_dir/short_slot.log" ||
-   [[ $(<"$build_dir/short_slot.log") != *'slot1_rom_bin must contain 4096 bytes'* ]]; then
-    echo 'FAIL: a short SLOT1_ROM override must fail the size assertion' >&2
-    cat "$build_dir/short_slot.log" >&2
-    exit 1
-fi
-echo 'Short SLOT1_ROM override rejected by the size assertion'
-
 "$CC" -std=c11 -Wall -Wextra -Werror -O2 "${headers[@]}" \
     -c "$onboard/memory_controller.c" -o "$build_dir/memory_controller.o"
 "$CC" -std=c11 -Wall -Wextra -Werror -O2 -I"$onboard" \
-    -include "$tests_dir/slot_rom_fixtures.h" \
     -c "$onboard/rom_backing.c" -o "$build_dir/rom_backing.o"
 
 run_bus_test() {
