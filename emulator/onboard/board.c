@@ -7,6 +7,7 @@
 #include "spi_controller.h"
 #include "memory_controller.h"
 #include "iomem_controller.h"
+#include "harddrive_controller.h"
 
 #include "rtl_model.h"
 #include "input_drv.h"
@@ -15,6 +16,7 @@
 #include "draw.h"
 #include "timer.h"
 #include "buffer.h"
+#include "filesys_drv.h"
 
 //////////////////////////////////////////////////////////////////////////////////////
 
@@ -118,6 +120,7 @@ static void board_bus_address( rtl_access_t * state, cpld_data_t * cpld )
 
 void board_startup( void )
 {
+    filesys_drv_init();
     memory_controller_init();
 
     rtl_model_reset();
@@ -138,6 +141,10 @@ void board_startup( void )
 
     spi_controller_init();
     iomem_controller_init();
+    if( !harddrive_controller_init() )
+    {
+        printf( "Failed to register IOMEM hard-drive commands.\n" );
+    }
 
     cpld_model.IOU.C0XX_N = TRUE;
     cpld_model.IOU.spi_pending = FALSE;

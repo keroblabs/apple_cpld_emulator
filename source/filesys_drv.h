@@ -5,6 +5,10 @@
 
 #include "types.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 //////////////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////////////
@@ -22,6 +26,36 @@ enum
 
 void filesys_drv_init( void );
 uint32_t filesys_drv_image_access( const char * handler, uint8_t mode, uint32_t pos, uint8_t * buffer, uint32_t size );
+
+// Strict existing-image operations used by the IOMEM hard-drive service.
+// Unlike the legacy generic write mode, these calls never create or truncate.
+typedef enum
+{
+    FILESYS_DRV_OK = 0,
+    FILESYS_DRV_NOT_FOUND,
+    FILESYS_DRV_WRITE_PROTECTED,
+    FILESYS_DRV_INVALID_ARGUMENT,
+    FILESYS_DRV_SHORT_IO,
+    FILESYS_DRV_IO_ERROR
+} filesys_drv_result_t;
+
+filesys_drv_result_t filesys_drv_image_access_checked( const char * handler,
+                                                       uint8_t mode,
+                                                       uint32_t pos,
+                                                       uint8_t * buffer,
+                                                       uint32_t size,
+                                                       uint32_t * transferred );
+filesys_drv_result_t filesys_drv_image_is_writable( const char * handler, bool_t * writable );
+
+#ifdef FILESYS_DRV_TEST
+bool_t filesys_drv_test_set_root( const char * root );
+void filesys_drv_test_limit_next_read( uint32_t max_bytes );
+void filesys_drv_test_limit_next_write( uint32_t max_bytes );
+#endif
+
+#ifdef __cplusplus
+}
+#endif
 
 //////////////////////////////////////////////////////////////////////////////////////
 

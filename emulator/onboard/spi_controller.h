@@ -29,7 +29,9 @@ extern "C" {
 
 void spi_controller_init( void );
 
-uint8_t spi_controller_data_start( uint8_t addr, uint8_t data_in );
+// Enqueue without overwriting pending work. Returns FALSE when the bounded
+// outstanding-request window is full or no identifier is available.
+bool_t spi_controller_data_start( uint8_t addr, uint8_t data_in, uint8_t * id );
 bool_t spi_controller_check_complete( uint8_t id, spi_data_t * spi_resp );
 
 void spi_controller_process( void * p_cpld );

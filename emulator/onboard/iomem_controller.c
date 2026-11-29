@@ -1,271 +1,321 @@
-#include "keyboard_controller.h"
+#include "iomem_controller.h"
+
 #include "spi_controller.h"
-#include "board.h"
-#include "input_drv.h"
 
 //////////////////////////////////////////////////////////////////////////////////////
 
-#define IOMEM_COMMAND_TIMEOUT       100
-#define IOMEM_TRANSMIT_TIMEOUT      100
+#ifndef IOMEM_TIMEOUT_SERVICE_CYCLES
+// Counts iomem_controller_process() calls, not tight-loop iterations. At a
+// 1 MHz board service cadence this is about 100 ms; emulation slowdowns stretch
+// wall-clock duration without changing the number of serviced bus cycles.
+#define IOMEM_TIMEOUT_SERVICE_CYCLES 100000u
+#endif
 
-#define IOMEM_INVALID_COMMAND       0x55
-#define IOMEM_COMMAND_ACK           0x60
+#define IOMEM_INVALID_COMMAND       0x55u
+#define IOMEM_COMMAND_ACK           0x60u
+#define IOMEM_MAX_REQUEST           (512u + 16u)
+#define IOMEM_PENDING_TIMEOUT       IOMEM_TIMEOUT_SERVICE_CYCLES
 
-#define IOMEM_STATE_RECEIVE         100
-#define IOMEM_STATE_TRANSMIT        150
-#define IOMEM_MAX_REQUEST           (512 + 16)
+#define IOMEM_RX_PENDING_BIT        (1u << SPI_REGISTER_APL2CTRL)
+#define IOMEM_TX_PENDING_BIT        (1u << SPI_REGISTER_CTRL2APL)
 
-//////////////////////////////////////////////////////////////////////////////////////
-
-typedef uint16_t (*start_func_t)( uint8_t command );
-typedef void     (*data_rx_func_t)( uint8_t * data, uint16_t size );
-typedef bool_t   (*data_tx_func_t)( uint8_t * data );
-
-typedef struct iomem_cmd_t_
+typedef enum
 {
-    uint8_t command;
-    start_func_t start_func;
-    data_rx_func_t data_rx_func;
-    data_tx_func_t data_tx_func;
+    IOMEM_STATE_IDLE = 0,
+    IOMEM_STATE_COMMAND,
+    IOMEM_STATE_REQUEST_START,
+    IOMEM_STATE_REQUEST_COLLECT,
+    IOMEM_STATE_RESPONSE_NEXT,
+    IOMEM_STATE_RX_POLL_ENQUEUE = 100,
+    IOMEM_STATE_RX_POLL_WAIT,
+    IOMEM_STATE_RX_DATA_ENQUEUE,
+    IOMEM_STATE_RX_DATA_WAIT,
+    IOMEM_STATE_TX_DATA_ENQUEUE = 120,
+    IOMEM_STATE_TX_DATA_WAIT,
+    IOMEM_STATE_TX_POLL_ENQUEUE,
+    IOMEM_STATE_TX_POLL_WAIT,
+    IOMEM_STATE_FAULT = 255
+} iomem_state_t;
 
-    struct iomem_cmd_t_ * p_next;
-
-} iomem_cmd_t;
-
-//////////////////////////////////////////////////////////////////////////////////////
-
-static uint8_t iomem_state;
-static uint8_t next_state;
+static iomem_state_t iomem_state;
+static iomem_state_t iomem_resume_state;
+static uint8_t iomem_command;
 static uint8_t iomem_data;
-
-static bool_t has_data;
-static bool_t tx_timeout;
-
-static uint16_t iomem_watchdog;
-static uint16_t iomem_tx_timeout;
 static uint8_t spi_id;
+static uint32_t iomem_watchdog;
+static bool_t iomem_timeout_enabled;
 
-static uint8_t iomem_request[ IOMEM_MAX_REQUEST ];
-static uint16_t iomem_req_index;
-static uint16_t iomem_req_size;
+static spi_data_t spi_response;
+static uint8_t iomem_request[IOMEM_MAX_REQUEST];
+static uint16_t iomem_request_index;
+static uint16_t iomem_request_size;
 
-static iomem_cmd_t * iomem_cmd_list;
-static iomem_cmd_t * curr_iomem;
-
-//////////////////////////////////////////////////////////////////////////////////////
-
-#define RETURN_NEXT_STATE                   ( iomem_state + 1 )
-#define RETURN_SAME_STATE                   ( iomem_state )
-#define RETURN_RESTART                      ( 0 )
-
-#define IOMEM_CHECK_INCOMING_DATA(n)        next_state = n; iomem_state = IOMEM_STATE_RECEIVE
-#define IOMEM_SEND_DATA(d,n)                next_state = n, iomem_state = IOMEM_STATE_TRANSMIT; iomem_data = d
+static iomem_cmd_t *iomem_command_list;
+static iomem_cmd_t *iomem_active_command;
 
 //////////////////////////////////////////////////////////////////////////////////////
 
-static iomem_cmd_t * get_iomem_cmd( uint8_t command )
+static iomem_cmd_t *iomem_find_command(uint8_t opcode)
 {
-    iomem_cmd_t * search_iomem = iomem_cmd_list;
-
-    while( search_iomem != NULL )
-    {
-        if( search_iomem->command == command )
-        {
-            break;
-        }
-
-        search_iomem = search_iomem->p_next;
+    iomem_cmd_t *command = iomem_command_list;
+    while (command != NULL) {
+        if (command->command == opcode) return command;
+        command = command->p_next;
     }
-
-    return search_iomem;
+    return NULL;
 }
 
-void iomem_controller_init( void )
+static void iomem_set_idle(void)
 {
-    iomem_state = 0;
-    iomem_cmd_list = NULL;
+    iomem_state = IOMEM_STATE_IDLE;
+    iomem_resume_state = IOMEM_STATE_IDLE;
+    iomem_timeout_enabled = FALSE;
+    iomem_watchdog = 0;
+    iomem_active_command = NULL;
+    iomem_request_index = 0;
+    iomem_request_size = 0;
 }
 
-void iomem_controller_process( void )
+static void iomem_enter_fault(const char *reason)
 {
-    spi_data_t spi_resp;
-
-    switch( iomem_state )
-    {
-        case 0:
-            IOMEM_CHECK_INCOMING_DATA( RETURN_NEXT_STATE );
-            break;
-
-        case 1:
-            if( has_data == TRUE )
-            {
-                iomem_watchdog = IOMEM_COMMAND_TIMEOUT;
-                iomem_req_index = 0;
-
-                curr_iomem = get_iomem_cmd( iomem_data );
-                if( curr_iomem == NULL )
-                {
-                    // unknown command
-                    printf( "Unknown 0x%02x\n", iomem_data );
-                    IOMEM_SEND_DATA( IOMEM_INVALID_COMMAND, RETURN_RESTART );
-                }
-                else
-                {
-                    // valid command
-                    IOMEM_SEND_DATA( IOMEM_COMMAND_ACK, RETURN_NEXT_STATE );
-                }
-            }
-            else
-            {
-                iomem_state--;
-            }
-            break;
-
-        case 2:
-            if( tx_timeout == TRUE )
-            {
-                iomem_state = 0;
-            }
-            else
-            {
-                // iomem_data has the command
-                iomem_req_size = curr_iomem->start_func( iomem_data );
-                iomem_request[ iomem_req_index++ ] = iomem_data;
-
-                next_state = iomem_state + 1;
-                iomem_state = IOMEM_STATE_RECEIVE;
-            }
-            break;
-
-        case 3:
-            if( has_data == TRUE )
-            {
-                // following bytes of parameters
-                iomem_watchdog = IOMEM_COMMAND_TIMEOUT;
-                iomem_request[ iomem_req_index++ ] = iomem_data;
-                
-                if( iomem_req_index >= iomem_req_size )
-                {
-                    curr_iomem->data_rx_func( iomem_request, iomem_req_size );
-
-                    if( curr_iomem->data_tx_func( &iomem_data ) )
-                    {
-                        // start sending the response
-                        next_state = iomem_state + 1;
-                        iomem_state = IOMEM_STATE_TRANSMIT;
-                    }
-                    else 
-                    {
-                        iomem_state = 0;
-                    }
-                }
-                else
-                {
-                    next_state = iomem_state;
-                    iomem_state = IOMEM_STATE_RECEIVE;
-                }
-            }
-            else if( iomem_watchdog == 0 )
-            {
-                iomem_state = 0;
-            }
-            else
-            {
-                iomem_watchdog--;
-                next_state = iomem_state;
-                iomem_state = IOMEM_STATE_RECEIVE;
-            }
-            break;
-
-        case 4:
-            if( tx_timeout == TRUE )
-            {
-                iomem_state = 0;
-            }
-            else if( curr_iomem->data_tx_func( &iomem_data ) )
-            {
-                next_state = iomem_state;
-                iomem_state = IOMEM_STATE_TRANSMIT;
-            }
-            else 
-            {
-                iomem_state = 0;
-            }
-            break;
-
-        case IOMEM_STATE_RECEIVE:
-            spi_id = spi_controller_data_start( SPI_REGISTER_NONE, 0 );
-            iomem_state++;            
-            break;
-
-        case IOMEM_STATE_RECEIVE + 1:
-            if( spi_controller_check_complete( spi_id, &spi_resp ) )
-            {
-                if( spi_resp.flags & ( 1 << SPI_REGISTER_APL2CTRL ) )
-                {
-                    iomem_state++;
-                }
-                else
-                {
-                    has_data = FALSE;
-                    iomem_state = next_state;
-                }
-            }
-            break;
-
-        case IOMEM_STATE_RECEIVE + 2:
-            spi_id = spi_controller_data_start( SPI_REGISTER_APL2CTRL, 0 );
-            iomem_state++;
-            break;
-
-        case IOMEM_STATE_RECEIVE + 3:
-            if( spi_controller_check_complete( spi_id, &spi_resp ) )
-            {
-                has_data = TRUE;
-                iomem_data = spi_resp.data;
-                iomem_state = next_state;
-            }
-            break;
-
-        case IOMEM_STATE_TRANSMIT:
-            spi_id = spi_controller_data_start( SPI_REGISTER_CTRL2APL, iomem_data );
-            tx_timeout = FALSE;
-            iomem_state++;
-            break;
-
-        case IOMEM_STATE_TRANSMIT + 1:
-            if( spi_controller_check_complete( spi_id, &spi_resp ) )
-            {
-                iomem_state++;
-                iomem_tx_timeout = IOMEM_TRANSMIT_TIMEOUT;
-            }
-            break;
-
-        case IOMEM_STATE_TRANSMIT + 2:
-            spi_id = spi_controller_data_start( SPI_REGISTER_NONE, 0 );
-            iomem_state++;            
-            break;
-
-        case IOMEM_STATE_TRANSMIT + 3:
-            if( spi_controller_check_complete( spi_id, &spi_resp ) )
-            {
-                if( !( spi_resp.flags & ( 1 << SPI_REGISTER_CTRL2APL ) ) )
-                {
-                    tx_timeout = FALSE;
-                    iomem_state = next_state;
-                }
-                else if( iomem_tx_timeout == 0 )
-                {
-                    tx_timeout = TRUE;
-                    iomem_state = next_state;
-                }
-                else
-                {
-                    iomem_tx_timeout--;
-                    iomem_state--;
-                }
-            }
-            break;
-        
+    if (iomem_state != IOMEM_STATE_FAULT) {
+        printf("IOMEM transport fault (%s); reset the Apple/RTL mailbox and controller before retrying.\n",
+               reason);
     }
+    iomem_state = IOMEM_STATE_FAULT;
+    iomem_timeout_enabled = FALSE;
+}
+
+static bool_t iomem_timeout_expired(void)
+{
+    if (!iomem_timeout_enabled) return FALSE;
+    if (iomem_watchdog == 0) {
+        iomem_enter_fault("service-cycle timeout");
+        return TRUE;
+    }
+    iomem_watchdog--;
+    return FALSE;
+}
+
+static void iomem_begin_receive(iomem_state_t resume_state, bool_t timeout_enabled)
+{
+    iomem_resume_state = resume_state;
+    iomem_timeout_enabled = timeout_enabled;
+    iomem_watchdog = timeout_enabled ? IOMEM_PENDING_TIMEOUT : 0;
+    iomem_state = IOMEM_STATE_RX_POLL_ENQUEUE;
+}
+
+static void iomem_begin_transmit(uint8_t byte, iomem_state_t resume_state)
+{
+    iomem_data = byte;
+    iomem_resume_state = resume_state;
+    iomem_timeout_enabled = TRUE;
+    iomem_watchdog = IOMEM_PENDING_TIMEOUT;
+    iomem_state = IOMEM_STATE_TX_DATA_ENQUEUE;
+}
+
+static void iomem_start_response(void)
+{
+    uint8_t next_byte;
+
+    if (iomem_active_command == NULL ||
+        !iomem_active_command->data_tx_func(&next_byte)) {
+        iomem_set_idle();
+        return;
+    }
+
+    iomem_begin_transmit(next_byte, IOMEM_STATE_RESPONSE_NEXT);
+}
+
+static void iomem_dispatch_request(void)
+{
+    iomem_active_command->data_rx_func(iomem_request, iomem_request_size);
+    iomem_state = IOMEM_STATE_RESPONSE_NEXT;
+    iomem_timeout_enabled = FALSE;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////
+
+bool_t iomem_register_command(iomem_cmd_t *descriptor)
+{
+    iomem_cmd_t *tail;
+
+    if (descriptor == NULL || descriptor->start_func == NULL ||
+        descriptor->data_rx_func == NULL || descriptor->data_tx_func == NULL) {
+        return FALSE;
+    }
+
+    tail = iomem_command_list;
+    while (tail != NULL) {
+        if (tail == descriptor || tail->command == descriptor->command) return FALSE;
+        if (tail->p_next == descriptor) return FALSE;
+        if (tail->p_next == NULL) break;
+        tail = tail->p_next;
+    }
+
+    descriptor->p_next = NULL;
+    if (tail == NULL) iomem_command_list = descriptor;
+    else tail->p_next = descriptor;
+    return TRUE;
+}
+
+void iomem_controller_reset(void)
+{
+    iomem_set_idle();
+    iomem_command = 0;
+    iomem_data = 0;
+}
+
+bool_t iomem_controller_is_faulted(void)
+{
+    return iomem_state == IOMEM_STATE_FAULT;
+}
+
+void iomem_controller_init(void)
+{
+    iomem_command_list = NULL;
+    iomem_controller_reset();
+}
+
+void iomem_controller_process(void)
+{
+    switch (iomem_state) {
+        case IOMEM_STATE_IDLE:
+            iomem_begin_receive(IOMEM_STATE_COMMAND, FALSE);
+            break;
+
+        case IOMEM_STATE_COMMAND:
+            if (iomem_active_command == NULL) {
+                iomem_enter_fault("command state without active descriptor");
+                break;
+            }
+            break;
+
+        case IOMEM_STATE_REQUEST_START:
+            iomem_request_size = iomem_active_command->start_func(iomem_command);
+            if (iomem_request_size == 0 || iomem_request_size > IOMEM_MAX_REQUEST) {
+                iomem_enter_fault("handler returned an invalid request length");
+                break;
+            }
+            iomem_request[0] = iomem_command;
+            iomem_request_index = 1;
+            if (iomem_request_size == 1) {
+                iomem_dispatch_request();
+            } else {
+                iomem_begin_receive(IOMEM_STATE_REQUEST_COLLECT, TRUE);
+            }
+            break;
+
+        case IOMEM_STATE_REQUEST_COLLECT:
+            // Input bytes arrive through the common RX states below.
+            break;
+
+        case IOMEM_STATE_RESPONSE_NEXT:
+            iomem_start_response();
+            break;
+
+        case IOMEM_STATE_RX_POLL_ENQUEUE:
+            if (spi_controller_data_start(SPI_REGISTER_NONE, 0, &spi_id)) {
+                iomem_state = IOMEM_STATE_RX_POLL_WAIT;
+            } else {
+                (void)iomem_timeout_expired();
+            }
+            break;
+
+        case IOMEM_STATE_RX_POLL_WAIT:
+            if (spi_controller_check_complete(spi_id, &spi_response)) {
+                if (spi_response.flags & IOMEM_RX_PENDING_BIT) {
+                    iomem_state = IOMEM_STATE_RX_DATA_ENQUEUE;
+                } else if (iomem_timeout_expired()) {
+                    break;
+                } else {
+                    iomem_state = IOMEM_STATE_RX_POLL_ENQUEUE;
+                }
+            } else {
+                (void)iomem_timeout_expired();
+            }
+            break;
+
+        case IOMEM_STATE_RX_DATA_ENQUEUE:
+            if (spi_controller_data_start(SPI_REGISTER_APL2CTRL, 0, &spi_id)) {
+                iomem_state = IOMEM_STATE_RX_DATA_WAIT;
+            } else {
+                (void)iomem_timeout_expired();
+            }
+            break;
+
+        case IOMEM_STATE_RX_DATA_WAIT:
+            if (spi_controller_check_complete(spi_id, &spi_response)) {
+                if (iomem_resume_state == IOMEM_STATE_COMMAND) {
+                    iomem_command = spi_response.data;
+                    iomem_active_command = iomem_find_command(iomem_command);
+                    if (iomem_active_command == NULL) {
+                        printf("Unknown IOMEM opcode 0x%02x\n", iomem_command);
+                        iomem_begin_transmit(IOMEM_INVALID_COMMAND, IOMEM_STATE_IDLE);
+                    } else {
+                        iomem_begin_transmit(IOMEM_COMMAND_ACK, IOMEM_STATE_REQUEST_START);
+                    }
+                } else if (iomem_resume_state == IOMEM_STATE_REQUEST_COLLECT) {
+                    if (iomem_request_index >= iomem_request_size ||
+                        iomem_request_index >= IOMEM_MAX_REQUEST) {
+                        iomem_enter_fault("request index exceeded validated length");
+                        break;
+                    }
+                    iomem_request[iomem_request_index++] = spi_response.data;
+                    if (iomem_request_index == iomem_request_size) {
+                        iomem_dispatch_request();
+                    } else {
+                        iomem_begin_receive(IOMEM_STATE_REQUEST_COLLECT, TRUE);
+                    }
+                } else {
+                    iomem_enter_fault("received byte with no valid destination");
+                }
+            } else {
+                (void)iomem_timeout_expired();
+            }
+            break;
+
+        case IOMEM_STATE_TX_DATA_ENQUEUE:
+            if (spi_controller_data_start(SPI_REGISTER_CTRL2APL, iomem_data, &spi_id)) {
+                iomem_state = IOMEM_STATE_TX_DATA_WAIT;
+            } else {
+                (void)iomem_timeout_expired();
+            }
+            break;
+
+        case IOMEM_STATE_TX_DATA_WAIT:
+            if (spi_controller_check_complete(spi_id, &spi_response)) {
+                iomem_state = IOMEM_STATE_TX_POLL_ENQUEUE;
+            } else {
+                (void)iomem_timeout_expired();
+            }
+            break;
+
+        case IOMEM_STATE_TX_POLL_ENQUEUE:
+            if (spi_controller_data_start(SPI_REGISTER_NONE, 0, &spi_id)) {
+                iomem_state = IOMEM_STATE_TX_POLL_WAIT;
+            } else {
+                (void)iomem_timeout_expired();
+            }
+            break;
+
+        case IOMEM_STATE_TX_POLL_WAIT:
+            if (spi_controller_check_complete(spi_id, &spi_response)) {
+                if (spi_response.flags & IOMEM_TX_PENDING_BIT) {
+                    if (iomem_timeout_expired()) break;
+                    iomem_state = IOMEM_STATE_TX_POLL_ENQUEUE;
+                } else {
+                    iomem_timeout_enabled = FALSE;
+                    iomem_state = iomem_resume_state;
+                }
+            } else {
+                (void)iomem_timeout_expired();
+            }
+            break;
+
+        case IOMEM_STATE_FAULT:
+        default:
+            break;
+    }
+
 }
