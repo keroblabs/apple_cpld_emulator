@@ -1,43 +1,27 @@
 #include "sw_switch.h"
 #include "mmu_controller.h"
+#include "t_threads.h"
+#include "char_map.h"
 
 //////////////////////////////////////////////////////////////////////////////////////
 
 typedef struct ram_aux_main_data_t_
 {
-    uint8_t *sw_data;
-
     uint32_t input_address;
 
-    uint32_t mem_address;
-    bool_t is_io_space;
+    uint8_t data_in;
+    bool_t is_read;
 
-} ram_aux_main_data_t;
-
-//////////////////////////////////////////////////////////////////////////////////////
-
-#define RAM_AUX_PAGE                0x10000
-
-#define ROM_GS_256_FIRMWARE_ADDR    0xFF0000
-#define MEM_DRV_ROM_GS_ADDR         0xEC0000
-#define MEM_IO_REGION_GS_ADDR       0xE60000
-//#define ROM_DRV_REGION_ADDR         0x180000
-
-#define RAM_READ_NOT_AVAILABLE      ( ( uint32_t )( -2 ) )
-#define RAM_WRITE_NOT_AVAILABLE     ( ( uint32_t )( -3 ) )
-
-//#define ROM_IO_MEMORY_ADDR(s)       ( ROM_DRV_REGION_ADDR | ( ( uint32_t )( ( s ) << 12 ) ) )               //  | ( ( uint32_t )( ( s ) << 8 ) ) )
-
-#define ROM_GS_IO_MEMORY_ADDR(s)    ( MEM_DRV_ROM_GS_ADDR | ( ( uint32_t )( ( s ) << 12 ) ) )               //  | ( ( uint32_t )( ( s ) << 8 ) ) )
-#define ROM_GS_IO_IOSTB_ADDR(s)     ( MEM_DRV_ROM_GS_ADDR | ( ( ( uint32_t )( ( s ) << 12 ) ) + 2048 ) )    //  | ( ( uint32_t )( 0x08  << 8 ) ) )
-
-#define RAM_GET_BANK(a)             ( (a) >> 16 )
+} mmu_data_t;
 
 //////////////////////////////////////////////////////////////////////////////////////
 
-static uint8_t slot_index;
-static uint8_t iostb_index;
-//static bool_t  is_io_space;
+static io_addr_t p_io_read[256];
+static io_addr_t p_io_write[256];
+
+static uint8_t video_ram_memory[RAM_MEMORY_SIZE];
+
+static void * vram_mutex;
 
 //////////////////////////////////////////////////////////////////////////////////////
 
@@ -45,228 +29,166 @@ static uint8_t iostb_index;
 
 //////////////////////////////////////////////////////////////////////////////////////
 
-static void memory_io_space( bool_t * ram_switch, ram_aux_main_data_t * data )
+static uint8_t dummy_io( uint8_t address, uint8_t null1, bool_t is_write )
 {
-    // is_io_space = TRUE;
-    data->mem_address = MEM_IO_REGION_GS_ADDR | ( data->input_address & 0x0FFFF );
-    data->is_io_space = TRUE;
+    return 0;
 }
 
-static void memory_map_pg0( bool_t * ram_switch, ram_aux_main_data_t * data )
+static void memory_io_space( bool_t * ram_switch, mmu_data_t * mmu )
 {
-    data->mem_address = ( data->input_address & 0x0FFFF ) | ( ( data->sw_data[SW_ALTZP] == TRUE ) ? RAM_AUX_PAGE : 0 );
-}
-
-static void memory_map_lores( bool_t * ram_switch, ram_aux_main_data_t * data )
-{
-    if( data->sw_data[SW_80STORE] == TRUE )
+    if( mmu->is_read == TRUE )
     {
-        data->mem_address = ( data->input_address & 0x0FFFF ) | ( ( data->sw_data[SW_PAGE2] == TRUE ) ? RAM_AUX_PAGE : 0 );
+        (void)p_io_read[ mmu->input_address & 0x0FF ]( ( uint8_t )( mmu->input_address & 0x0FF ), 0, FALSE );
+    }
+    else
+    {
+        p_io_write[ mmu->input_address & 0x0FF ]( ( uint8_t )( mmu->input_address & 0x0FF ), mmu->data_in, TRUE );
+    }
+}
+
+static void memory_map_unused( bool_t * ram_switch, mmu_data_t * mmu )
+{
+}
+
+static void memory_map_lores( bool_t * ram_switch, mmu_data_t * mmu )
+{
+    bool_t is_aux = FALSE;
+
+    if( SW_SWITCH(SW_80STORE) == TRUE )
+    {
+        is_aux = ( SW_SWITCH(SW_PAGE2) == TRUE );
     }
     else if( *ram_switch == TRUE )
     {
-        data->mem_address = ( data->input_address & 0x0FFFF ) | RAM_AUX_PAGE;
+        is_aux = TRUE;
     }
-    else
+
+    uint32_t ram_address = ( ( mmu->input_address & 0x0FFFF ) << 1 ) | ( is_aux ? 0x01 : 0x00 );
+    if( mmu->is_read == FALSE )
     {
-        data->mem_address = data->input_address;
+        video_ram_memory[ ram_address ] = mmu->data_in;
     }
 }
 
-static void memory_map_lores2( bool_t * ram_switch, ram_aux_main_data_t * data )
+static void memory_map_lores2( bool_t * ram_switch, mmu_data_t * mmu )
 {
-    data->mem_address = ( data->input_address & 0x0FFFF ) | ( ( *ram_switch == TRUE ) ? RAM_AUX_PAGE : 0 );
+    uint32_t ram_address = ( ( mmu->input_address & 0x0FFFF ) << 1 ) | ( ( *ram_switch == TRUE ) ? 0x01 : 0x00 );
+
+    if( mmu->is_read == FALSE )
+    {
+        video_ram_memory[ ram_address ] = mmu->data_in;
+    }
 }
 
-static void memory_map_hires( bool_t * ram_switch, ram_aux_main_data_t * data )
+static void memory_map_hires( bool_t * ram_switch, mmu_data_t * mmu )
 {
-    if( ( data->sw_data[SW_80STORE] == TRUE ) && ( data->sw_data[SW_HIRES] == TRUE ) )
+    bool_t is_aux = FALSE;
+
+    if( ( SW_SWITCH(SW_80STORE) == TRUE ) && ( SW_SWITCH(SW_HIRES) == TRUE ) )
     {
-        data->mem_address = ( data->input_address & 0x0FFFF ) | ( ( data->sw_data[SW_PAGE2] == TRUE ) ? RAM_AUX_PAGE : 0 );
+        is_aux = ( SW_SWITCH(SW_PAGE2) == TRUE );
     }
     else if( *ram_switch == TRUE )
     {
-        data->mem_address = ( data->input_address & 0x0FFFF ) | RAM_AUX_PAGE;
+        is_aux = TRUE;
     }
-    else
+
+    uint32_t ram_address = ( ( mmu->input_address & 0x0FFFF ) << 1 ) | ( is_aux ? 0x01 : 0x00 );
+    if( mmu->is_read == FALSE )
     {
-        data->mem_address = data->input_address;
+        video_ram_memory[ ram_address ] = mmu->data_in;
     }
 }
 
-static void memory_map_hires2( bool_t * ram_switch, ram_aux_main_data_t * data )
+static void memory_map_hires2( bool_t * ram_switch, mmu_data_t * mmu )
 {
-    data->mem_address = ( data->input_address & 0x0FFFF ) | ( ( *ram_switch == TRUE ) ? RAM_AUX_PAGE : 0 );
-}
+    uint32_t ram_address = ( ( mmu->input_address & 0x0FFFF ) << 1 ) | ( ( *ram_switch == TRUE ) ? 0x01 : 0x00 );
 
-static void memory_map_pagable( bool_t * ram_switch, ram_aux_main_data_t * data )
-{
-    data->mem_address = ( data->input_address & 0x0FFFF ) | ( ( *ram_switch == TRUE ) ? RAM_AUX_PAGE : 0 );
-}
-
-static void memory_map_normal( bool_t * ram_switch, ram_aux_main_data_t * data )
-{
-    data->mem_address = ( data->input_address & 0x0FFFF ) | ( ( *ram_switch == TRUE ) ? RAM_AUX_PAGE : 0 );
-}
-
-static void memory_map_iosel( bool_t * ram_switch, ram_aux_main_data_t * data )
-{
-    uint8_t index = ( data->input_address & 0x0F00 ) >> 8;
-
-    if( ram_switch != &data->sw_data[SW_RAMRD] )
+    if( mmu->is_read == FALSE )
     {
-        data->mem_address = RAM_READ_NOT_AVAILABLE;
-    }
-    else if( ( data->sw_data[SW_SLOTXROM] == TRUE ) ||
-           ( ( data->sw_data[SW_SLOT3ROM] == FALSE ) && ( index == 3 ) ) )
-    {
-        iostb_index = 0;
-        slot_index = 0;
-        data->mem_address = ROM_GS_256_FIRMWARE_ADDR + ( data->input_address & 0x0FFFF );
-    }
-//    else if( index == 3 )
-//    {
-//        iostb_index = 0;
-//        slot_index = 0;
-//        return GET_MEMORY_PTR( ROM_GS_256_FIRMWARE_ADDR + address - 0xC000 + 0x1000 - 0x1100 );
-//    }
-    else
-    {
-        iostb_index = index;
-        slot_index = index;
-        // return GET_MEMORY_PTR( ROM_IO_MEMORY_ADDR( index ) + ( address & 0x0FF ) );
-        data->mem_address = ROM_GS_IO_MEMORY_ADDR( index ) + ( data->input_address & 0x0FF );
+        video_ram_memory[ ram_address ] = mmu->data_in;
     }
 }
 
-static void memory_map_iostb( bool_t * ram_switch, ram_aux_main_data_t * data )
+uint16_t mmu_controller_read_16( uint32_t address )
 {
-    if( data->sw_data[SW_REG_SHADOW] & REG_SHADOW_IO_LC )
-    {
-        data->mem_address = data->input_address;
-    }
-    else if( ram_switch == &data->sw_data[SW_RAMRD] )
-    {
-        data->mem_address =   ( ( ( data->sw_data[SW_SLOTXROM] == TRUE ) || ( data->sw_data[SW_SLOT3ROM] == FALSE ) ) && ( ( iostb_index == 0 ) || ( iostb_index == 3 ) ) )
-                            ? ROM_GS_256_FIRMWARE_ADDR + ( data->input_address )
-                            : ROM_GS_IO_IOSTB_ADDR( iostb_index ) + ( data->input_address & 0x07FF );
-                          //: ROM_IO_MEMORY_ADDR( iostb_index ) + ( ROM_IO_BLOCK_SIZE >> 1 ) + address & 0x7FF;
-    }
-    else
-    {
-        data->mem_address = RAM_READ_NOT_AVAILABLE;
-    }
-
-    if( ( data->input_address & 0x0FFFF ) == 0xCFFF )
-    {
-        slot_index = 0;
-        iostb_index = 0;
-    }
+    uint16_t * video_ram_16 = ( uint16_t * )video_ram_memory;
+    return video_ram_16[ address & 0x0FFFF ];
 }
 
-static void memory_map_rom_0( bool_t * ram_switch, ram_aux_main_data_t * data )
+void mmu_controller_set_io_handler( uint8_t page, io_addr_t io_read, io_addr_t io_write )
 {
-    bool_t * exp_switch = ( ram_switch == &data->sw_data[SW_RAMRD] ) ? &data->sw_data[SW_EXP16RAM] : &data->sw_data[SW_EXP16WRITE];
+    if( ( io_read == NULL ) && ( io_write == NULL ) )
+    {
+        io_write = dummy_io;
+        io_read = dummy_io;
+    }
 
-    if( data->sw_data[SW_REG_SHADOW] & REG_SHADOW_IO_LC )
-    {
-        data->mem_address = data->input_address & 0x0FFFF;
-    }
-    if( *exp_switch == TRUE )
-    {
-        uint32_t mem_address = ( data->input_address ) | ( ( data->sw_data[SW_ALTZP] == TRUE ) ? RAM_AUX_PAGE : 0 );
-        
-        if( !( data->sw_data[SW_REG_SHADOW] & ( 1 << 6 ) ) )
-        {
-            mem_address -= ( data->sw_data[SW_EXP16BANK] == FALSE ) ? 0x1000 : 0;
-        }
-
-        data->mem_address = mem_address;
-    }
-    else if( ram_switch == &data->sw_data[SW_RAMRD] )
-    {
-        data->mem_address = ROM_GS_256_FIRMWARE_ADDR + ( data->input_address & 0x0FFFF );
-    }
-    else
-    {
-        data->mem_address = RAM_WRITE_NOT_AVAILABLE;
-    }
+    if( io_read != NULL ) p_io_read[ page ] = ( io_addr_t )io_read;
+    if( io_write != NULL ) p_io_write[ page ] = ( io_addr_t )io_write;
 }
 
-static void memory_map_rom_1( bool_t * ram_switch, ram_aux_main_data_t * data )
+uint8_t mmu_controller_read_sw_switch( uint16_t index )
 {
-    bool_t * exp_switch = ( ram_switch == &data->sw_data[SW_RAMRD] ) ? &data->sw_data[SW_EXP16RAM] : &data->sw_data[SW_EXP16WRITE];
-    uint32_t address = data->input_address & 0x0FFFF;
-    
-    if( *exp_switch == TRUE )
-    {
-        data->mem_address = address | ( ( data->sw_data[SW_ALTZP] == TRUE ) ? RAM_AUX_PAGE : 0 );
-    }
-    else if( ram_switch == &data->sw_data[SW_RAMRD] )
-    {
-        data->mem_address = ROM_GS_256_FIRMWARE_ADDR + address;
-    }
-    else
-    {
-        data->mem_address = RAM_WRITE_NOT_AVAILABLE;
-    }
+    uint8_t ret;
+    tthread_mutex_lock( vram_mutex );
+    ret = SW_SWITCH( index );
+    tthread_mutex_unlock( vram_mutex );
+
+    return ret;
 }
 
-uint32_t mmu_controller_get_address( uint16_t address, uint32_t sw_ram )
+void mmu_controller_access( uint16_t address, uint8_t data_in, bool_t is_read )
 {
-    ram_aux_main_data_t data;
+    mmu_data_t mmu;
     bool_t * p_sw_ram;
+    uint32_t sw_ram = is_read ? SW_RAMRD : SW_RAMWR;
 
-    data.sw_data = sw_switch_get_data();
-    data.is_io_space = FALSE;
-    data.input_address = address;
-    data.mem_address = RAM_READ_NOT_AVAILABLE;
+    mmu.input_address = address;
+    mmu.data_in = data_in;
+    mmu.is_read = is_read;
+
+    tthread_mutex_lock( vram_mutex );
 
     if( sw_ram == SW_RAMRD )
     {
-        p_sw_ram = &data.sw_data[SW_RAMRD];
+        p_sw_ram = &SW_SWITCH(SW_RAMRD);
     }
     else if( sw_ram == SW_RAMWR )
     {
-        p_sw_ram = &data.sw_data[SW_RAMWR];
+        p_sw_ram = &SW_SWITCH(SW_RAMWR);
     }
     else
     {
-        return RAM_READ_NOT_AVAILABLE;
+        tthread_mutex_unlock( vram_mutex );
+        return;
     }
 
-    ram_map[ ( address & 0x0FF00 ) >> 8 ]( p_sw_ram, &data );
-
-    return data.mem_address;
+    ram_map[ ( address & 0x0FF00 ) >> 8 ]( p_sw_ram, &mmu );
+    tthread_mutex_unlock( vram_mutex );
 }
 
-uint8_t mmu_controller_read_memory( uint16_t address )
+void mmu_controller_reset( void )
 {
-    uint32_t mem_address = mmu_controller_get_address( address, SW_RAMRD );
-    uint8_t data = 0xA0;
+    sw_switch_reset();
 
-    if( ( mem_address & 0xFF0000 ) == MEM_DRV_ROM_GS_ADDR )
-    {
-        // slot ROM
-    }
-    else if( ( mem_address & 0xFF0000 ) == ROM_GS_256_FIRMWARE_ADDR )
-    {
-        // firmware ROM
-    }
-    else if( ( mem_address & 0xFF0000 ) == MEM_IO_REGION_GS_ADDR )
-    {
-        // IO space
-    }
-    else
-    {
-        // RAM
-    }
+    // reset main memory
+    memset( &video_ram_memory[0], 0xA0, ( 64 * 1024 ) );
 
-    return data;
+    // reset aux memory
+    memset( &video_ram_memory[( 64 * 1024 )], 0xA0, ( 64 * 1024 ) );
 }
 
 void mmu_controller_init( void )
 {
-    slot_index = 0;
-    iostb_index = 0;
+    vram_mutex = tthread_mutex_init();
+
+    sw_switch_init();
+
+    // reset all memory
+    for( int counter = 0; counter < 256; counter++ )
+    {
+        p_io_read[counter] = dummy_io;
+        p_io_write[counter] = dummy_io;
+    }    
 }

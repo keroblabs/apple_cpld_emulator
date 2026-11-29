@@ -3,22 +3,35 @@
 
 //////////////////////////////////////////////////////////////////////////////////////
 
-static void memory_map_pg0(     bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_map_lores(   bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_map_hires(   bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_map_lores2(  bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_map_hires2(  bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_map_normal(  bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_map_iosel(   bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_map_iostb(   bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_map_rom_0(   bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_map_rom_1(   bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_io_space(    bool_t * ram_sw, ram_aux_main_data_t * data );
-static void memory_map_pagable( bool_t * ram_sw, ram_aux_main_data_t * data );
+static void memory_map_unused(   bool_t * ram_sw, mmu_data_t * mmu );
+//static void memory_map_pg0(     bool_t * ram_sw, mmu_data_t * mmu );
+static void memory_map_lores(   bool_t * ram_sw, mmu_data_t * mmu );
+static void memory_map_hires(   bool_t * ram_sw, mmu_data_t * mmu );
+static void memory_map_lores2(  bool_t * ram_sw, mmu_data_t * mmu );
+static void memory_map_hires2(  bool_t * ram_sw, mmu_data_t * mmu );
+static void memory_io_space(    bool_t * ram_sw, mmu_data_t * mmu );
+/*
+typedef void ( *address_map_t )( bool_t * ram_sw, mmu_data_t * mmu );
+static void memory_map_iosel(   bool_t * ram_sw, mmu_data_t * mmu );
+static void memory_map_iostb(   bool_t * ram_sw, mmu_data_t * mmu );
+static void memory_map_rom_0(   bool_t * ram_sw, mmu_data_t * mmu );
+static void memory_map_rom_1(   bool_t * ram_sw, mmu_data_t * mmu );
+static void memory_map_pagable( bool_t * ram_sw, mmu_data_t * mmu );
+*/
 
 //////////////////////////////////////////////////////////////////////////////////////
 
-typedef void ( *address_map_t )( bool_t * ram_sw, ram_aux_main_data_t * data );
+typedef void ( *address_map_t )( bool_t * ram_sw, mmu_data_t * mmu );
+
+//////////////////////////////////////////////////////////////////////////////////////
+
+#define memory_map_pg0      memory_map_unused
+#define memory_map_pagable  memory_map_unused
+#define memory_map_normal   memory_map_unused
+#define memory_map_iosel    memory_map_unused
+#define memory_map_iostb    memory_map_unused
+#define memory_map_rom_0    memory_map_unused
+#define memory_map_rom_1    memory_map_unused
 
 //////////////////////////////////////////////////////////////////////////////////////
 

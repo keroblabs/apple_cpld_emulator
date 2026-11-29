@@ -3,7 +3,7 @@
 #include "rtl_video.h"
 #include "graphics.h"
 #include "draw.h"
-#include "ram_bus_hw.h"
+#include "mmu_controller.h"
 #include "t_threads.h"
 
 //////////////////////////////////////////////////////////////////////////////////////
@@ -135,7 +135,7 @@ static const uint16_t pixel_lores[16] =
 
 //////////////////////////////////////////////////////////////////////////////////////
 
-#define RAM_SW_SWITCH           ram_bus_read_sw_switch
+#define RAM_SW_SWITCH           mmu_controller_read_sw_switch
 
 extern const unsigned char char_map[];
 

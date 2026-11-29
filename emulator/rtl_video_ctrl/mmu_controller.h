@@ -11,8 +11,17 @@
 
 //////////////////////////////////////////////////////////////////////////////////////
 
+uint16_t mmu_controller_read_16( uint32_t address );
+
+void mmu_controller_set_io_handler( uint8_t page, io_addr_t io_read, io_addr_t io_write );
+
+void mmu_controller_access( uint16_t address, uint8_t data_in, bool_t is_read );
+
 void mmu_controller_init( void );
-uint32_t mmu_controller_get_address( uint16_t address, uint32_t sw_ram );
+
+void mmu_controller_reset( void );
+
+uint8_t mmu_controller_read_sw_switch( uint16_t index );
 
 //////////////////////////////////////////////////////////////////////////////////////
 

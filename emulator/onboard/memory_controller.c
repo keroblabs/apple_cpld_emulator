@@ -1,6 +1,6 @@
 #include "memory_controller.h"
 #include "rtl_model.h"
-#include "ram_bus_hw.h"
+#include "mmu_controller.h"
 #include "disc_drive.h"
 #include "rom_backing.h"
 #include <string.h>
@@ -44,7 +44,6 @@ static bool_t board_write_memory( cpld_data_t *cpld, uint8_t data_xfer )
     if( !cpld->MMU.bus_wr_n && !cpld->MMU.ram_en_n )
     {
         ram_memory[ cpld->MMU.mem_address ] = data_xfer;
-        ram_bus_hw_access( cpld->MMU.mem_address, data_xfer, FALSE );
         return TRUE;
     }
 
@@ -73,10 +72,6 @@ static uint8_t board_read_other( cpld_data_t *cpld, uint32_t cpu_address )
     {
         data_xfer = disc_io_access( cpu_address, 0, FALSE );
     }
-    else
-    {
-        data_xfer = ram_bus_hw_access( cpu_address, data_xfer, TRUE );
-    }
 
     return data_xfer;
 }
@@ -93,10 +88,6 @@ static void board_write_other( cpld_data_t *cpld, uint32_t cpu_address,
     else if( !cpld->IOU.devsel_6_n )
     {
         disc_io_access( cpu_address, data_xfer, TRUE );
-    }
-    else
-    {
-        ram_bus_hw_access( cpu_address, data_xfer, FALSE );
     }
 }
 
@@ -127,6 +118,8 @@ uint8_t memory_controller_access( void *p_cpld, uint32_t cpu_address,
             board_write_other( cpld, cpu_address, data_in );
         }
     }
+
+    mmu_controller_access( cpu_address, data_in, is_read );
 
     data_out |= cpld->IOU.data_bus;
     return data_out;

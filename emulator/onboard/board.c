@@ -2,7 +2,7 @@
 
 #include "rtl_cpu_65816.h"
 #include "rtl_video.h"
-#include "ram_bus_hw.h"
+#include "mmu_controller.h"
 #include "sw_switch.h"
 
 #include "spi_controller.h"
@@ -95,34 +95,10 @@ static void board_speaker_control( cpld_data_t * cpld )
 }
 #endif
 
-static void board_paddle_control( cpld_data_t * cpld )
-{
-    uint8_t paddle_0 = 128;
-    uint8_t paddle_1 = 128;
-    uint8_t paddle_2 = 100;
-    uint8_t paddle_3 = 100;
-
-    if( !cpld->IOU.pdl_strobe )
-    {
-        cpld->IOU.pdl_strobe = TRUE;
-
-        cpld->IOU.cycles_pdl_0 = cpld->MMU.clock_counter + ( 0x0D * ( uint64_t )( paddle_0 & 0x0FF ) );
-        cpld->IOU.cycles_pdl_1 = cpld->MMU.clock_counter + ( 0x0D * ( uint64_t )( paddle_1 & 0x0FF ) );
-        cpld->IOU.cycles_pdl_2 = cpld->MMU.clock_counter + ( 0x0D * ( uint64_t )( paddle_2 & 0x0FF ) );
-        cpld->IOU.cycles_pdl_3 = cpld->MMU.clock_counter + ( 0x0D * ( uint64_t )( paddle_3 & 0x0FF ) );
-    }
-
-    if( ( cpld->IOU.cycles_pdl_0 != 0 ) && ( cpld->MMU.clock_counter > cpld->IOU.cycles_pdl_0 ) ) cpld->IOU.cycles_pdl_0 = 0;
-    if( ( cpld->IOU.cycles_pdl_1 != 0 ) && ( cpld->MMU.clock_counter > cpld->IOU.cycles_pdl_1 ) ) cpld->IOU.cycles_pdl_1 = 0;
-    if( ( cpld->IOU.cycles_pdl_2 != 0 ) && ( cpld->MMU.clock_counter > cpld->IOU.cycles_pdl_2 ) ) cpld->IOU.cycles_pdl_2 = 0;
-    if( ( cpld->IOU.cycles_pdl_3 != 0 ) && ( cpld->MMU.clock_counter > cpld->IOU.cycles_pdl_3 ) ) cpld->IOU.cycles_pdl_3 = 0;
-}
-
 static void board_bus_address( rtl_access_t * state, cpld_data_t * cpld )
 {
     if( state->cpu_halt == CPU_HALT_NONE )
     {
-        board_paddle_control( cpld );
         spi_controller_process( cpld );
         iomem_controller_process();
         //board_keyboard_controller( cpld );
@@ -159,18 +135,14 @@ void board_startup( void )
 	// init framework
 	timer_Init();
 
-    ram_bus_hw_init();
+    mmu_controller_init();
     sw_switch_init();
 
     video_rtl_init( &rtl_video, TRUE );
 
-    ram_bus_hw_reset();
-
     spi_controller_init();
     iomem_controller_init();
 
-    cpld_model.IOU.pdl_strobe_prev = TRUE;
-    cpld_model.IOU.pdl_strobe = TRUE;
     cpld_model.IOU.C0XX_N = TRUE;
     cpld_model.IOU.spi_pending = FALSE;
     cpld_model.IOU.spi_slave_state = SPI_SLAVE_STATE_IDLE;
@@ -182,6 +154,7 @@ void board_reset( void )
 {
     rtl_init_65816( &rtl_context );
     sw_switch_reset();
+    mmu_controller_reset();
 }
 
 void board_video_execute( void )
@@ -190,7 +163,7 @@ void board_video_execute( void )
     
     if( rtl_video.bus_mode == Video_State_BusRead )
     {
-        rtl_video.data_xfer = ram_bus_hw_read_16( rtl_video.addr_req );
+        rtl_video.data_xfer = mmu_controller_read_16( rtl_video.addr_req );
     }
     
     video_rtl_dma_complete( &rtl_video );

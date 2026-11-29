@@ -1,6 +1,6 @@
 #include "board.h"
 #include "sw_switch.h"
-#include "ram_bus_hw.h"
+#include "mmu_controller.h"
 #include "rtl_video.h"
 
 //////////////////////////////////////////////////////////////////////////////////////
@@ -139,27 +139,27 @@ void sw_switch_init( void )
 	
 	for( counter = 0x00; counter <= 0x0F; counter++ )
 	{
-        ram_bus_hw_reset_set_io_handler( counter, NULL, SW_MemoryPageControl );
+        mmu_controller_set_io_handler( counter, NULL, SW_MemoryPageControl );
 	}
 
 	#ifdef EMULATOR_C_ONLY
 	for( counter = 0x00; counter <= 0x0F; counter++ )
 	{
-		ram_bus_hw_reset_set_io_handler( counter, SW_ReadKeycode, NULL );
+		mmu_controller_set_io_handler( counter, SW_ReadKeycode, NULL );
 	}
 
-	ram_bus_hw_reset_set_io_handler( 0x10, SW_KeyboardClear, SW_KeyboardClear );
+	mmu_controller_set_io_handler( 0x10, SW_KeyboardClear, SW_KeyboardClear );
 
 	for( counter = 0x11; counter <= 0x1F; counter++ )
 	{
 		if( counter != 0x19 )
-			ram_bus_hw_reset_set_io_handler( counter, SW_MemoryPageStatus, NULL );
+			mmu_controller_set_io_handler( counter, SW_MemoryPageStatus, NULL );
 	}
 	#endif
 
 	for( counter = 0x50; counter <= 0x5F; counter++ )
 	{
-        ram_bus_hw_reset_set_io_handler( counter, SW_VideoControl, SW_VideoControl );
+        mmu_controller_set_io_handler( counter, SW_VideoControl, SW_VideoControl );
 	}
 
 	sw_switch_reset();

@@ -50,7 +50,7 @@ set(SOURCE_FILES        ../cpld/rtl_model.cpp
                         ../emulator/rtl_cpu_65816/rtl_cpu_65816.c
 
                         ../emulator/rtl_video_ctrl/rtl_video.c
-                        ../emulator/rtl_video_ctrl/ram_bus_hw.c
+                        ../emulator/rtl_video_ctrl/mmu_controller.c
                         ../emulator/rtl_video_ctrl/sw_switch.c
 
                         ../emulator/slot_peripherals/hard_drive.c
