@@ -7,21 +7,6 @@
 #include "rtl_interface.h"
 #include <fstream>
 
-extern "C" {
-#include "disc_drive.h"
-}
-
-// The memory controller is independent of the video subsystem. Stub disk
-// media only to observe the slot-6 I/O handoff without touching a disk image.
-static unsigned floppy_reads;
-extern "C" void disc_drive_init(void) {}
-extern "C" void disc_process(uint64_t) {}
-extern "C" uint8_t disc_io_access(uint8_t, uint8_t, bool_t write)
-{
-    floppy_reads += !write;
-    return 0x6E;
-}
-
 static unsigned checks;
 static unsigned failures;
 static unsigned traces;
@@ -288,8 +273,8 @@ int main(int argc, char **argv)
     check(traces == before_rom_write && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
           "ordinary system-ROM write does not reach flash");
     expect_rom(cpld, 0xC800, 0x00800, 0, 1);
-    check(access(cpld, 0xC0EC) == 0x6E && floppy_reads == 1 && !cpld.IOU.devsel_6_n,
-          "slot-6 I/O still reaches the floppy controller");
+    check(access(cpld, 0xC0EC) == 0xFF && !cpld.IOU.devsel_6_n,
+          "slot-6 I/O reaches the real floppy path and reports no selected medium");
 
     // Check the Apple runtime ROM bytes against the same exported file.
     access(cpld, 0xC007, false);

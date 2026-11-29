@@ -1,7 +1,6 @@
 #include "spi_controller.h"
 
 #include "rtl_model.h"
-#include "t_threads.h"
 
 #include <string.h>
 
@@ -23,17 +22,6 @@ static spi_queue_t spi_queue_rx;
 static bool_t spi_id_in_use[256];
 static uint8_t spi_id_counter;
 static uint8_t spi_outstanding_count;
-static void *spi_queue_mutex;
-
-static void spi_queue_lock(void)
-{
-    if (spi_queue_mutex != NULL) tthread_mutex_lock(spi_queue_mutex);
-}
-
-static void spi_queue_unlock(void)
-{
-    if (spi_queue_mutex != NULL) tthread_mutex_unlock(spi_queue_mutex);
-}
 
 static bool_t spi_queue_push(spi_queue_t *queue, const spi_data_t *record)
 {
@@ -60,7 +48,6 @@ void spi_controller_init(void)
     memset(spi_id_in_use, 0, sizeof(spi_id_in_use));
     spi_id_counter = 0;
     spi_outstanding_count = 0;
-    if (spi_queue_mutex == NULL) spi_queue_mutex = tthread_mutex_init();
 }
 
 bool_t spi_controller_data_start(uint8_t addr, uint8_t data_in, uint8_t *id)
@@ -70,10 +57,8 @@ bool_t spi_controller_data_start(uint8_t addr, uint8_t data_in, uint8_t *id)
 
     if (id == NULL) return FALSE;
 
-    spi_queue_lock();
     if (spi_outstanding_count >= SPI_QUEUE_CAPACITY ||
         spi_queue_tx.count >= SPI_QUEUE_CAPACITY) {
-        spi_queue_unlock();
         return FALSE;
     }
 
@@ -86,7 +71,6 @@ bool_t spi_controller_data_start(uint8_t addr, uint8_t data_in, uint8_t *id)
         }
     }
     if (attempts == 256u) {
-        spi_queue_unlock();
         return FALSE;
     }
 
@@ -95,13 +79,11 @@ bool_t spi_controller_data_start(uint8_t addr, uint8_t data_in, uint8_t *id)
     request.flags = 0;
     if (!spi_queue_push(&spi_queue_tx, &request)) {
         spi_id_in_use[request.id] = FALSE;
-        spi_queue_unlock();
         return FALSE;
     }
 
     spi_outstanding_count++;
     *id = request.id;
-    spi_queue_unlock();
     return TRUE;
 }
 
@@ -111,7 +93,6 @@ bool_t spi_controller_check_complete(uint8_t id, spi_data_t *spi_resp)
 
     if (spi_resp == NULL) return FALSE;
 
-    spi_queue_lock();
     for (offset = 0; offset < spi_queue_rx.count; ++offset) {
         const uint8_t index = (uint8_t)((spi_queue_rx.head + offset) % SPI_QUEUE_RECORDS);
         if (spi_queue_rx.records[index].id == id) {
@@ -126,11 +107,9 @@ bool_t spi_controller_check_complete(uint8_t id, spi_data_t *spi_resp)
             spi_queue_rx.count--;
             spi_id_in_use[id] = FALSE;
             if (spi_outstanding_count > 0) spi_outstanding_count--;
-            spi_queue_unlock();
             return TRUE;
         }
     }
-    spi_queue_unlock();
     return FALSE;
 }
 
@@ -145,15 +124,12 @@ void spi_controller_process(void *p_cpld)
         response.data = cpld->IOU.spi_data_rcvr & 0xFFu;
         response.addr = 0;
 
-        spi_queue_lock();
         if (!spi_queue_push(&spi_queue_rx, &response)) {
             // Keep DONE asserted until the reserved response slot is available.
-            spi_queue_unlock();
             return;
         }
         cpld->IOU.spi_pending = FALSE;
         cpld->IOU.spi_slave_state = SPI_SLAVE_STATE_IDLE;
-        spi_queue_unlock();
         return;
     }
 
@@ -161,9 +137,7 @@ void spi_controller_process(void *p_cpld)
         spi_data_t request;
         bool_t have_request;
 
-        spi_queue_lock();
         have_request = spi_queue_pop(&spi_queue_tx, &request);
-        spi_queue_unlock();
 
         if (have_request) {
             cpld->IOU.spi_id = request.id;

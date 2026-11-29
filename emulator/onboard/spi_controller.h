@@ -11,6 +11,10 @@ extern "C" {
 
 //////////////////////////////////////////////////////////////////////////////////////
 
+// All SPI queue producers and the board service consumer run on the emulator's
+// cooperative main thread. Do not call these APIs from the video thread, an
+// interrupt, or another concurrent context without revisiting queue ownership.
+
 #if 1 //def SPLIT_CPLD
 #define SPI_REGISTER_APL2CTRL           0
 #define SPI_REGISTER_CTRL2APL           1

@@ -47,6 +47,7 @@ set(SOURCE_FILES        ../cpld/rtl_model.cpp
                         ../emulator/onboard/rom_backing.c
                         ../emulator/onboard/iomem_controller.c
                         ../emulator/onboard/harddrive_controller.c
+                        ../emulator/onboard/onboard_transport.c
 
                         ../emulator/rtl_cpu_65816/rtl_cpu_65816.c
 

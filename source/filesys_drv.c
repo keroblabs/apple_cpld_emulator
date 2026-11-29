@@ -36,6 +36,9 @@ static bool_t filesys_set_root(const char *root)
 
 void filesys_drv_init(void)
 {
+    // Supported launches resolve the image root relative to the working
+    // directory: repository root (images), build/ (../images), or one
+    // directory below the repository root (../../images).
     static const char * const candidates[] = {
         "images",
         "../images",
@@ -92,6 +95,14 @@ static bool_t filesys_make_path(const char *handler, char *path, size_t path_siz
     return written >= 0 && (size_t)written < path_size;
 }
 
+#define FILESYS_INTERNAL_CHECK_WRITABLE 0xFFu
+
+typedef enum filesys_access_policy_t_
+{
+    FILESYS_ACCESS_LEGACY,
+    FILESYS_ACCESS_STRICT
+} filesys_access_policy_t;
+
 static filesys_drv_result_t filesys_open_error(uint8_t mode)
 {
     if (errno == ENOENT || errno == ENOTDIR) return FILESYS_DRV_NOT_FOUND;
@@ -113,59 +124,89 @@ static bool_t filesys_file_has_write_bits(const char *path)
 #endif
 }
 
-filesys_drv_result_t filesys_drv_image_is_writable(const char *handler, bool_t *writable)
+// Shared file-access path for both public APIs. Policy controls creation and
+// error reporting; open/seek/read/write/size/flush/close behavior stays here.
+static filesys_drv_result_t filesys_image_access_internal(const char *handler,
+                                                           uint8_t mode,
+                                                           uint32_t pos,
+                                                           uint8_t *buffer,
+                                                           uint32_t size,
+                                                           filesys_access_policy_t policy,
+                                                           uint32_t *transferred,
+                                                           bool_t *writable,
+                                                           int *remove_result)
 {
     char path[IMAGE_PATH_CAPACITY];
-    FILE *fp;
-
-    if (writable == NULL) return FILESYS_DRV_INVALID_ARGUMENT;
-    *writable = FALSE;
-    if (!filesys_make_path(handler, path, sizeof(path))) return FILESYS_DRV_INVALID_ARGUMENT;
-    if (!filesys_file_has_write_bits(path)) {
-        struct stat info;
-        if (stat(path, &info) != 0) return filesys_open_error(Disc_Mode_Read);
-        return FILESYS_DRV_OK;
-    }
-
-    fp = fopen(path, "r+b");
-    if (fp == NULL) {
-        if (errno == EACCES || errno == EPERM || errno == EROFS) return FILESYS_DRV_OK;
-        return filesys_open_error(Disc_Mode_Read);
-    }
-
-    if (fclose(fp) != 0) return FILESYS_DRV_IO_ERROR;
-    *writable = TRUE;
-    return FILESYS_DRV_OK;
-}
-
-filesys_drv_result_t filesys_drv_image_access_checked(const char *handler,
-                                                       uint8_t mode,
-                                                       uint32_t pos,
-                                                       uint8_t *buffer,
-                                                       uint32_t size,
-                                                       uint32_t *transferred)
-{
-    char path[IMAGE_PATH_CAPACITY];
-    FILE *fp;
+    FILE *fp = NULL;
     filesys_drv_result_t result = FILESYS_DRV_OK;
     uint32_t actual = 0;
+    bool_t strict = policy == FILESYS_ACCESS_STRICT;
 
     if (transferred != NULL) *transferred = 0;
-    if (mode != Disc_Mode_Read && mode != Disc_Mode_Write && mode != Disc_Mode_Size) {
+    if (writable != NULL) *writable = FALSE;
+    if (remove_result != NULL) *remove_result = -1;
+
+    if (mode != FILESYS_INTERNAL_CHECK_WRITABLE &&
+        mode != Disc_Mode_Read && mode != Disc_Mode_Write &&
+        mode != Disc_Mode_Append && mode != Disc_Mode_Size && mode != Disc_Mode_Remove) {
         return FILESYS_DRV_INVALID_ARGUMENT;
     }
-    if ((mode == Disc_Mode_Read || mode == Disc_Mode_Write) &&
+    if (strict && mode != FILESYS_INTERNAL_CHECK_WRITABLE &&
+        mode != Disc_Mode_Read && mode != Disc_Mode_Write && mode != Disc_Mode_Size) {
+        return FILESYS_DRV_INVALID_ARGUMENT;
+    }
+    if (mode == FILESYS_INTERNAL_CHECK_WRITABLE && writable == NULL) {
+        return FILESYS_DRV_INVALID_ARGUMENT;
+    }
+    if ((mode == Disc_Mode_Read || mode == Disc_Mode_Write || mode == Disc_Mode_Append) &&
+        (buffer == NULL || size == 0)) {
+        return FILESYS_DRV_INVALID_ARGUMENT;
+    }
+    if (strict && (mode == Disc_Mode_Read || mode == Disc_Mode_Write) &&
         (buffer == NULL || size == 0)) {
         return FILESYS_DRV_INVALID_ARGUMENT;
     }
     if (!filesys_make_path(handler, path, sizeof(path))) return FILESYS_DRV_INVALID_ARGUMENT;
 
-    if (mode == Disc_Mode_Write && !filesys_file_has_write_bits(path)) {
+    if (mode == Disc_Mode_Remove) {
+        int rc = remove(path);
+        if (remove_result != NULL) *remove_result = rc;
+        if (rc == 0) return FILESYS_DRV_OK;
+        return filesys_open_error(Disc_Mode_Read);
+    }
+
+    if (mode == FILESYS_INTERNAL_CHECK_WRITABLE) {
+        struct stat info;
+        if (stat(path, &info) != 0) return filesys_open_error(Disc_Mode_Read);
+        if (!filesys_file_has_write_bits(path)) return FILESYS_DRV_OK;
+
+        fp = fopen(path, "r+b");
+        if (fp == NULL) {
+            if (errno == EACCES || errno == EPERM || errno == EROFS) return FILESYS_DRV_OK;
+            return filesys_open_error(Disc_Mode_Read);
+        }
+        if (fclose(fp) != 0) return FILESYS_DRV_IO_ERROR;
+        *writable = TRUE;
+        return FILESYS_DRV_OK;
+    }
+
+    if (mode == Disc_Mode_Write && strict && !filesys_file_has_write_bits(path)) {
         struct stat info;
         if (stat(path, &info) == 0) return FILESYS_DRV_WRITE_PROTECTED;
     }
 
-    fp = fopen(path, mode == Disc_Mode_Write ? "r+b" : "rb");
+    if (mode == Disc_Mode_Read || mode == Disc_Mode_Size) {
+        fp = fopen(path, "rb");
+    } else if (mode == Disc_Mode_Append) {
+        fp = fopen(path, "ab");
+    } else {
+        fp = fopen(path, "r+b");
+        if (fp == NULL && !strict && (errno == ENOENT || errno == ENOTDIR)) {
+            // Legacy write historically creates missing outputs. Only absence
+            // permits creation; do not truncate after arbitrary open failures.
+            fp = fopen(path, "w+b");
+        }
+    }
     if (fp == NULL) return filesys_open_error(mode);
 
     if (mode == Disc_Mode_Size) {
@@ -184,15 +225,22 @@ filesys_drv_result_t filesys_drv_image_access_checked(const char *handler,
         size_t requested = size;
         size_t count;
 
-        if (fseek(fp, (long)pos, SEEK_SET) != 0) {
-            result = FILESYS_DRV_IO_ERROR;
-        } else {
+        if (mode != Disc_Mode_Append) {
+#if LONG_MAX < UINT32_MAX
+            if (pos > (uint32_t)LONG_MAX) result = FILESYS_DRV_IO_ERROR;
+#endif
+            if (result == FILESYS_DRV_OK && fseek(fp, (long)pos, SEEK_SET) != 0) {
+                result = FILESYS_DRV_IO_ERROR;
+            }
+        }
+
+        if (result == FILESYS_DRV_OK) {
 #ifdef FILESYS_DRV_TEST
             if (mode == Disc_Mode_Read && test_limit_next_read) {
                 if (requested > test_next_read_limit) requested = test_next_read_limit;
                 test_limit_next_read = FALSE;
             }
-            if (mode == Disc_Mode_Write && test_limit_next_write) {
+            if ((mode == Disc_Mode_Write || mode == Disc_Mode_Append) && test_limit_next_write) {
                 if (requested > test_next_write_limit) requested = test_next_write_limit;
                 test_limit_next_write = FALSE;
             }
@@ -201,11 +249,10 @@ filesys_drv_result_t filesys_drv_image_access_checked(const char *handler,
                   ? fread(buffer, 1, requested, fp)
                   : fwrite(buffer, 1, requested, fp);
             actual = (uint32_t)count;
-            if (count != size || ferror(fp)) {
-                result = FILESYS_DRV_SHORT_IO;
-            }
-            if (mode == Disc_Mode_Write && result == FILESYS_DRV_OK && fflush(fp) != 0) {
-                result = FILESYS_DRV_IO_ERROR;
+            if (count != size || ferror(fp)) result = FILESYS_DRV_SHORT_IO;
+
+            if (mode == Disc_Mode_Write || mode == Disc_Mode_Append) {
+                if (fflush(fp) != 0) result = FILESYS_DRV_IO_ERROR;
             }
         }
     }
@@ -215,58 +262,38 @@ filesys_drv_result_t filesys_drv_image_access_checked(const char *handler,
     return result;
 }
 
-////////////////////////////////////////////////////////////////////////
-
-static bool_t filesys_make_legacy_path(const char *handler, char *path, size_t path_size)
+filesys_drv_result_t filesys_drv_image_is_writable(const char *handler, bool_t *writable)
 {
-    return filesys_make_path(handler, path, path_size);
+    return filesys_image_access_internal(handler, FILESYS_INTERNAL_CHECK_WRITABLE,
+                                         0, NULL, 0, FILESYS_ACCESS_STRICT,
+                                         NULL, writable, NULL);
+}
+
+filesys_drv_result_t filesys_drv_image_access_checked(const char *handler,
+                                                       uint8_t mode,
+                                                       uint32_t pos,
+                                                       uint8_t *buffer,
+                                                       uint32_t size,
+                                                       uint32_t *transferred)
+{
+    return filesys_image_access_internal(handler, mode, pos, buffer, size,
+                                         FILESYS_ACCESS_STRICT, transferred,
+                                         NULL, NULL);
 }
 
 uint32_t filesys_drv_image_access(const char *handler, uint8_t mode, uint32_t pos,
                                   uint8_t *buffer, uint32_t size)
 {
-    char path[IMAGE_PATH_CAPACITY];
-    FILE *fp = NULL;
-    uint32_t ret = 0;
+    uint32_t transferred = 0;
+    int remove_result = -1;
+    const filesys_drv_result_t result = filesys_image_access_internal(
+        handler, mode, pos, buffer, size, FILESYS_ACCESS_LEGACY,
+        &transferred, NULL, &remove_result);
 
-    if (!filesys_make_legacy_path(handler, path, sizeof(path))) return 0;
-
-    if (mode == Disc_Mode_Remove) return (uint32_t)remove(path);
-
-    if (mode == Disc_Mode_Append) {
-        fp = fopen(path, "ab");
-    } else if (mode == Disc_Mode_Write) {
-        fp = fopen(path, "r+b");
-        if (fp == NULL) fp = fopen(path, "w+b");
-    } else {
-        fp = fopen(path, "rb");
+    if (mode == Disc_Mode_Remove) {
+        if (result == FILESYS_DRV_INVALID_ARGUMENT) return 0;
+        return (uint32_t)remove_result;
     }
-    if (fp == NULL) return 0;
-
-    if (mode != Disc_Mode_Append && mode != Disc_Mode_Size && fseek(fp, (long)pos, SEEK_SET) != 0) {
-        (void)fclose(fp);
-        return 0;
-    }
-
-    switch (mode) {
-        case Disc_Mode_Read:
-            ret = (uint32_t)fread(buffer, 1, size, fp);
-            break;
-        case Disc_Mode_Append:
-        case Disc_Mode_Write:
-            ret = (uint32_t)fwrite(buffer, 1, size, fp);
-            if (fflush(fp) != 0) ret = 0;
-            break;
-        case Disc_Mode_Size:
-            if (fseek(fp, 0, SEEK_END) == 0) {
-                long end = ftell(fp);
-                if (end >= 0 && (unsigned long long)end <= UINT32_MAX) ret = (uint32_t)end;
-            }
-            break;
-        default:
-            break;
-    }
-
-    if (fclose(fp) != 0 && mode != Disc_Mode_Read) ret = 0;
-    return ret;
+    if (result == FILESYS_DRV_OK || result == FILESYS_DRV_SHORT_IO) return transferred;
+    return 0;
 }

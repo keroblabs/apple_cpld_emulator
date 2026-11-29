@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the standalone backing test and both combined IOU/MMU bus variants.
+# Build backing and integration tests against the consolidated default cpld_top.
 set -euo pipefail
 
 tests_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -33,6 +33,8 @@ verilator="$VERILATOR_ROOT/bin/verilator"
 
 onboard="$repo_dir/emulator/onboard"
 cpld="$repo_dir/cpld"
+rtl_single="$repo_dir/rtl_single"
+rtl_files=("$rtl_single"/*.v)
 headers=("-I$onboard" "-I$cpld" "-I$repo_dir/system"
          "-I$repo_dir/source" "-I$repo_dir/framework"
          "-I$repo_dir/emulator/rtl_video_ctrl" "-I$repo_dir/emulator/slot_peripherals")
@@ -61,40 +63,34 @@ if compgen -G "$build_dir/*.tmp.*" > /dev/null; then
     exit 1
 fi
 
-test_cflags=(-std=c11 -Wall -Wextra -Werror -O2 -DFILESYS_DRV_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000
+test_cflags=(-std=c11 -Wall -Wextra -Werror -O2 -DFILESYS_DRV_TEST -DIOMEM_CONTROLLER_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000
              "${headers[@]}")
 "$CC" "${test_cflags[@]}" -c "$onboard/iomem_controller.c" -o "$build_dir/iomem_controller.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/spi_controller.c" -o "$build_dir/spi_controller.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/harddrive_controller.c" -o "$build_dir/harddrive_controller.o"
+"$CC" "${test_cflags[@]}" -c "$onboard/keyboard_controller.c" -o "$build_dir/keyboard_controller.o"
+"$CC" "${test_cflags[@]}" -c "$onboard/onboard_transport.c" -o "$build_dir/onboard_transport.o"
 "$CC" "${test_cflags[@]}" -c "$repo_dir/source/filesys_drv.c" -o "$build_dir/filesys_drv.o"
 "$CC" -std=c11 -Wall -Wextra -Werror -O2 "${headers[@]}" \
     -c "$onboard/memory_controller.c" -o "$build_dir/memory_controller.o"
 "$CC" -std=c11 -Wall -Wextra -Werror -O2 -I"$onboard" \
     -c "$onboard/rom_backing.c" -o "$build_dir/rom_backing.o"
+"$CC" -std=c11 -O2 "${headers[@]}" \
+    -c "$repo_dir/emulator/slot_peripherals/disc_drive.c" -o "$build_dir/disc_drive.o"
 
-run_bus_test() {
-    local tag="$1"
-    shift
-    local objdir="$build_dir/$tag"
-    local fixture_root="$build_dir/hdd-images-$tag"
-    mkdir -p "$fixture_root/harddrive"
-    cp --reflink=auto -- "$original_image" "$fixture_root/harddrive/hdd_01.bin"
+fixture_root="$build_dir/hdd-images"
+mkdir -p "$fixture_root/harddrive"
+cp --reflink=auto -- "$original_image" "$fixture_root/harddrive/hdd_01.bin"
 
-    "$verilator" --cc --exe --build -j 2 -Wall --pins-inout-enables \
-        -D_DEBUG_GPIO -DEXTERNAL_CPU -DVERILATOR_RUN -DEXTERNAL_MEMORY -DSPK_IN_MMU "$@" \
-        --top-module IOU_MMU_tb --Mdir "$objdir" \
-        "-I$repo_dir/rtl_IOU" "-I$repo_dir/rtl_MMU" \
-        -CFLAGS "${headers[*]} -DIOU_MMU_TEST -DFILESYS_DRV_TEST $*" \
-        -LDFLAGS "$build_dir/memory_controller.o $build_dir/rom_backing.o $build_dir/iomem_controller.o $build_dir/spi_controller.o $build_dir/harddrive_controller.o $build_dir/filesys_drv.o" \
-        "$repo_dir/rtl_IOU_MMU_TB/IOU_MMU_tb.v" "$tests_dir/test_rom_bus.cpp" "$tests_dir/test_iomem_hdd.cpp" \
-        "$cpld/rtl_model.cpp" "$cpld/rtl_interface.cpp" "$cpld/rtl_cpu_bus.cpp" \
-        "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
+"$verilator" --cc --exe --build -j 2 -Wall -Wno-UNUSEDPARAM --pins-inout-enables \
+    -D_DEBUG_GPIO -DEXTERNAL_CPU -DVERILATOR_RUN -DEXTERNAL_MEMORY \
+    --top-module cpld_top --Mdir "$build_dir/cpld_top" "-I$rtl_single" \
+    -CFLAGS "${headers[*]} -DFILESYS_DRV_TEST -DIOMEM_CONTROLLER_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000" \
+    -LDFLAGS "$build_dir/memory_controller.o $build_dir/rom_backing.o $build_dir/iomem_controller.o $build_dir/spi_controller.o $build_dir/harddrive_controller.o $build_dir/keyboard_controller.o $build_dir/onboard_transport.o $build_dir/filesys_drv.o $build_dir/disc_drive.o" \
+    "${rtl_files[@]}" "$tests_dir/test_rom_bus.cpp" "$tests_dir/test_iomem_hdd.cpp" \
+    "$cpld/rtl_model.cpp" "$cpld/rtl_interface.cpp" "$cpld/rtl_cpu_bus.cpp" \
+    "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
 
-    printf 'Combined ROM bus (%s)\n' "$tag"
-    "$objdir/VIOU_MMU_tb" "$build_dir/bus-$tag.bin" "$fixture_root"
-    verify_image "$build_dir/bus-$tag.bin"
-}
-
-run_bus_test default
-run_bus_test full -DFULL_MMU_ADDR
-cmp "$build_dir/bus-default.bin" "$build_dir/bus-full.bin"
+printf 'Consolidated default five-bit cpld_top integration\n'
+"$build_dir/cpld_top/Vcpld_top" "$build_dir/bus-default.bin" "$fixture_root"
+verify_image "$build_dir/bus-default.bin"

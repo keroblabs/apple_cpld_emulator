@@ -34,6 +34,10 @@ bool_t iomem_controller_is_faulted( void );
 bool_t iomem_register_command( iomem_cmd_t * descriptor );
 void iomem_controller_process( void );
 
+#ifdef IOMEM_CONTROLLER_TEST
+uint32_t iomem_controller_test_timeout_remaining( void );
+#endif
+
 //////////////////////////////////////////////////////////////////////////////////////
 
 #ifdef __cplusplus

@@ -29,6 +29,8 @@ uint32_t filesys_drv_image_access( const char * handler, uint8_t mode, uint32_t 
 
 // Strict existing-image operations used by the IOMEM hard-drive service.
 // Unlike the legacy generic write mode, these calls never create or truncate.
+// A reported short write may have changed the transferred prefix; writes are
+// checked but are not host-filesystem transactions with atomic rollback.
 typedef enum
 {
     FILESYS_DRV_OK = 0,

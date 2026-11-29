@@ -89,7 +89,7 @@ static void iomem_enter_fault(const char *reason)
 static bool_t iomem_timeout_expired(void)
 {
     if (!iomem_timeout_enabled) return FALSE;
-    if (iomem_watchdog == 0) {
+    if (iomem_watchdog <= 1u) {
         iomem_enter_fault("service-cycle timeout");
         return TRUE;
     }
@@ -179,6 +179,12 @@ void iomem_controller_init(void)
 
 void iomem_controller_process(void)
 {
+    // One budget is consumed on every service invocation during a parameter
+    // byte or response-byte phase, including enqueue/backpressure and waits.
+    // A phase completes or changes only after this check, so the Nth call after
+    // its start faults unless the phase completed within the preceding N-1.
+    if (iomem_state == IOMEM_STATE_FAULT || iomem_timeout_expired()) return;
+
     switch (iomem_state) {
         case IOMEM_STATE_IDLE:
             iomem_begin_receive(IOMEM_STATE_COMMAND, FALSE);
@@ -217,8 +223,6 @@ void iomem_controller_process(void)
         case IOMEM_STATE_RX_POLL_ENQUEUE:
             if (spi_controller_data_start(SPI_REGISTER_NONE, 0, &spi_id)) {
                 iomem_state = IOMEM_STATE_RX_POLL_WAIT;
-            } else {
-                (void)iomem_timeout_expired();
             }
             break;
 
@@ -226,21 +230,15 @@ void iomem_controller_process(void)
             if (spi_controller_check_complete(spi_id, &spi_response)) {
                 if (spi_response.flags & IOMEM_RX_PENDING_BIT) {
                     iomem_state = IOMEM_STATE_RX_DATA_ENQUEUE;
-                } else if (iomem_timeout_expired()) {
-                    break;
                 } else {
                     iomem_state = IOMEM_STATE_RX_POLL_ENQUEUE;
                 }
-            } else {
-                (void)iomem_timeout_expired();
             }
             break;
 
         case IOMEM_STATE_RX_DATA_ENQUEUE:
             if (spi_controller_data_start(SPI_REGISTER_APL2CTRL, 0, &spi_id)) {
                 iomem_state = IOMEM_STATE_RX_DATA_WAIT;
-            } else {
-                (void)iomem_timeout_expired();
             }
             break;
 
@@ -270,46 +268,35 @@ void iomem_controller_process(void)
                 } else {
                     iomem_enter_fault("received byte with no valid destination");
                 }
-            } else {
-                (void)iomem_timeout_expired();
             }
             break;
 
         case IOMEM_STATE_TX_DATA_ENQUEUE:
             if (spi_controller_data_start(SPI_REGISTER_CTRL2APL, iomem_data, &spi_id)) {
                 iomem_state = IOMEM_STATE_TX_DATA_WAIT;
-            } else {
-                (void)iomem_timeout_expired();
             }
             break;
 
         case IOMEM_STATE_TX_DATA_WAIT:
             if (spi_controller_check_complete(spi_id, &spi_response)) {
                 iomem_state = IOMEM_STATE_TX_POLL_ENQUEUE;
-            } else {
-                (void)iomem_timeout_expired();
             }
             break;
 
         case IOMEM_STATE_TX_POLL_ENQUEUE:
             if (spi_controller_data_start(SPI_REGISTER_NONE, 0, &spi_id)) {
                 iomem_state = IOMEM_STATE_TX_POLL_WAIT;
-            } else {
-                (void)iomem_timeout_expired();
             }
             break;
 
         case IOMEM_STATE_TX_POLL_WAIT:
             if (spi_controller_check_complete(spi_id, &spi_response)) {
                 if (spi_response.flags & IOMEM_TX_PENDING_BIT) {
-                    if (iomem_timeout_expired()) break;
                     iomem_state = IOMEM_STATE_TX_POLL_ENQUEUE;
                 } else {
                     iomem_timeout_enabled = FALSE;
                     iomem_state = iomem_resume_state;
                 }
-            } else {
-                (void)iomem_timeout_expired();
             }
             break;
 
@@ -319,3 +306,10 @@ void iomem_controller_process(void)
     }
 
 }
+
+#ifdef IOMEM_CONTROLLER_TEST
+uint32_t iomem_controller_test_timeout_remaining(void)
+{
+    return iomem_timeout_enabled ? iomem_watchdog : 0;
+}
+#endif

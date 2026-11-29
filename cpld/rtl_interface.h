@@ -9,13 +9,8 @@
 #include "types.h"
 #include "rtl_model.h"
 
-#ifdef IOU_MMU_TEST
-#include "VIOU_MMU_tb.h"
-typedef VIOU_MMU_tb rtl_model_t;
-#else
 #include "Vcpld_top.h"
 typedef Vcpld_top rtl_model_t;
-#endif
 
 extern rtl_model_t *p_model;
 

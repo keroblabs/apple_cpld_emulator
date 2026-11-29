@@ -3,6 +3,7 @@
 #include "rtl_model.h"
 
 #include "board.h"
+#include "keyboard_controller.h"
 #include "sw_switch.h"
 #include "input_drv.h"
 #include "drivers.h"
@@ -14,7 +15,6 @@
 #include "sdl_main.h"
 #include "rtl_video.h"
 
-#include "keyboard_controller.h"
 #include "rom_backing.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,8 +75,6 @@ int main( int argc, char **argv )
         }
         printf( "Wrote ROM image '%s' (%u bytes)\n", rom_output_path, ROM_BACKING_SIZE );
     }
-    keyboard_controller_init();
-
     video_thread = tthread_create( video_thread_handler );
 
     while( sdl_is_running() )

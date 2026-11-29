@@ -7,7 +7,7 @@
 #include "spi_controller.h"
 #include "memory_controller.h"
 #include "iomem_controller.h"
-#include "harddrive_controller.h"
+#include "onboard_transport.h"
 
 #include "rtl_model.h"
 #include "input_drv.h"
@@ -139,18 +139,10 @@ void board_startup( void )
 
     mmu_controller_init();
 
-    spi_controller_init();
-    iomem_controller_init();
-    if( !harddrive_controller_init() )
+    if( !onboard_transport_startup( &cpld_model ) )
     {
-        printf( "Failed to register IOMEM hard-drive commands.\n" );
+        printf( "Failed to initialize onboard SPI/IOMEM controllers.\n" );
     }
-
-    cpld_model.IOU.C0XX_N = TRUE;
-    cpld_model.IOU.spi_pending = FALSE;
-    cpld_model.IOU.spi_slave_state = SPI_SLAVE_STATE_IDLE;
-
-    cpld_model.MMU.C0XX_N = TRUE;
 }
 
 void board_execute( void )
