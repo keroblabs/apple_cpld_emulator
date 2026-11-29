@@ -1,4 +1,6 @@
-# Apple CPLD Emulator — Task List
+# Apple CPLD Emulator — Task List (historical source index)
+
+> **2026-11-29 central cutover:** For current hard-drive development the authoritative [AI Workforce Apple CPLD index](https://github.com/keroblabs/ai-workforce/blob/factory-m1-apple-cpld/engineering-tickets/projects/apple_cpld_emulator/task_list.md) manages HDD-0001 and FW-0001 only. Source rows below preserve historical statuses; migrated ticket links are pointers, and overlapping FW-0002/IOM/HDD-0002/TEST requirements must not be independently dispatched. All other source tickets retain their historical records and IDs. Work on maxii-harddrive-dev, owner-approved integration into maxii-main only. Central attachments supersede the obsolete STM32/static ROM-header assumptions for this milestone.
 
 **Status:** Initial hard-disk programme tickets opened 2026-11-20 on `rtl-rework`.  
 **Methodology:** [Task and Bug Tracking Methodology](bug-tracking-methodology.md).  

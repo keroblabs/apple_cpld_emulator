@@ -1,3 +1,5 @@
+> **2026-11-29 scope notice:** Historical source ticket retained. For the current hard-drive milestone, applicable implementation requirements are incorporated into [central HDD-0001](https://github.com/keroblabs/ai-workforce/blob/factory-m1-apple-cpld/engineering-tickets/projects/apple_cpld_emulator/db/CPLD-HDD-0001.md) and [FW-0001](https://github.com/keroblabs/ai-workforce/blob/factory-m1-apple-cpld/engineering-tickets/projects/apple_cpld_emulator/db/CPLD-FW-0001.md). Do not independently dispatch overlapping work; original status and ID are retained, not closed or migrated as separate tickets.
+
 # CPLD-IOM-0003 — Provide SPI queue backpressure, timeouts and fair mailbox progress
 
 **ID:** `CPLD-IOM-0003`  
