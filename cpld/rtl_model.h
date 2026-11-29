@@ -51,7 +51,6 @@ typedef struct cpld_model_MMU_t_
     bool_t          SW_PAGE2;
     bool_t          SW_HIRES;
     
-
     bool_t rom_en_n;
     bool_t ram_en_n;
     bool_t bus_rd_n;
@@ -82,8 +81,8 @@ typedef struct cpld_model_IOU_t_
 
     bool_t casout;
 
-    bool_t pdl_strobe;
-    bool_t pdl_strobe_prev;
+    //bool_t pdl_strobe;
+    //bool_t pdl_strobe_prev;
 
     bool_t devsel_3_n;
     bool_t devsel_6_n;
@@ -98,10 +97,10 @@ typedef struct cpld_model_IOU_t_
     uint8_t  spi_miso_latched;
     uint8_t  spi_id;
 
-    uint64_t cycles_pdl_0;
-    uint64_t cycles_pdl_1;
-    uint64_t cycles_pdl_2;
-    uint64_t cycles_pdl_3;
+    //uint64_t cycles_pdl_0;
+    //uint64_t cycles_pdl_1;
+    //uint64_t cycles_pdl_2;
+    //uint64_t cycles_pdl_3;
 
 
 } cpld_model_IOU_t;
