@@ -83,7 +83,19 @@ set(SOURCE_FILES        ../cpld/rtl_model.cpp
 
                         ../framework/buffer.c
                         ../framework/timer.c
-                        )
+
+                        ../xa_embedded/asm_embedded.c
+                        ../xa_embedded/xa.c
+                        ../xa_embedded/xaa.c
+                        ../xa_embedded/xacharset.c
+                        ../xa_embedded/xal.c
+                        ../xa_embedded/xao.c
+                        ../xa_embedded/xap.c
+                        ../xa_embedded/xar.c
+                        ../xa_embedded/xar2.c
+                        ../xa_embedded/xat.c
+                        ../xa_embedded/xau.c
+                    )
 
 include_directories(    ${VERILATOR_INC}
                         #${RTL_OBJ_DIR}
@@ -100,6 +112,7 @@ include_directories(    ${VERILATOR_INC}
                         ../framework
                         ../drivers
                         ../sdl_library
+                        ../xa_embedded
 
                         ../emulator/rtl_video_ctrl
                         ../emulator/rtl_cpu_65816
