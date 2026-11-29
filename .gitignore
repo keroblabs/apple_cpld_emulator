@@ -2,7 +2,6 @@
 .wayland.env
 build/
 drivers/keypad_driver.c
-images/
 rtl/
 rtl_IOU/IOU.edif
 rtl_IOU/IOU.fit
@@ -23,3 +22,4 @@ rtl_MMU/MMU.tt3
 rtl_MMU/build.sh
 rtl_single/obj_dir/
 *.patch
+images/discs/
