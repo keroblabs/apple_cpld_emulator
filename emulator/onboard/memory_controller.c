@@ -1,6 +1,5 @@
 #include "memory_controller.h"
 #include "rtl_model.h"
-#include "mmu_controller.h"
 #include "disc_drive.h"
 #include "rom_backing.h"
 #include <string.h>
@@ -118,8 +117,6 @@ uint8_t memory_controller_access( void *p_cpld, uint32_t cpu_address,
             board_write_other( cpld, cpu_address, data_in );
         }
     }
-
-    mmu_controller_access( cpu_address, data_in, is_read );
 
     data_out |= cpld->IOU.data_bus;
     return data_out;

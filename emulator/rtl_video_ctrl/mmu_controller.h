@@ -19,8 +19,6 @@ void mmu_controller_access( uint16_t address, uint8_t data_in, bool_t is_read );
 
 void mmu_controller_init( void );
 
-void mmu_controller_reset( void );
-
 uint8_t mmu_controller_read_sw_switch( uint16_t index );
 
 //////////////////////////////////////////////////////////////////////////////////////

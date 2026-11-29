@@ -3,7 +3,6 @@
 #include "rtl_cpu_65816.h"
 #include "rtl_video.h"
 #include "mmu_controller.h"
-#include "sw_switch.h"
 
 #include "spi_controller.h"
 #include "memory_controller.h"
@@ -113,6 +112,7 @@ static void board_bus_address( rtl_access_t * state, cpld_data_t * cpld )
 
         //rtl_model_MMU_clock_done( &cpld->MMU );
         //rtl_model_IOU_clock_done( is_read, &cpld->IOU );
+        mmu_controller_access( rtl_context.addr_req, state->data_xfer, is_read );
         state->data_xfer = memory_controller_access( cpld, rtl_context.addr_req, is_read, state->data_xfer );
     }
 }
@@ -136,7 +136,6 @@ void board_startup( void )
 	timer_Init();
 
     mmu_controller_init();
-    sw_switch_init();
 
     video_rtl_init( &rtl_video, TRUE );
 
@@ -148,13 +147,6 @@ void board_startup( void )
     cpld_model.IOU.spi_slave_state = SPI_SLAVE_STATE_IDLE;
 
     cpld_model.MMU.C0XX_N = TRUE;
-}
-
-void board_reset( void )
-{
-    rtl_init_65816( &rtl_context );
-    sw_switch_reset();
-    mmu_controller_reset();
 }
 
 void board_video_execute( void )

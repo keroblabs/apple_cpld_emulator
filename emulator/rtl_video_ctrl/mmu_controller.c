@@ -168,22 +168,9 @@ void mmu_controller_access( uint16_t address, uint8_t data_in, bool_t is_read )
     tthread_mutex_unlock( vram_mutex );
 }
 
-void mmu_controller_reset( void )
-{
-    sw_switch_reset();
-
-    // reset main memory
-    memset( &video_ram_memory[0], 0xA0, ( 64 * 1024 ) );
-
-    // reset aux memory
-    memset( &video_ram_memory[( 64 * 1024 )], 0xA0, ( 64 * 1024 ) );
-}
-
 void mmu_controller_init( void )
 {
     vram_mutex = tthread_mutex_init();
-
-    sw_switch_init();
 
     // reset all memory
     for( int counter = 0; counter < 256; counter++ )
@@ -191,4 +178,12 @@ void mmu_controller_init( void )
         p_io_read[counter] = dummy_io;
         p_io_write[counter] = dummy_io;
     }    
+
+    sw_switch_init();
+
+    // reset main memory
+    memset( &video_ram_memory[0], 0xA0, ( 64 * 1024 ) );
+
+    // reset aux memory
+    memset( &video_ram_memory[( 64 * 1024 )], 0xA0, ( 64 * 1024 ) );    
 }

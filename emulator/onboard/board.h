@@ -106,7 +106,6 @@ typedef struct spi_data_t_
 //////////////////////////////////////////////////////////////////////////////////////
 
 void board_startup( void );
-void board_reset( void );
 void board_execute( void );
 void board_video_execute( void );
 
