@@ -127,12 +127,3 @@ void memory_controller_tick( void *p_cpld, uint64_t cycles )
     (void)p_cpld;
     disc_process( cycles );
 }
-
-#ifdef MEMORY_CONTROLLER_TEST
-bool_t memory_controller_test_ram_read(uint32_t address, uint8_t *value)
-{
-    if (value == NULL || address >= RAM_MEMORY_SIZE) return FALSE;
-    *value = ram_memory[address];
-    return TRUE;
-}
-#endif

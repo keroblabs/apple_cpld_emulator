@@ -41,6 +41,8 @@ set(SOURCE_FILES        ../cpld/rtl_model.cpp
                         #../self_test/rtl_self_test_CPLD.cpp
 
                         ../emulator/onboard/board.c
+                        ../emulator/onboard/board_service.c
+                        ../emulator/onboard/rom_firmware.c
                         ../emulator/onboard/keyboard_controller.c
                         ../emulator/onboard/spi_controller.c
                         ../emulator/onboard/memory_controller.c

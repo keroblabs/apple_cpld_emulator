@@ -65,6 +65,7 @@ char altppchar;
 /* local variables */
 static char out[MAXLINE];
 static int ner = 0;
+static int output_error;
 
 static int align = 1;
 static int gl;
@@ -218,6 +219,7 @@ static int assembler_embedded_run( const char ** filename, int nifiles, void * p
 			}
 
 			er=pass2();
+			if (output_error) return Asm_ErrorOutput;
 			if( er != 0 )
 			{
 				return Asm_ErrorPass2;
@@ -279,6 +281,7 @@ int assembler_embedded(const char **filename, int nifiles, void *p_file,
 	memode = xmode = 0;
 	masm = nolink = romable = romaddr = noglob = showblk = crossref = 0;
 	ner = 0;
+	output_error = 0;
 	align = 1;
 	gl = gf = 0;
 	memset(pc, 0, sizeof(pc));
@@ -376,8 +379,10 @@ static int pass2(void)
                if(er==E_OK)
                {
 		  if(segment<SEG_DATA) { 
-                    for(i=0;i<ll;i++)
+                    for(i=0;i<ll;i++) {
                          chrput(afile->mn.tmp[afile->mn.tmpe+i]);
+                         if (output_error) return -1;
+                    }
 		  } else if (segment==SEG_DATA && datap) {
 		    memcpy(datap,afile->mn.tmp+afile->mn.tmpe,ll);
 		    datap+=ll;
@@ -388,8 +393,10 @@ static int pass2(void)
                   c=afile->mn.tmp[afile->mn.tmpe];
 		  if(segment<SEG_DATA) {
                     /*printf("E_DSB, ll=%d, l=%d, c=%c\n",ll,l,afile->mn.tmp[afile->mn.tmpe]);*/
-                    for(i=0;i<ll;i++)
+                    for(i=0;i<ll;i++) {
                          chrput(c);
+                         if (output_error) return -1;
+                    }
 		  } else if (segment==SEG_DATA && datap) {
 		    memset(datap, c, ll);
 		    datap+=ll;
@@ -723,7 +730,10 @@ void errout(int er)
 
 static void chrput(int c)
 {
-	file_hdl->write_file( ( unsigned char )( c & 0x0FF ) );
+	if (output_error) return;
+	if (file_hdl->write_file( ( unsigned char )( c & 0x0FF ) ) <= 0) {
+		output_error = 1;
+	}
 }
 
 void logout_asm(char *s)

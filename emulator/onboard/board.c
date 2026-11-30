@@ -1,4 +1,5 @@
 #include "board.h"
+#include "board_service.h"
 
 #include "rtl_cpu_65816.h"
 #include "rtl_video.h"
@@ -6,7 +7,7 @@
 
 #include "spi_controller.h"
 #include "memory_controller.h"
-#include "rom_backing.h"
+#include "rom_firmware.h"
 #include "iomem_controller.h"
 #include "onboard_transport.h"
 
@@ -17,8 +18,6 @@
 #include "draw.h"
 #include "timer.h"
 #include "buffer.h"
-#include "filesys_drv.h"
-#include "embedded.h"
 
 //////////////////////////////////////////////////////////////////////////////////////
 
@@ -97,54 +96,9 @@ static void board_speaker_control( cpld_data_t * cpld )
 }
 #endif
 
-static void board_bus_address( rtl_access_t * state, cpld_data_t * cpld )
-{
-    if( state->cpu_halt == CPU_HALT_NONE )
-    {
-        spi_controller_process( cpld );
-        iomem_controller_process();
-        //board_keyboard_controller( cpld );
-        //board_speaker_control( cpld );
-
-        bool_t is_read = ( rtl_context.instr_state == Instr_State_BusWrite ) ? FALSE : TRUE;
-        rtl_model_iterate( rtl_context.addr_req, is_read, state->data_xfer, &cpld->MMU, &cpld->IOU );
-
-        //rtl_model_IOU_prefetch( &cpld->IOU, &cpld->MMU );
-        //rtl_model_MMU_clock_setup( rtl_context.addr_req, is_read, &cpld->MMU, &cpld->IOU );
-        //rtl_model_IOU_clock_setup( rtl_context.addr_req, state->data_xfer, is_read, &cpld->IOU );
-
-        //rtl_model_MMU_clock_done( &cpld->MMU );
-        //rtl_model_IOU_clock_done( is_read, &cpld->IOU );
-        mmu_controller_access( rtl_context.addr_req, state->data_xfer, is_read );
-        state->data_xfer = memory_controller_access( cpld, rtl_context.addr_req, is_read, state->data_xfer );
-    }
-}
-
 bool_t board_startup( void )
 {
-    static const char *slot7_sources[] = {
-        "firmware/harddrive/slot7_hdd.asm"
-    };
-    uint8_t slot7_image[ROM_SLOT_SIZE];
-    uint8_t *slot7_rom;
-    int asm_result;
-
-    filesys_drv_init();
-
-    slot7_rom = rom_backing_slot_buffer(7);
-    if (slot7_rom == NULL) {
-        printf("Slot 7 ROM buffer is unavailable.\n");
-        return FALSE;
-    }
-    memset(slot7_image, 0, sizeof(slot7_image));
-    asm_result = assembler_to_mem(slot7_sources,
-                                  (int)(sizeof(slot7_sources) / sizeof(slot7_sources[0])),
-                                  slot7_image, (uint16_t)sizeof(slot7_image));
-    if (asm_result != Asm_NoError) {
-        printf("Slot 7 XA assembly failed (%d); startup stopped.\n", asm_result);
-        return FALSE;
-    }
-    memcpy(slot7_rom, slot7_image, sizeof(slot7_image));
+    if (!rom_firmware_init()) return FALSE;
 
     memory_controller_init();
 
@@ -174,19 +128,12 @@ bool_t board_startup( void )
 
 void board_execute( void )
 {
-    int i;
     //uint64_t total_of_cycles = 0;
 
     board_benchmark();
 
-    for( i = 0; i < 5; i++ )
+    for( int i = 0; i < 5; i++ )
     {
-        rtl_cpu_execute( &rtl_context ); // start of cycle
-
-        board_bus_address( &rtl_context, &cpld_model );
-
-        rtl_cpu_complete( &rtl_context ); // end of cycle
-
-        memory_controller_tick( &cpld_model, rtl_context.cpu_cycles );
+        board_service_cpu_cycle( &rtl_context, &cpld_model );
     }
 }

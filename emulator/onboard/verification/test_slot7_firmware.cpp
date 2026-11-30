@@ -11,11 +11,19 @@
 
 #include "filesys_drv.h"
 #include "iomem_controller.h"
+#include "keyboard_controller.h"
 #include "memory_controller.h"
 #include "onboard_transport.h"
 #include "rom_backing.h"
+#include "rom_firmware.h"
 #include "rtl_model.h"
 #include "spi_controller.h"
+#include "board_service.h"
+#include "test_input_driver.h"
+
+extern "C" {
+void filesys_drv_test_limit_next_write(uint32_t max_bytes);
+}
 
 extern "C" {
 #include "embedded.h"
@@ -48,26 +56,33 @@ void tthread_mutex_unlock(void *mutex)
 
 static unsigned checks;
 static unsigned failures;
-static std::string test_keyboard_queue;
-static size_t test_keyboard_position;
-static bool test_keyboard_strobe;
-static uint32_t test_keyboard_polls;
-static uint32_t test_keyboard_deliveries;
-static uint32_t test_keyboard_clears;
+static uint32_t test_board_service_cycles;
+static unsigned test_cpu_c0f1_writes;
+static unsigned test_cpu_c0f2_reads;
+static bool test_last_c0f1_write;
+static bool test_last_c0f2_read;
+static unsigned test_cpu_fault_threshold;
+static uint64_t test_cpu_fault_cycle;
+static enum {
+    CPU_FAULT_NONE,
+    CPU_FAULT_AFTER_WRITE,
+    CPU_FAULT_AFTER_READ
+} test_cpu_fault_mode;
+static bool test_cpu_fault_active;
 
 static void test_keyboard_type(const char *text)
 {
-    test_keyboard_queue = text == nullptr ? "" : text;
-    test_keyboard_position = 0;
-    test_keyboard_strobe = false;
-    test_keyboard_polls = 0;
-    test_keyboard_deliveries = 0;
-    test_keyboard_clears = 0;
+    if (text == nullptr) {
+        test_input_driver_clear();
+    } else {
+        test_input_driver_set(reinterpret_cast<const uint8_t *>(text), std::strlen(text));
+    }
+    test_board_service_cycles = 0;
 }
 
 static bool test_keyboard_pending(void)
 {
-    return test_keyboard_position < test_keyboard_queue.size();
+    return test_input_driver_has_data() != 0;
 }
 
 static void check(bool ok, const char *message)
@@ -94,6 +109,12 @@ static bool copy_file(const std::string &source, const std::string &destination)
     return !input.bad() && !output.fail();
 }
 
+static uint64_t file_size(const std::string &path)
+{
+    struct stat info{};
+    return stat(path.c_str(), &info) == 0 ? static_cast<uint64_t>(info.st_size) : UINT64_MAX;
+}
+
 static bool read_bytes(const std::string &path, uint32_t offset,
                        uint8_t *destination, size_t size)
 {
@@ -106,41 +127,90 @@ static bool read_bytes(const std::string &path, uint32_t offset,
 
 static uint8_t ram_read(uint32_t address)
 {
-    uint8_t value = 0;
-    if (!memory_controller_test_ram_read(address, &value)) {
+    if (address >= RAM_MEMORY_SIZE) {
         ++failures;
-        std::printf("FAIL: test RAM inspection address $%05X is out of range\n", address);
+        std::printf("FAIL: test RAM access address $%05X is out of range\n", address);
+        return 0;
     }
-    return value;
+    cpld_data_t bus{};
+    bus.MMU.bus_rd_n = FALSE;
+    bus.MMU.bus_wr_n = TRUE;
+    bus.MMU.ram_en_n = FALSE;
+    bus.MMU.mem_address = address;
+    return memory_controller_access(&bus, address, TRUE, 0);
 }
 
-static bool screen_contains(uint8_t character)
+static bool ram_write(uint32_t address, uint8_t value)
 {
-    for (uint32_t address = 0x0400; address < 0x0800; ++address) {
-        if ((mmu_controller_read_16(address) & 0x00FFu) == character) return true;
+    if (address >= RAM_MEMORY_SIZE) return false;
+    cpld_data_t bus{};
+    bus.MMU.bus_rd_n = TRUE;
+    bus.MMU.bus_wr_n = FALSE;
+    bus.MMU.ram_en_n = FALSE;
+    bus.MMU.mem_address = address;
+    (void)memory_controller_access(&bus, address, FALSE, value);
+    return true;
+}
+
+static std::vector<std::string> screen_rows(void)
+{
+    std::vector<std::string> rows(24, std::string(40, ' '));
+    for (unsigned row = 0; row < rows.size(); ++row) {
+        const uint16_t base = static_cast<uint16_t>(0x0400 +
+            ((row & 7u) * 0x80u) + ((row >> 3u) * 0x28u));
+        for (unsigned column = 0; column < rows[row].size(); ++column) {
+            const uint8_t value = static_cast<uint8_t>(mmu_controller_read_16(base + column)) & 0x7Fu;
+            rows[row][column] = value >= 0x20 && value <= 0x7E
+                              ? static_cast<char>(value) : ' ';
+        }
     }
-    return false;
+    return rows;
+}
+
+static bool rows_contain_text(const std::vector<std::string> &rows, const char *text)
+{
+    if (text == nullptr || text[0] == '\0') return false;
+    return std::any_of(rows.begin(), rows.end(), [text](const std::string &row) {
+        return row.find(text) != std::string::npos;
+    });
 }
 
 static bool screen_contains_text(const char *text)
 {
-    if (text == nullptr || text[0] == '\0') return false;
-    size_t matched = 0;
-    const size_t length = std::strlen(text);
-    for (uint32_t address = 0x0400; address < 0x0800; ++address) {
-        uint8_t value = (uint8_t)mmu_controller_read_16(address) & 0x7F;
-        if (value == (uint8_t)text[matched]) {
-            if (++matched == length) return true;
-        } else {
-            matched = value == (uint8_t)text[0] ? 1 : 0;
-        }
+    return rows_contain_text(screen_rows(), text);
+}
+
+static bool screen_contains_prompt(void)
+{
+    const auto rows = screen_rows();
+    return std::any_of(rows.begin(), rows.end(), [](const std::string &row) {
+        return row.find(']') != std::string::npos;
+    });
+}
+
+static size_t find_prompt_row(const std::vector<std::string> &rows)
+{
+    for (size_t row = 0; row < rows.size(); ++row) {
+        const size_t marker = rows[row].find(']');
+        if (marker == std::string::npos) continue;
+        if (rows[row].find_first_not_of(' ') < marker) continue;
+        if (rows[row].find_first_not_of(' ', marker + 1) != std::string::npos) continue;
+        return row;
     }
-    return false;
+    return rows.size();
 }
 
 static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry)
 {
     test_keyboard_type(nullptr);
+    test_cpu_c0f1_writes = 0;
+    test_cpu_c0f2_reads = 0;
+    test_last_c0f1_write = false;
+    test_last_c0f2_read = false;
+    test_cpu_fault_threshold = 0;
+    test_cpu_fault_cycle = 0;
+    test_cpu_fault_mode = CPU_FAULT_NONE;
+    test_cpu_fault_active = false;
     rtl_model_reset();
     std::memset(&cpu, 0, sizeof(cpu));
     std::memset(&cpld, 0, sizeof(cpld));
@@ -164,34 +234,54 @@ static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry)
 
 static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld)
 {
-    rtl_cpu_execute(&cpu);
-    if (cpu.cpu_halt != CPU_HALT_NONE) return false;
-
-    spi_controller_process(&cpld);
-    iomem_controller_process();
-    const bool is_read = cpu.instr_state != Instr_State_BusWrite;
-    rtl_model_iterate(cpu.addr_req, is_read, cpu.data_xfer, &cpld.MMU, &cpld.IOU);
-    mmu_controller_access((uint16_t)cpu.addr_req, cpu.data_xfer, is_read ? TRUE : FALSE);
-    cpu.data_xfer = memory_controller_access(&cpld, cpu.addr_req, is_read, cpu.data_xfer);
-    // Model the Apple keyboard's $C000 data/strobe and $C010 clear behavior.
-    // HDD requests continue through the real firmware, SPI, IOMEM and RTL path.
-    if (is_read && cpu.addr_req == 0xC000) {
-        ++test_keyboard_polls;
-        if (test_keyboard_pending()) {
-            cpu.data_xfer = (uint8_t)(0x80 | (test_keyboard_queue[test_keyboard_position] & 0x7F));
-            test_keyboard_strobe = true;
-            ++test_keyboard_deliveries;
-        }
-    } else if (cpu.addr_req == 0xC010) {
-        if (test_keyboard_strobe) {
-            ++test_keyboard_position;
-            test_keyboard_strobe = false;
-            ++test_keyboard_clears;
+    board_service_cpu_cycle(&cpu, &cpld);
+    const bool c0f1_write = cpld.MMU.cpu_address == 0xC0F1 && !cpld.MMU.cpu_rw;
+    const bool c0f2_read = cpld.MMU.cpu_address == 0xC0F2 && cpld.MMU.cpu_rw;
+    if (c0f1_write && !test_last_c0f1_write) {
+        ++test_cpu_c0f1_writes;
+        if (test_cpu_fault_mode == CPU_FAULT_AFTER_WRITE &&
+            test_cpu_c0f1_writes >= test_cpu_fault_threshold) {
+            test_cpu_fault_active = true;
+            test_cpu_fault_cycle = cpu.cpu_cycles;
         }
     }
-    rtl_cpu_complete(&cpu);
-    memory_controller_tick(&cpld, cpu.cpu_cycles);
-    return true;
+    if (c0f2_read && !test_last_c0f2_read) {
+        ++test_cpu_c0f2_reads;
+        if (test_cpu_fault_mode == CPU_FAULT_AFTER_READ &&
+            test_cpu_c0f2_reads >= test_cpu_fault_threshold) {
+            test_cpu_fault_active = true;
+            test_cpu_fault_cycle = cpu.cpu_cycles;
+        }
+    }
+    test_last_c0f1_write = c0f1_write;
+    test_last_c0f2_read = c0f2_read;
+    if (test_cpu_fault_active) {
+        // Freeze the normal SPI request producer at the established external
+        // controller boundary. A transaction already completing is collected,
+        // then no next command can start; production code is unchanged.
+        cpld.IOU.spi_pending = TRUE;
+    }
+    if (++test_board_service_cycles == 5) {
+        test_board_service_cycles = 0;
+        keyboard_controller_process();
+    }
+    return cpu.cpu_halt == CPU_HALT_NONE;
+}
+
+static void cpu_select_entry(rtl_access_t &cpu, uint16_t entry)
+{
+    cpu.cpu_halt = CPU_HALT_NONE;
+    cpu.cpu_real_time = FALSE;
+    cpu.exec_state = Exec_State_Fetch;
+    cpu.bus_busy = FALSE;
+    cpu.is_wait = FALSE;
+    cpu.regs.e = TRUE;
+    cpu.regs.p.f_m = TRUE;
+    cpu.regs.p.f_x = TRUE;
+    cpu.regs.p.f_i = TRUE;
+    cpu.regs.sp.w = 0x01FF;
+    cpu.regs.pc = entry;
+    test_board_service_cycles = 0;
 }
 
 static bool run_until_ram_marker(rtl_access_t &cpu, cpld_data_t &cpld,
@@ -215,7 +305,7 @@ static bool check_export(const std::string &path, const uint8_t *slot7,
     if (input.gcount() != static_cast<std::streamsize>(image.size()) || input.peek() != EOF) {
         return false;
     }
-    return std::memcmp(&image[0x07000], slot7, ROM_SLOT_SIZE) == 0 &&
+    const bool matches = std::memcmp(&image[0x07000], slot7, ROM_SLOT_SIZE) == 0 &&
            std::memcmp(&image[0x01000], slot1, ROM_SLOT_SIZE) == 0 &&
            image[0x07001] == 0x20 && image[0x07003] == 0x00 &&
            image[0x07005] == 0x03 && image[0x070FC] == 0x00 &&
@@ -225,6 +315,259 @@ static bool check_export(const std::string &path, const uint8_t *slot7,
                        [](uint8_t byte) { return byte == 0; }) &&
            std::all_of(image.begin() + 0x10000, image.end(),
                        [](uint8_t byte) { return byte == 0; });
+    if (!matches) {
+        std::printf("Diagnostic export detail: slot1=%02X/%02X slot7=%02X/%02X signature=%02X%02X%02X metadata=%02X%02X%02X%02X expansion=%02X upper=%02X\n",
+                    image[0x1000], slot1[0], image[0x7000], slot7[0],
+                    image[0x7001], image[0x7003], image[0x7005],
+                    image[0x70FC], image[0x70FD], image[0x70FE], image[0x70FF],
+                    image[0x7800], image[0x10000]);
+    }
+    return matches;
+}
+
+static bool check_production_export(const std::string &path, const uint8_t *slot7)
+{
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    std::vector<uint8_t> image(ROM_BACKING_SIZE);
+    input.read(reinterpret_cast<char *>(image.data()), image.size());
+    if (input.gcount() != static_cast<std::streamsize>(image.size()) || input.peek() != EOF) {
+        return false;
+    }
+    const auto zero_slot = [&image](unsigned slot) {
+        const size_t offset = slot * ROM_SLOT_SIZE;
+        return std::all_of(image.begin() + offset, image.begin() + offset + ROM_SLOT_SIZE,
+                           [](uint8_t byte) { return byte == 0; });
+    };
+    return std::memcmp(&image[0x07000], slot7, ROM_SLOT_SIZE) == 0 &&
+           zero_slot(1) && zero_slot(2) && zero_slot(3) && zero_slot(4) &&
+           zero_slot(5) && zero_slot(6) &&
+           std::all_of(image.begin() + 0x10000, image.end(),
+                       [](uint8_t byte) { return byte == 0; });
+}
+
+static bool run_xa_file_output_tests(const std::string &fixture_root,
+                                     const char **slot7_source)
+{
+    const std::string project_root = fixture_root + "/xa-output-project";
+    const std::string image_root = project_root + "/images";
+    const std::string output_dir = image_root + "/harddrive";
+    const std::string fixture_dir = project_root + "/emulator/onboard/verification/fixtures";
+    const std::string multi_source = "emulator/onboard/verification/fixtures/xa_output_multichunk.asm";
+    const std::string short_source = "emulator/onboard/verification/fixtures/xa_output_short.asm";
+    const std::string failed_chunk = output_dir + "/xa-failed-chunk.bin";
+    const std::string failed_final = output_dir + "/xa-failed-final.bin";
+    const std::string successful = output_dir + "/xa-successful.bin";
+    const std::string handler_failed_chunk = "harddrive/xa-failed-chunk.bin";
+    const std::string handler_failed_final = "harddrive/xa-failed-final.bin";
+    const std::string handler_successful = "harddrive/xa-successful.bin";
+    const std::string source_multi_file = "emulator/onboard/verification/fixtures/xa_output_multichunk.asm";
+    const std::string source_short_file = "emulator/onboard/verification/fixtures/xa_output_short.asm";
+    const char *multi_sources[] = {multi_source.c_str()};
+    const char *short_sources[] = {short_source.c_str()};
+    const uint32_t full_size = 1537;
+    std::vector<uint8_t> output(full_size);
+    bool ok = true;
+
+    ok &= mkdir_if_missing(project_root);
+    ok &= mkdir_if_missing(image_root);
+    ok &= mkdir_if_missing(output_dir);
+    ok &= mkdir_if_missing(project_root + "/emulator");
+    ok &= mkdir_if_missing(project_root + "/emulator/onboard");
+    ok &= mkdir_if_missing(project_root + "/emulator/onboard/verification");
+    ok &= mkdir_if_missing(fixture_dir);
+    ok &= copy_file("emulator/onboard/verification/fixtures/xa_output_multichunk.asm",
+                    fixture_dir + "/xa_output_multichunk.asm");
+    ok &= copy_file("emulator/onboard/verification/fixtures/xa_output_short.asm",
+                    fixture_dir + "/xa_output_short.asm");
+    if (!ok) return false;
+
+    for (const std::string *path : {&failed_chunk, &failed_final, &successful}) {
+        std::ofstream create(*path, std::ios::binary | std::ios::trunc);
+        ok &= static_cast<bool>(create);
+    }
+    ok &= filesys_drv_test_set_root(image_root.c_str()) != FALSE;
+    if (!ok) return false;
+
+    filesys_drv_test_limit_next_write(511);
+    const int chunk_result = assembler(multi_sources, 1,
+                                       const_cast<char *>(handler_failed_chunk.c_str()));
+    const bool chunk_ok = chunk_result == Asm_ErrorOutput && file_size(failed_chunk) == 511;
+    ok &= chunk_ok;
+    std::vector<uint8_t> partial(511);
+    const bool chunk_prefix_ok = read_bytes(failed_chunk, 0, partial.data(), partial.size()) &&
+        std::all_of(partial.begin(), partial.end(), [](uint8_t byte) { return byte == 0x5A; });
+    ok &= chunk_prefix_ok;
+
+    filesys_drv_test_limit_next_write(8);
+    const int final_result = assembler(short_sources, 1,
+                                       const_cast<char *>(handler_failed_final.c_str()));
+    std::vector<uint8_t> short_partial(8);
+    const bool final_ok = final_result == Asm_ErrorOutput && file_size(failed_final) == 8 &&
+          read_bytes(failed_final, 0, short_partial.data(), short_partial.size()) &&
+          std::all_of(short_partial.begin(), short_partial.end(),
+                      [](uint8_t byte) { return byte == 0xA6; });
+    ok &= final_ok;
+
+    const int success_result = assembler(multi_sources, 1,
+                                         const_cast<char *>(handler_successful.c_str()));
+    const bool success_ok = success_result == Asm_NoError && file_size(successful) == full_size &&
+          read_bytes(successful, 0, output.data(), output.size()) &&
+          std::all_of(output.begin(), output.end(), [](uint8_t byte) { return byte == 0x5A; });
+    ok &= success_ok;
+    uint8_t recovered_image[ROM_SLOT_SIZE] = {};
+    const bool recovery_ok = assembler_to_mem(multi_sources, 1, recovered_image,
+                                               sizeof(recovered_image)) == Asm_NoError;
+    ok &= recovery_ok;
+
+    std::printf("XA file-output evidence: chunk=%d/%llu prefix=%d final=%d/%llu multi=%d/%llu recovery=%d\n",
+                chunk_ok ? 1 : 0, (unsigned long long)file_size(failed_chunk),
+                chunk_prefix_ok ? 1 : 0,
+                final_ok ? 1 : 0, (unsigned long long)file_size(failed_final),
+                success_ok ? 1 : 0, (unsigned long long)file_size(successful),
+                recovery_ok ? 1 : 0);
+    return ok;
+}
+
+static bool reset_mailbox_without_transport_recovery(cpld_data_t &cpld)
+{
+    rtl_model_reset();
+    std::memset(&cpld, 0, sizeof(cpld));
+    rtl_model_state_reset(&cpld);
+    spi_controller_init();
+    return iomem_controller_is_faulted() != FALSE;
+}
+
+static bool wait_for_iomem_fault(rtl_access_t &cpu, cpld_data_t &cpld,
+                                 uint64_t max_cycles)
+{
+    for (uint64_t cycle = 0; cycle < max_cycles; ++cycle) {
+        if (iomem_controller_is_faulted() != FALSE) return true;
+        if (!cpu_step(cpu, cpld)) return false;
+    }
+    return iomem_controller_is_faulted() != FALSE;
+}
+
+static void verify_cpu_transport_recovery(rtl_access_t &cpu, cpld_data_t &cpld,
+                                          uint8_t *slot1_rom, const uint8_t *fault_image,
+                                          const std::string &cpu_image,
+                                          const std::vector<uint8_t> &original_block0)
+{
+    std::memcpy(slot1_rom, fault_image, ROM_SLOT_SIZE);
+
+    memory_controller_init();
+    cpu_init(cpu, cpld, 0xC100);
+    test_cpu_fault_mode = CPU_FAULT_AFTER_WRITE;
+    test_cpu_fault_threshold = 8; // opcode, three parameters, then four payload bytes
+    const bool partial_write_returned = run_until_ram_marker(cpu, cpld, 0x0322, 0xA5, 2000000);
+    const uint64_t partial_write_wait_cycles = cpu.cpu_cycles - test_cpu_fault_cycle;
+    const bool partial_write_controller_fault = wait_for_iomem_fault(cpu, cpld, 20000);
+    check(partial_write_returned && ram_read(0x0320) == 0x27 &&
+          (ram_read(0x0321) & 1u) != 0 && test_cpu_c0f1_writes >= 8 &&
+          partial_write_controller_fault && partial_write_wait_cycles < 100000,
+          "CPU partial WRITE times out below the IOMEM phase deadline and returns a persistent transport error");
+    if (!partial_write_returned || ram_read(0x0320) != 0x27 ||
+        (ram_read(0x0321) & 1u) == 0 || test_cpu_c0f1_writes < 8 ||
+        !partial_write_controller_fault || partial_write_wait_cycles >= 100000) {
+        std::printf("Partial WRITE detail: marker=%02X result=%02X flags=%02X port_writes=%u iomem_fault=%u local_wait_cycles=%llu\n",
+                    ram_read(0x0322), ram_read(0x0320), ram_read(0x0321),
+                    test_cpu_c0f1_writes, iomem_controller_is_faulted() ? 1u : 0u,
+                    (unsigned long long)partial_write_wait_cycles);
+    }
+    std::vector<uint8_t> block_after_partial(HDD_BLOCK_SIZE);
+    check(read_bytes(cpu_image, 0, block_after_partial.data(), block_after_partial.size()) &&
+          block_after_partial == original_block0,
+          "incomplete CPU WRITE never reaches the disposable HDD storage callback");
+
+    const bool first_mailbox_reset = reset_mailbox_without_transport_recovery(cpld);
+    test_cpu_c0f1_writes = 0;
+    test_cpu_fault_mode = CPU_FAULT_NONE;
+    test_cpu_fault_active = false;
+    cpu_select_entry(cpu, 0xC1A0);
+    const bool first_repeat_returned = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
+    check(first_mailbox_reset && first_repeat_returned && ram_read(0x0323) == 0x27 &&
+          (ram_read(0x0324) & 1u) != 0 && ram_read(0x0325) == 0 &&
+          test_cpu_c0f1_writes == 0,
+          "second driver invocation before recovery returns immediately without sending an opcode");
+    if (!first_mailbox_reset || !first_repeat_returned || test_cpu_c0f1_writes != 0) {
+        std::printf("Partial WRITE repeat detail: reset=%u returned=%u result=%02X flags=%02X marker=%02X port_writes=%u\n",
+                    first_mailbox_reset ? 1u : 0u, first_repeat_returned ? 1u : 0u,
+                    ram_read(0x0323), ram_read(0x0324), ram_read(0x0326),
+                    test_cpu_c0f1_writes);
+    }
+
+    memory_controller_init();
+    cpu_init(cpu, cpld, 0xC700);
+    bool first_restart_booted = false;
+    for (uint64_t step = 0; step < 1000000; ++step) {
+        if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
+            first_restart_booted = true;
+            break;
+        }
+        if (!cpu_step(cpu, cpld)) break;
+    }
+    cpu_select_entry(cpu, 0xC1A0);
+    const bool first_restart_status = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
+    check(first_restart_booted && first_restart_status && ram_read(0x0323) == 0 &&
+          (ram_read(0x0324) & 1u) == 0,
+          "a coordinated full restart through Slot 7 boot clears the lock and allows STATUS");
+
+    memory_controller_init();
+    cpu_init(cpu, cpld, 0xC160);
+    test_cpu_fault_mode = CPU_FAULT_AFTER_READ;
+    test_cpu_fault_threshold = 4; // ACK plus status and both response-length bytes
+    const bool stalled_read_returned = run_until_ram_marker(cpu, cpld, 0x0332, 0x5A, 2000000);
+    const uint64_t stalled_read_wait_cycles = cpu.cpu_cycles - test_cpu_fault_cycle;
+    const bool stalled_read_controller_fault = wait_for_iomem_fault(cpu, cpld, 20000);
+    check(stalled_read_returned && ram_read(0x0330) == 0x27 &&
+          (ram_read(0x0331) & 1u) != 0 && test_cpu_c0f2_reads >= 4 &&
+          stalled_read_controller_fault && stalled_read_wait_cycles < 100000,
+          "CPU READ with a stalled post-header response returns below the phase deadline and latches uncertain framing");
+    if (!stalled_read_returned || ram_read(0x0330) != 0x27 ||
+        (ram_read(0x0331) & 1u) == 0 || test_cpu_c0f2_reads < 4 ||
+        !stalled_read_controller_fault || stalled_read_wait_cycles >= 100000) {
+        std::printf("Stalled READ detail: marker=%02X result=%02X flags=%02X port_reads=%u iomem_fault=%u local_wait_cycles=%llu\n",
+                    ram_read(0x0332), ram_read(0x0330), ram_read(0x0331),
+                    test_cpu_c0f2_reads, iomem_controller_is_faulted() ? 1u : 0u,
+                    (unsigned long long)stalled_read_wait_cycles);
+    }
+
+    const bool second_mailbox_reset = reset_mailbox_without_transport_recovery(cpld);
+    test_cpu_c0f1_writes = 0;
+    test_cpu_fault_mode = CPU_FAULT_NONE;
+    test_cpu_fault_active = false;
+    cpu_select_entry(cpu, 0xC1A0);
+    const bool second_repeat_returned = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
+    check(second_mailbox_reset && second_repeat_returned && ram_read(0x0323) == 0x27 &&
+          (ram_read(0x0324) & 1u) != 0 && ram_read(0x0325) == 0 &&
+          test_cpu_c0f1_writes == 0,
+          "post-response-fault call sends no new opcode until full coordinated recovery");
+    if (!second_mailbox_reset || !second_repeat_returned || test_cpu_c0f1_writes != 0) {
+        std::printf("Stalled READ repeat detail: reset=%u returned=%u result=%02X flags=%02X marker=%02X port_writes=%u\n",
+                    second_mailbox_reset ? 1u : 0u, second_repeat_returned ? 1u : 0u,
+                    ram_read(0x0323), ram_read(0x0324), ram_read(0x0326),
+                    test_cpu_c0f1_writes);
+    }
+
+    memory_controller_init();
+    cpu_init(cpu, cpld, 0xC700);
+    bool second_restart_booted = false;
+    for (uint64_t step = 0; step < 1000000; ++step) {
+        if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
+            second_restart_booted = true;
+            break;
+        }
+        if (!cpu_step(cpu, cpld)) break;
+    }
+    cpu_select_entry(cpu, 0xC1A0);
+    const bool second_restart_status = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
+    check(second_restart_booted && second_restart_status && ram_read(0x0323) == 0 &&
+          (ram_read(0x0324) & 1u) == 0,
+          "full controller/Apple restart recovers the stalled response and permits a new operation");
+
+    std::printf("Slot 7 transport wait cycles: partial-WRITE=%llu stalled-READ=%llu (firmware bound < 100000)\n",
+                (unsigned long long)partial_write_wait_cycles,
+                (unsigned long long)stalled_read_wait_cycles);
 }
 
 int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
@@ -240,14 +583,17 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     uint8_t slot7_image[ROM_SLOT_SIZE] = {};
     uint8_t repeated_image[ROM_SLOT_SIZE];
     uint8_t diagnostic_image[ROM_SLOT_SIZE] = {};
+    uint8_t export_fixture_image[ROM_SLOT_SIZE] = {};
     uint8_t readonly_image[ROM_SLOT_SIZE] = {};
     uint8_t error_image[ROM_SLOT_SIZE];
     int syntax_result;
     const char *slot7_files[] = {"firmware/harddrive/slot7_hdd.asm"};
-    const char *diagnostic_files[] = {"firmware/harddrive/slot7_cpu_diagnostic.asm"};
-    const char *readonly_files[] = {"firmware/harddrive/slot7_cpu_readonly_diagnostic.asm"};
-    const char *bad_files[] = {"firmware/harddrive/verification/xa_bad_syntax.asm"};
-    const char *overflow_files[] = {"firmware/harddrive/verification/xa_overflow.asm"};
+    const char *diagnostic_files[] = {"emulator/onboard/verification/fixtures/slot7_cpu_diagnostic.asm"};
+    const char *export_fixture_files[] = {"emulator/onboard/verification/fixtures/slot1_rom_export.asm"};
+    const char *readonly_files[] = {"emulator/onboard/verification/fixtures/slot7_cpu_readonly_diagnostic.asm"};
+    const char *fault_files[] = {"emulator/onboard/verification/fixtures/slot7_cpu_fault_diagnostic.asm"};
+    const char *bad_files[] = {"emulator/onboard/verification/fixtures/xa_bad_syntax.asm"};
+    const char *overflow_files[] = {"emulator/onboard/verification/fixtures/xa_overflow.asm"};
     const char *missing_files[] = {"firmware/harddrive/verification/missing.asm"};
 
     check(assembler_to_mem(slot7_files, 1, slot7_image, sizeof(slot7_image)) == Asm_NoError,
@@ -286,9 +632,19 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     check(assembler_to_mem(diagnostic_files, 1, diagnostic_image,
                            sizeof(diagnostic_image)) == Asm_NoError,
           "XA state is reusable after syntax, overflow and missing-source failures");
+    check(assembler_to_mem(export_fixture_files, 1, export_fixture_image,
+                           sizeof(export_fixture_image)) == Asm_NoError,
+          "embedded XA assembles a minimal independent slot-1 export fixture");
     check(assembler_to_mem(readonly_files, 1, readonly_image,
                            sizeof(readonly_image)) == Asm_NoError,
           "embedded XA assembles the separate slot-1 write-protect probe");
+    uint8_t fault_image[ROM_SLOT_SIZE] = {};
+    check(assembler_to_mem(fault_files, 1, fault_image, sizeof(fault_image)) == Asm_NoError,
+          "embedded XA assembles the separate transport-fault CPU fixture");
+    check(run_xa_file_output_tests(fixture_root, slot7_files),
+          "XA file output reports chunk/final short writes, stops emission, and recovers for a later assembly");
+    check(filesys_drv_test_set_root("images") != FALSE,
+          "restore the repository project root after disposable XA file-output tests");
 
     const std::string cpu_root = std::string(fixture_root) + "/slot7-cpu";
     const std::string cpu_hdd_dir = cpu_root + "/harddrive";
@@ -308,18 +664,59 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     check(slot7_rom != nullptr && slot1_rom != nullptr,
           "runtime ROM buffers exist for slot 1 diagnostic and slot 7 firmware");
     if (slot7_rom == nullptr || slot1_rom == nullptr) return static_cast<int>(failures + 1);
-    std::memcpy(slot7_rom, slot7_image, sizeof(slot7_image));
-    std::memcpy(slot1_rom, diagnostic_image, sizeof(diagnostic_image));
+
+    const unsigned unrelated_slots[] = {1, 2, 4, 5, 6};
+    for (unsigned slot : unrelated_slots) {
+        std::memset(rom_backing_slot_buffer(slot), 0, ROM_SLOT_SIZE);
+    }
+
+    check(rom_firmware_init() != FALSE &&
+          std::memcmp(slot7_rom, slot7_image, sizeof(slot7_image)) == 0,
+          "production ROM firmware loader assembles and publishes the expected slot-7 image");
+    std::vector<uint8_t> slot1_before(ROM_SLOT_SIZE);
+    std::vector<uint8_t> slot2_before(ROM_SLOT_SIZE);
+    std::vector<uint8_t> slot4_before(ROM_SLOT_SIZE);
+    std::vector<uint8_t> slot5_before(ROM_SLOT_SIZE);
+    std::vector<uint8_t> slot6_before(ROM_SLOT_SIZE);
+    std::memcpy(slot1_before.data(), rom_backing_slot_buffer(1), ROM_SLOT_SIZE);
+    std::memcpy(slot2_before.data(), rom_backing_slot_buffer(2), ROM_SLOT_SIZE);
+    std::memcpy(slot4_before.data(), rom_backing_slot_buffer(4), ROM_SLOT_SIZE);
+    std::memcpy(slot5_before.data(), rom_backing_slot_buffer(5), ROM_SLOT_SIZE);
+    std::memcpy(slot6_before.data(), rom_backing_slot_buffer(6), ROM_SLOT_SIZE);
+
+    const std::string missing_firmware_root = std::string(fixture_root) + "/missing-firmware/images";
+    check(mkdir_if_missing(std::string(fixture_root) + "/missing-firmware") &&
+          mkdir_if_missing(missing_firmware_root) &&
+          filesys_drv_test_set_root(missing_firmware_root.c_str()) != FALSE,
+          "select an isolated project root without production firmware for loader failure verification");
+    const bool loader_failed_closed = rom_firmware_init() == FALSE &&
+        std::all_of(slot7_rom, slot7_rom + ROM_SLOT_SIZE, [](uint8_t byte) { return byte == 0; }) &&
+        std::memcmp(slot1_before.data(), rom_backing_slot_buffer(1), ROM_SLOT_SIZE) == 0 &&
+        std::memcmp(slot2_before.data(), rom_backing_slot_buffer(2), ROM_SLOT_SIZE) == 0 &&
+        std::memcmp(slot4_before.data(), rom_backing_slot_buffer(4), ROM_SLOT_SIZE) == 0 &&
+        std::memcmp(slot5_before.data(), rom_backing_slot_buffer(5), ROM_SLOT_SIZE) == 0 &&
+        std::memcmp(slot6_before.data(), rom_backing_slot_buffer(6), ROM_SLOT_SIZE) == 0;
+    check(loader_failed_closed,
+          "production loader clears stale slot-7 firmware on source failure and preserves every unrelated slot");
+    check(filesys_drv_test_set_root("images") != FALSE && rom_firmware_init() != FALSE &&
+          std::memcmp(slot7_rom, slot7_image, sizeof(slot7_image)) == 0,
+          "production ROM loader recovers on the next successful initialization");
 
     check(filesys_drv_test_set_root(cpu_root.c_str()) != FALSE,
           "select only the disposable CPU-test media root");
     memory_controller_init();
     check(rom_backing_write_image(flash_image.c_str()) == 0 &&
-          check_export(flash_image, slot7_image, diagnostic_image),
-          "128 KiB export places slot 7 at 07000/07800 with zero gap and tail");
+          check_production_export(flash_image, slot7_image),
+          "normal 128 KiB export contains only the intended production ROM and leaves other slots reserved");
+    std::memcpy(slot1_rom, export_fixture_image, sizeof(export_fixture_image));
+    memory_controller_init();
+    check(rom_backing_write_image(flash_image.c_str()) == 0 &&
+          check_export(flash_image, slot7_image, export_fixture_image),
+          "separate verification export adds only the dedicated slot-1 fixture to production ROM");
 
     cpld_data_t cpld{};
     rtl_access_t cpu{};
+
     memory_controller_init();
     cpu_init(cpu, cpld, 0xC700);
     bool booted_to_sector = false;
@@ -364,14 +761,17 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     check(prodos_first_block_matches,
           "ProDOS directory lookup reads the PRODOS system file's first block into $2000");
 
-    // Execute a diagnostic ROM client through the same actual processor and
-    // RTL path. Restart clears all mailbox/SPI protocol state before requests.
+    // Execute the complete diagnostic in RAM through the same actual processor
+    // and RTL path; only the small transport fault clients occupy slot-1 ROM.
     memory_controller_init();
-    cpu_init(cpu, cpld, 0xC100);
-    const bool diagnostic_done = run_until_ram_marker(cpu, cpld, 0x0311, 0xA5, 30000000);
+    for (unsigned i = 0; i < sizeof(diagnostic_image); ++i) {
+        ram_write(0x6000u + i, diagnostic_image[i]);
+    }
+    cpu_init(cpu, cpld, 0x6000);
+    const bool diagnostic_done = run_until_ram_marker(cpu, cpld, 0x0313, 0xA5, 30000000);
     if (!diagnostic_done) {
         std::printf("CPU diagnostic stopped at PC=$%04X exec_state=%d halt=%d marker=$%02X command=$%02X unit=$%02X\n",
-                    cpu.regs.pc, cpu.exec_state, cpu.cpu_halt, ram_read(0x0311),
+                    cpu.regs.pc, cpu.exec_state, cpu.cpu_halt, ram_read(0x0313),
                     ram_read(0x0042), ram_read(0x0043));
     }
     check(diagnostic_done,
@@ -387,10 +787,23 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
           "READ after WRITE returns success through the same mailbox path");
     check(ram_read(0x030A) == 0x27 && (ram_read(0x030B) & 1) != 0,
           "out-of-range block maps to ProDOS I/O error with carry set");
-    check(ram_read(0x030C) == 0x28 && (ram_read(0x030D) & 1) != 0,
+    check(ram_read(0x030C) == 0 && (ram_read(0x030D) & 1) == 0,
+          "fully consumed out-of-range error leaves the next STATUS request synchronized");
+    check(ram_read(0x030E) == 0x28 && (ram_read(0x030F) & 1) != 0,
           "absent ProDOS drive 2 maps to No Device with carry set");
-    check(ram_read(0x030E) == 0x27 && (ram_read(0x030F) & 1) != 0,
+    check(ram_read(0x0310) == 0x27 && (ram_read(0x0311) & 1) != 0,
           "unsupported FORMAT returns a ProDOS I/O error");
+    check(ram_read(0x0314) == 0x5A && ram_read(0x0315) == 0xA5 &&
+          ram_read(0x0316) == 0x69 && ram_read(0x0317) == 0x96,
+          "READ and WRITE preserve the caller's X/Y registers");
+    if (ram_read(0x0314) != 0x5A || ram_read(0x0315) != 0xA5 ||
+        ram_read(0x0316) != 0x69 || ram_read(0x0317) != 0x96) {
+        std::printf("Caller register detail: READ X/Y=$%02X/$%02X WRITE X/Y=$%02X/$%02X\n",
+                    ram_read(0x0314), ram_read(0x0315),
+                    ram_read(0x0316), ram_read(0x0317));
+    }
+    check(ram_read(0x0318) == ram_read(0x0319),
+          "READ balances stack use across the CFFF trampoline and private scratch frame");
 
     bool diagnostic_read_matches = true;
     bool write_readback_matches = true;
@@ -422,6 +835,9 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
                      actual_adjacent.data(), actual_adjacent.size()) &&
           actual_adjacent == original_adjacent,
           "controlled write leaves the adjacent block unchanged");
+
+    verify_cpu_transport_recovery(cpu, cpld, slot1_rom, fault_image,
+                                  cpu_image, original_block0);
 
     // Test runtime write protection after the successful writable-media pass.
     const bool made_read_only = chmod(cpu_image.c_str(), 0444) == 0;
@@ -492,9 +908,9 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
         }
         for (uint64_t step = 0; step < 50000000; ++step) {
             if ((step & 0x0FFFu) == 0 &&
-                (screen_contains_text("ENTER PREFIX") || screen_contains(0xDD))) {
+                (screen_contains_text("ENTER PREFIX") || screen_contains_prompt())) {
                 prodos_prefix_prompt = screen_contains_text("ENTER PREFIX");
-                prodos_prompt = screen_contains(0xDD);
+                prodos_prompt = screen_contains_prompt();
                 break;
             }
             if (!cpu_step(cpu, cpld)) break;
@@ -505,7 +921,8 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
             test_keyboard_type("\rBASIC/BASIC.SYSTEM\r");
             uint32_t wait_for_command_prompt = 0;
             for (uint64_t step = 0; step < 5000000; ++step) {
-                if ((step & 0x0FFFu) == 0 && screen_contains(0xDD)) {
+                if ((step & 0x0FFFu) == 0 && screen_contains_prompt() &&
+                    !test_keyboard_pending()) {
                     prodos_prompt = true;
                     break;
                 }
@@ -518,18 +935,82 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
             }
         }
         if (prodos_prompt) {
+            const std::vector<std::string> screen_before_catalog = screen_rows();
             test_keyboard_type("CATALOG /HDD/BASIC\r");
-            uint32_t wait_for_catalog = 0;
+            bool command_echo = false;
+            bool fresh_directory_entry = false;
+            bool fresh_prompt_after_directory = false;
             for (uint64_t step = 0; step < 5000000; ++step) {
-                if ((step & 0x0FFFu) == 0 && screen_contains_text("BASIC.SYSTEM")) {
-                    catalog_readback = true;
-                    break;
-                }
                 if (!cpu_step(cpu, cpld)) break;
-                if (cpu.regs.pc == 0xC27E) {
-                    if (++wait_for_catalog >= 1024) break;
-                } else {
-                    wait_for_catalog = 0;
+                if ((step & 0x007Fu) == 0) {
+                    const std::vector<std::string> current = screen_rows();
+                    size_t command_row = current.size();
+                    size_t directory_row = current.size();
+                    command_echo = rows_contain_text(current, "CATALOG /HDD/BASIC");
+                    for (size_t row = 0; row < current.size(); ++row) {
+                        if (current[row].find("CATALOG /HDD/BASIC") != std::string::npos) {
+                            command_row = row;
+                        }
+                    }
+                    if (command_row < current.size()) {
+                        for (size_t row = command_row + 1; row < current.size(); ++row) {
+                            if (current[row].find("BASIC.SYSTEM") != std::string::npos &&
+                                current[row] != screen_before_catalog[row]) {
+                                directory_row = row;
+                                fresh_directory_entry = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (directory_row < current.size()) {
+                        const size_t prompt_row = find_prompt_row(current);
+                        fresh_prompt_after_directory = prompt_row > directory_row &&
+                            prompt_row < current.size() && !test_keyboard_pending();
+                    }
+                    if (fresh_directory_entry &&
+                        fresh_prompt_after_directory &&
+                        !test_keyboard_pending() && cpu.regs.pc == 0xC27E) {
+                        catalog_readback = true;
+                        break;
+                    }
+                }
+            }
+        const std::vector<std::string> final_catalog_screen = screen_rows();
+        size_t final_directory_row = final_catalog_screen.size();
+        for (size_t row = 0; row < final_catalog_screen.size(); ++row) {
+            if (final_catalog_screen[row].find("BASIC.SYSTEM") != std::string::npos &&
+                final_catalog_screen[row] != screen_before_catalog[row]) {
+                final_directory_row = row;
+                break;
+            }
+        }
+        const size_t final_prompt_row = find_prompt_row(final_catalog_screen);
+        fresh_directory_entry = final_directory_row < final_catalog_screen.size();
+        fresh_prompt_after_directory = fresh_directory_entry &&
+            final_prompt_row > final_directory_row && final_prompt_row < final_catalog_screen.size() &&
+            !test_keyboard_pending();
+            fresh_prompt_after_directory = fresh_directory_entry &&
+                fresh_prompt_after_directory && cpu.regs.pc == 0xC27E &&
+                test_input_driver_read_count() == std::strlen("CATALOG /HDD/BASIC\r");
+            catalog_readback = fresh_prompt_after_directory;
+            check(test_input_driver_read_count() == std::strlen("CATALOG /HDD/BASIC\r") &&
+                  !test_keyboard_pending(),
+                  "all CATALOG command keys arrived through the production keyboard input boundary");
+            check(fresh_directory_entry,
+                  "CATALOG produced a changed post-command BASIC.SYSTEM directory row");
+            check(fresh_prompt_after_directory,
+                  "the ProDOS prompt execution loop resumed after the fresh directory result");
+            if (!catalog_readback) {
+                std::printf("CATALOG screen detail: echo=%u entry=%u prompt=%u keys_read=%llu pending=%u PC=$%04X\n",
+                            command_echo ? 1u : 0u, fresh_directory_entry ? 1u : 0u,
+                            fresh_prompt_after_directory ? 1u : 0u,
+                            (unsigned long long)test_input_driver_read_count(),
+                            test_keyboard_pending() ? 1u : 0u, cpu.regs.pc);
+                const auto rows = screen_rows();
+                for (size_t row = 0; row < rows.size(); ++row) {
+                    if (rows[row].find_first_not_of(' ') != std::string::npos) {
+                        std::printf("CATALOG row %02zu: %s\n", row, rows[row].c_str());
+                    }
                 }
             }
         }
@@ -539,7 +1020,40 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     check(prodos_prompt,
           "accepting /HDD/ and launching BASIC/BASIC.SYSTEM reaches the ProDOS command prompt");
     check(catalog_readback,
-          "CATALOG reads the /BASIC directory through ProDOS and displays BASIC.SYSTEM");
+          "CATALOG command completion, fresh /BASIC entry, and fresh prompt were observed after input queue drain");
+    bool pr7_entered_slot = false;
+    bool pr7_booted_sector = false;
+    if (catalog_readback) {
+        // PR#7 is the ordinary Apple II BASIC command that dispatches a slot
+        // firmware entry. Submit it at BASIC.SYSTEM's actual command prompt.
+        test_keyboard_type("PR#7\r");
+        for (uint64_t step = 0; step < 20000000; ++step) {
+            if (cpu.regs.pc == 0xC700 && cpu.exec_state == Exec_State_Fetch) {
+                pr7_entered_slot = true;
+            }
+            if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch &&
+                !test_keyboard_pending()) {
+                pr7_booted_sector = true;
+                break;
+            }
+            if (!cpu_step(cpu, cpld)) break;
+        }
+    }
+    check(pr7_entered_slot && pr7_booted_sector,
+          "typed BASIC PR#7 reaches the physical slot-7 entry and boots to $0801");
+    bool pr7_block_matches = pr7_booted_sector;
+    for (unsigned i = 0; i < HDD_BLOCK_SIZE && pr7_block_matches; ++i) {
+        pr7_block_matches = ram_read(0x0800 + i) == original_block0[i];
+    }
+    check(pr7_block_matches,
+          "normal monitor PR#7 boot transfers the complete block 0 from the disposable image");
+    if (catalog_readback && !pr7_booted_sector) {
+        const auto rows = screen_rows();
+        std::printf("PR#7 detail: PC=$%04X state=%d slot=%u key_pending=%u keys_read=%llu screen=[%s]\n",
+                    cpu.regs.pc, cpu.exec_state,
+                    pr7_entered_slot ? 1u : 0u, test_keyboard_pending() ? 1u : 0u,
+                    (unsigned long long)test_input_driver_read_count(), rows[23].c_str());
+    }
     if (!prodos_prompt) {
         unsigned text_nonblank = 0;
         for (uint32_t address = 0x0400; address < 0x0800; ++address) {
@@ -555,10 +1069,9 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
                     (uint8_t)mmu_controller_read_16(0x07D0),
                     (uint8_t)mmu_controller_read_16(0x07D1));
         std::printf("Text screen nonblank bytes: %u\n", text_nonblank);
-        std::printf("Keyboard probes=%u delivered=%u cleared=%u queue=%zu/%zu\n",
-                    test_keyboard_polls, test_keyboard_deliveries,
-                    test_keyboard_clears, test_keyboard_position,
-                    test_keyboard_queue.size());
+        std::printf("Keyboard controller queued=%zu consumed=%zu board_cycles=%u\n",
+                    test_input_driver_read_count(), test_keyboard_pending() ? 1u : 0u,
+                    test_board_service_cycles);
         std::printf("Text screen bytes:");
         for (uint32_t address = 0x0400; address < 0x0800; ++address) {
             const uint8_t value = (uint8_t)mmu_controller_read_16(address);

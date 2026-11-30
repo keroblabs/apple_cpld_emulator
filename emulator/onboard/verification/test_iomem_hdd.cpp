@@ -8,12 +8,12 @@
 #include "rtl_model.h"
 #include "spi_controller.h"
 #include "filesys_drv.h"
+#include "test_input_driver.h"
 
 extern "C" {
 #include "disc_drive.h"
 #include "timer.h"
 bool_t input_drv_keyboard_has_data(void);
-uint8_t input_drv_keyboard_read(void);
 uint32_t nibblize_track(uint8_t *input, uint8_t *output,
                         uint8_t sector_order, uint32_t track);
 }
@@ -27,22 +27,6 @@ uint32_t nibblize_track(uint8_t *input, uint8_t *output,
 #include <unistd.h>
 
 extern "C" {
-static std::vector<uint8_t> keyboard_fixture;
-static size_t keyboard_fixture_read_index;
-static unsigned keyboard_fixture_read_count;
-
-bool_t input_drv_keyboard_has_data(void)
-{
-    return keyboard_fixture_read_index < keyboard_fixture.size() ? TRUE : FALSE;
-}
-
-uint8_t input_drv_keyboard_read(void)
-{
-    if (keyboard_fixture_read_index >= keyboard_fixture.size()) return 0;
-    ++keyboard_fixture_read_count;
-    return keyboard_fixture[keyboard_fixture_read_index++];
-}
-
 void timer_Start(timer_data_t *timer, uint32_t period)
 {
     (void)timer;
@@ -452,9 +436,7 @@ static void test_real_keyboard_controller(cpld_data_t &cpld)
 
     check(coordinated_emulator_restart(cpld),
           "fresh production controller startup provides a clean queue for saturation testing");
-    keyboard_fixture.clear();
-    keyboard_fixture_read_index = 0;
-    keyboard_fixture_read_count = 0;
+    test_input_driver_clear();
 
     for (unsigned i = 0; i < 7; ++i) {
         fixture_spi_id_pending[i] = spi_controller_data_start(
@@ -463,12 +445,12 @@ static void test_real_keyboard_controller(cpld_data_t &cpld)
               "saturation fixture occupies each SPI outstanding slot");
     }
 
-    keyboard_fixture.push_back(0x35);
+    test_input_driver_append(0x35);
     keyboard_controller_scheduled = true;
     scheduler_bus_cycles = 0;
     reap_fixture_spi_completions = false;
     for (unsigned cycle = 0; cycle < 10; ++cycle) service_access(cpld, 0x0200);
-    check(keyboard_fixture_read_count == 1 && !input_drv_keyboard_has_data(),
+    check(test_input_driver_read_count() == 1 && !input_drv_keyboard_has_data(),
           "real keyboard controller takes one deterministic key and retains it after queue-full retry");
 
     reap_fixture_spi_completions = true;
@@ -497,7 +479,7 @@ static void test_real_keyboard_controller(cpld_data_t &cpld)
     check((keyboard_byte & 0x80u) == 0,
           "Apple C010 strobe clears the first key's pending latch");
 
-    keyboard_fixture.push_back(0x62);
+    test_input_driver_append(0x62);
     bool second_key_seen = false;
     for (unsigned cycle = 0; cycle < 5000; ++cycle) {
         keyboard_byte = service_access(cpld, 0xC000);
@@ -506,7 +488,7 @@ static void test_real_keyboard_controller(cpld_data_t &cpld)
             break;
         }
     }
-    check(second_key_seen && keyboard_fixture_read_count == 2,
+    check(second_key_seen && test_input_driver_read_count() == 2,
           "keyboard controller completes its own poll/ID sequence and accepts a subsequent key once");
 
     reply = get_status(cpld, 0);
@@ -517,7 +499,7 @@ static void test_real_keyboard_controller(cpld_data_t &cpld)
 
     all_fixture_responses_drained = true;
     for (bool pending : fixture_spi_id_pending) all_fixture_responses_drained &= !pending;
-    check(all_fixture_responses_drained && keyboard_fixture_read_count == 2,
+    check(all_fixture_responses_drained && test_input_driver_read_count() == 2,
           "queue contention drains every fixture response without dropping or duplicating keyboard input");
 
     keyboard_controller_scheduled = false;

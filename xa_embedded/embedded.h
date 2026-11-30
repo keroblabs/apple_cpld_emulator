@@ -68,6 +68,8 @@ typedef struct
 //////////////////////////////////////////////////////////////////////////////////////
 
 int assembler_embedded( const char ** filename, int nifiles, void * p_file, void * p_logout, void * p_stats );
+// File output uses bounded 512-byte writes. On host I/O failure this returns
+// Asm_ErrorOutput and may leave a partial file prefix; output is not atomic.
 int assembler( const char ** filelist, int total_files, char * output );
 int assembler_to_mem( const char ** filelist, int total_files, uint8_t * bin_buffer, uint16_t max_size );
 

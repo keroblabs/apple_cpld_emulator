@@ -72,6 +72,8 @@ void unget_char(int index)
 
 int write_file(unsigned char data)
 {
+    if (output_failed) return -1;
+
     if (output_file.filename != NULL) {
         temp_binary[temp_index++] = data;
         if (temp_index >= TEMP_BUFFER_SIZE) {
@@ -79,6 +81,7 @@ int write_file(unsigned char data)
                                          output_file.pointer, temp_binary,
                                          TEMP_BUFFER_SIZE) != TEMP_BUFFER_SIZE) {
                 output_failed = 1;
+                temp_index = 0;
                 return -1;
             }
             output_file.pointer += TEMP_BUFFER_SIZE;
@@ -163,11 +166,14 @@ int assembler(const char **filelist, int total_files, char *output)
     ret = assembler_embedded(filelist, total_files, (void *)&file_handler,
                              (void *)print_log, NULL);
     close_source_files();
-    if (temp_index != 0 &&
+    // Host I/O failure may leave a prefix in place. Report partial output and
+    // never retry the failed chunk or flush bytes emitted after the failure.
+    if (!output_failed && temp_index != 0 &&
         filesys_drv_image_access(output_file.filename, Disc_Mode_Write,
                                  output_file.pointer, temp_binary,
                                  (uint32_t)temp_index) != (uint32_t)temp_index) {
         output_failed = 1;
     }
+    temp_index = 0;
     return output_failed ? Asm_ErrorOutput : ret;
 }

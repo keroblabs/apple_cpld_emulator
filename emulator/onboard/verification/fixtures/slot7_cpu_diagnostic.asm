@@ -1,6 +1,7 @@
-; CPU-executed slot-1 diagnostic client for the slot-7 HDD firmware.
-; The test harness assembles this with embedded XA and places it in slot 1 ROM.
-; It calls the production driver entry at C740, so all disk operations use
+; CPU-executed RAM diagnostic client for the slot-7 HDD firmware.
+; The test harness assembles this with embedded XA and loads it into RAM at
+; $6000, keeping its full program inside ordinary main memory. It calls the
+; production driver entry at C740, so all disk operations use
 ; the real 65C02, C0Fx mailbox, consolidated RTL and SPI controller path.
 
 #define PRODOS_COMMAND  $42
@@ -8,7 +9,7 @@
 #define PRODOS_BUFFER   $44
 #define PRODOS_BLOCK    $46
 
-        .org $C000
+        .org $6000
 diag_entry:
         CLD
 
@@ -35,8 +36,18 @@ diag_entry:
         STA PRODOS_BUFFER
         LDA #$12
         STA PRODOS_BUFFER+1
+        LDX #$5A
+        LDY #$A5
+        TSX
+        STX $0318
+        LDX #$5A
+        LDY #$A5
         JSR $C740
         STA $0304
+        STX $0314
+        STY $0315
+        TSX
+        STX $0319
         PHP
         PLA
         STA $0305
@@ -68,8 +79,12 @@ fill_second_page:
         STA PRODOS_BUFFER
         LDA #$15
         STA PRODOS_BUFFER+1
+        LDX #$69
+        LDY #$96
         JSR $C740
         STA $0306
+        STX $0316
+        STY $0317
         PHP
         PLA
         STA $0307
@@ -108,10 +123,10 @@ fill_second_page:
         PLA
         STA $030B
 
-; Drive 2 in slot 7 is absent in HDD v1.
+; A fully consumed out-of-range response must not poison the next operation.
         LDA #$00
         STA PRODOS_COMMAND
-        LDA #$F0
+        LDA #$70
         STA PRODOS_UNIT
         JSR $C740
         STA $030C
@@ -119,10 +134,10 @@ fill_second_page:
         PLA
         STA $030D
 
-; FORMAT is deliberately unsupported by the ProDOS block firmware.
-        LDA #$03
+; Drive 2 in slot 7 is absent in HDD v1.
+        LDA #$00
         STA PRODOS_COMMAND
-        LDA #$70
+        LDA #$F0
         STA PRODOS_UNIT
         JSR $C740
         STA $030E
@@ -130,7 +145,18 @@ fill_second_page:
         PLA
         STA $030F
 
-        LDA #$A5
+; FORMAT is deliberately unsupported by the ProDOS block firmware.
+        LDA #$03
+        STA PRODOS_COMMAND
+        LDA #$70
+        STA PRODOS_UNIT
+        JSR $C740
+        STA $0310
+        PHP
+        PLA
         STA $0311
+
+        LDA #$A5
+        STA $0313
 diag_halt:
         JMP diag_halt
