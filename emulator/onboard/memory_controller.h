@@ -19,6 +19,10 @@ uint8_t memory_controller_access( void * p_cpld, uint32_t cpu_address, bool_t is
 
 void memory_controller_tick( void * p_cpld, uint64_t cycles );
 
+#ifdef MEMORY_CONTROLLER_TEST
+bool_t memory_controller_test_ram_read( uint32_t address, uint8_t * value );
+#endif
+
 //////////////////////////////////////////////////////////////////////////////////////
 
 #ifdef __cplusplus

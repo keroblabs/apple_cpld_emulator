@@ -6,6 +6,7 @@
 
 #include "spi_controller.h"
 #include "memory_controller.h"
+#include "rom_backing.h"
 #include "iomem_controller.h"
 #include "onboard_transport.h"
 
@@ -17,6 +18,7 @@
 #include "timer.h"
 #include "buffer.h"
 #include "filesys_drv.h"
+#include "embedded.h"
 
 //////////////////////////////////////////////////////////////////////////////////////
 
@@ -118,9 +120,32 @@ static void board_bus_address( rtl_access_t * state, cpld_data_t * cpld )
     }
 }
 
-void board_startup( void )
+bool_t board_startup( void )
 {
+    static const char *slot7_sources[] = {
+        "firmware/harddrive/slot7_hdd.asm"
+    };
+    uint8_t slot7_image[ROM_SLOT_SIZE];
+    uint8_t *slot7_rom;
+    int asm_result;
+
     filesys_drv_init();
+
+    slot7_rom = rom_backing_slot_buffer(7);
+    if (slot7_rom == NULL) {
+        printf("Slot 7 ROM buffer is unavailable.\n");
+        return FALSE;
+    }
+    memset(slot7_image, 0, sizeof(slot7_image));
+    asm_result = assembler_to_mem(slot7_sources,
+                                  (int)(sizeof(slot7_sources) / sizeof(slot7_sources[0])),
+                                  slot7_image, (uint16_t)sizeof(slot7_image));
+    if (asm_result != Asm_NoError) {
+        printf("Slot 7 XA assembly failed (%d); startup stopped.\n", asm_result);
+        return FALSE;
+    }
+    memcpy(slot7_rom, slot7_image, sizeof(slot7_image));
+
     memory_controller_init();
 
     rtl_model_reset();
@@ -142,7 +167,9 @@ void board_startup( void )
     if( !onboard_transport_startup( &cpld_model ) )
     {
         printf( "Failed to initialize onboard SPI/IOMEM controllers.\n" );
+        return FALSE;
     }
+    return TRUE;
 }
 
 void board_execute( void )

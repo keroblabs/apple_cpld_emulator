@@ -1,0 +1,136 @@
+; CPU-executed slot-1 diagnostic client for the slot-7 HDD firmware.
+; The test harness assembles this with embedded XA and places it in slot 1 ROM.
+; It calls the production driver entry at C740, so all disk operations use
+; the real 65C02, C0Fx mailbox, consolidated RTL and SPI controller path.
+
+#define PRODOS_COMMAND  $42
+#define PRODOS_UNIT     $43
+#define PRODOS_BUFFER   $44
+#define PRODOS_BLOCK    $46
+
+        .org $C000
+diag_entry:
+        CLD
+
+; STATUS for unit 0, dynamic 16-bit block count, and capability flags.
+        LDA #$00
+        STA PRODOS_COMMAND
+        LDA #$70
+        STA PRODOS_UNIT
+        JSR $C740
+        STA $0300
+        STX $0301
+        STY $0302
+        PHP
+        PLA
+        STA $0303
+
+; READ block 0 into a non-page-aligned buffer.
+        LDA #$01
+        STA PRODOS_COMMAND
+        LDA #$00
+        STA PRODOS_BLOCK
+        STA PRODOS_BLOCK+1
+        LDA #$01
+        STA PRODOS_BUFFER
+        LDA #$12
+        STA PRODOS_BUFFER+1
+        JSR $C740
+        STA $0304
+        PHP
+        PLA
+        STA $0305
+
+; Fill 512 bytes with two distinct page patterns, beginning at $1503.
+        LDY #$00
+        LDA #$A5
+fill_first_page:
+        STA $1503,Y
+        INY
+        BNE fill_first_page
+        LDY #$00
+        LDA #$5A
+fill_second_page:
+        STA $1603,Y
+        INY
+        BNE fill_second_page
+
+; WRITE block $3FFF (last valid block) from $1503 on the disposable image.
+        LDA #$02
+        STA PRODOS_COMMAND
+        LDA #$70
+        STA PRODOS_UNIT
+        LDA #$FF
+        STA PRODOS_BLOCK
+        LDA #$3F
+        STA PRODOS_BLOCK+1
+        LDA #$03
+        STA PRODOS_BUFFER
+        LDA #$15
+        STA PRODOS_BUFFER+1
+        JSR $C740
+        STA $0306
+        PHP
+        PLA
+        STA $0307
+
+; READ the written block into a second nonaligned buffer for byte comparison.
+        LDA #$01
+        STA PRODOS_COMMAND
+        LDA #$FF
+        STA PRODOS_BLOCK
+        LDA #$3F
+        STA PRODOS_BLOCK+1
+        LDA #$07
+        STA PRODOS_BUFFER
+        LDA #$18
+        STA PRODOS_BUFFER+1
+        JSR $C740
+        STA $0308
+        PHP
+        PLA
+        STA $0309
+
+; READ one past the end. The HDD service must return an I/O error.
+        LDA #$01
+        STA PRODOS_COMMAND
+        LDA #$00
+        STA PRODOS_BLOCK
+        LDA #$40
+        STA PRODOS_BLOCK+1
+        LDA #$07
+        STA PRODOS_BUFFER
+        LDA #$1A
+        STA PRODOS_BUFFER+1
+        JSR $C740
+        STA $030A
+        PHP
+        PLA
+        STA $030B
+
+; Drive 2 in slot 7 is absent in HDD v1.
+        LDA #$00
+        STA PRODOS_COMMAND
+        LDA #$F0
+        STA PRODOS_UNIT
+        JSR $C740
+        STA $030C
+        PHP
+        PLA
+        STA $030D
+
+; FORMAT is deliberately unsupported by the ProDOS block firmware.
+        LDA #$03
+        STA PRODOS_COMMAND
+        LDA #$70
+        STA PRODOS_UNIT
+        JSR $C740
+        STA $030E
+        PHP
+        PLA
+        STA $030F
+
+        LDA #$A5
+        STA $0311
+diag_halt:
+        JMP diag_halt

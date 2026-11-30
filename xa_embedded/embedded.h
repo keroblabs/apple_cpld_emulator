@@ -18,6 +18,9 @@ enum
 	Asm_ErrorAFile,
 	Asm_ErrorPPFile,
 	Asm_ErrorSrcFile,
+	Asm_ErrorPass1 = -209,
+	Asm_ErrorOutput = -210,
+	Asm_ErrorInvalidInput = -211,
 
 	Asm_NoError = 0,
 

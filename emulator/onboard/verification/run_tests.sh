@@ -4,6 +4,7 @@ set -euo pipefail
 
 tests_dir="$(cd "$(dirname "$0")" && pwd)"
 repo_dir="$(cd "$tests_dir/../../.." && pwd)"
+cd "$repo_dir"
 build_dir="$(mktemp -d)"
 original_image="$repo_dir/images/harddrive/hdd_01.bin"
 original_hash="$(sha256sum -- "$original_image" | awk '{print $1}')"
@@ -37,7 +38,9 @@ rtl_single="$repo_dir/rtl_single"
 rtl_files=("$rtl_single"/*.v)
 headers=("-I$onboard" "-I$cpld" "-I$repo_dir/system"
          "-I$repo_dir/source" "-I$repo_dir/framework"
-         "-I$repo_dir/emulator/rtl_video_ctrl" "-I$repo_dir/emulator/slot_peripherals")
+         "-I$repo_dir/emulator/rtl_video_ctrl" "-I$repo_dir/emulator/slot_peripherals"
+         "-I$repo_dir/emulator/rtl_cpu_65816" "-I$repo_dir/emulator/disasm_65816"
+         "-I$repo_dir/xa_embedded")
 
 verify_image() {
     local image="$1"
@@ -63,7 +66,7 @@ if compgen -G "$build_dir/*.tmp.*" > /dev/null; then
     exit 1
 fi
 
-test_cflags=(-std=c11 -Wall -Wextra -Werror -O2 -DFILESYS_DRV_TEST -DIOMEM_CONTROLLER_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000
+test_cflags=(-std=c11 -Wall -Wextra -Werror -O2 -DFILESYS_DRV_TEST -DIOMEM_CONTROLLER_TEST -DMEMORY_CONTROLLER_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000
              "${headers[@]}")
 "$CC" "${test_cflags[@]}" -c "$onboard/iomem_controller.c" -o "$build_dir/iomem_controller.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/spi_controller.c" -o "$build_dir/spi_controller.o"
@@ -71,12 +74,27 @@ test_cflags=(-std=c11 -Wall -Wextra -Werror -O2 -DFILESYS_DRV_TEST -DIOMEM_CONTR
 "$CC" "${test_cflags[@]}" -c "$onboard/keyboard_controller.c" -o "$build_dir/keyboard_controller.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/onboard_transport.c" -o "$build_dir/onboard_transport.o"
 "$CC" "${test_cflags[@]}" -c "$repo_dir/source/filesys_drv.c" -o "$build_dir/filesys_drv.o"
-"$CC" -std=c11 -Wall -Wextra -Werror -O2 "${headers[@]}" \
+"$CC" -std=c11 -Wall -Wextra -Werror -O2 -DMEMORY_CONTROLLER_TEST "${headers[@]}" \
     -c "$onboard/memory_controller.c" -o "$build_dir/memory_controller.o"
+"$CC" -std=c11 -O2 "${headers[@]}" \
+    -c "$repo_dir/emulator/rtl_video_ctrl/mmu_controller.c" -o "$build_dir/mmu_controller.o"
+"$CC" -std=c11 -O2 "${headers[@]}" \
+    -c "$repo_dir/emulator/rtl_video_ctrl/sw_switch.c" -o "$build_dir/sw_switch.o"
 "$CC" -std=c11 -Wall -Wextra -Werror -O2 -I"$onboard" \
     -c "$onboard/rom_backing.c" -o "$build_dir/rom_backing.o"
 "$CC" -std=c11 -O2 "${headers[@]}" \
     -c "$repo_dir/emulator/slot_peripherals/disc_drive.c" -o "$build_dir/disc_drive.o"
+"$CC" -std=c11 -O2 "${headers[@]}" \
+    -c "$repo_dir/emulator/rtl_cpu_65816/rtl_cpu_65816.c" -o "$build_dir/rtl_cpu_65816.o"
+"$CC" -std=c11 -O2 "${headers[@]}" \
+    -c "$repo_dir/emulator/disasm_65816/disasm_816.c" -o "$build_dir/disasm_816.o"
+xa_objects=()
+for xa_source in "$repo_dir"/xa_embedded/*.c; do
+    xa_object="$build_dir/xa_$(basename "${xa_source%.c}").o"
+    "$CC" -std=c11 -O2 -DFILESYS_DRV_TEST "${headers[@]}" \
+        -c "$xa_source" -o "$xa_object"
+    xa_objects+=("$xa_object")
+done
 
 fixture_root="$build_dir/hdd-images"
 mkdir -p "$fixture_root/harddrive"
@@ -85,12 +103,12 @@ cp --reflink=auto -- "$original_image" "$fixture_root/harddrive/hdd_01.bin"
 "$verilator" --cc --exe --build -j 2 -Wall -Wno-UNUSEDPARAM --pins-inout-enables \
     -D_DEBUG_GPIO -DEXTERNAL_CPU -DVERILATOR_RUN -DEXTERNAL_MEMORY \
     --top-module cpld_top --Mdir "$build_dir/cpld_top" "-I$rtl_single" \
-    -CFLAGS "${headers[*]} -DFILESYS_DRV_TEST -DIOMEM_CONTROLLER_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000" \
-    -LDFLAGS "$build_dir/memory_controller.o $build_dir/rom_backing.o $build_dir/iomem_controller.o $build_dir/spi_controller.o $build_dir/harddrive_controller.o $build_dir/keyboard_controller.o $build_dir/onboard_transport.o $build_dir/filesys_drv.o $build_dir/disc_drive.o" \
-    "${rtl_files[@]}" "$tests_dir/test_rom_bus.cpp" "$tests_dir/test_iomem_hdd.cpp" \
+    -CFLAGS "${headers[*]} -DFILESYS_DRV_TEST -DIOMEM_CONTROLLER_TEST -DMEMORY_CONTROLLER_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000" \
+    -LDFLAGS "$build_dir/memory_controller.o $build_dir/mmu_controller.o $build_dir/sw_switch.o $build_dir/rom_backing.o $build_dir/iomem_controller.o $build_dir/spi_controller.o $build_dir/harddrive_controller.o $build_dir/keyboard_controller.o $build_dir/onboard_transport.o $build_dir/filesys_drv.o $build_dir/disc_drive.o $build_dir/rtl_cpu_65816.o $build_dir/disasm_816.o ${xa_objects[*]}" \
+    "${rtl_files[@]}" "$tests_dir/test_rom_bus.cpp" "$tests_dir/test_iomem_hdd.cpp" "$tests_dir/test_slot7_firmware.cpp" \
     "$cpld/rtl_model.cpp" "$cpld/rtl_interface.cpp" "$cpld/rtl_cpu_bus.cpp" \
     "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
 
 printf 'Consolidated default five-bit cpld_top integration\n'
-"$build_dir/cpld_top/Vcpld_top" "$build_dir/bus-default.bin" "$fixture_root"
+"$build_dir/cpld_top/Vcpld_top" "$build_dir/bus-default.bin" "$fixture_root" "$original_image"
 verify_image "$build_dir/bus-default.bin"

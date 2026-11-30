@@ -1,160 +1,173 @@
 #include "embedded.h"
 #include "filesys_drv.h"
 
-//////////////////////////////////////////////////////////////////////////////////////
-
-#define MAX_ASM_FILES		20
-#define TEMP_BUFFER_SIZE	512
-
-//////////////////////////////////////////////////////////////////////////////////////
+#define MAX_ASM_FILES 20
+#define TEMP_BUFFER_SIZE 512
+#define SOURCE_PATH_CAPACITY 1024
 
 typedef struct
 {
-	int pointer;
-	const char * filename;
-    uint8_t * buffer;
-    uint16_t max_index;
-
+    FILE *stream;
+    int last_char;
+    int last_char_valid;
 } source_entry_t;
 
-//static int pointer;
-char * filename;
+typedef struct
+{
+    const char *filename;
+    uint8_t *buffer;
+    uint32_t pointer;
+    uint16_t max_index;
+} output_entry_t;
 
 static source_entry_t source_list[MAX_ASM_FILES];
-static source_entry_t output_file;
-
+static output_entry_t output_file;
 static uint8_t temp_binary[TEMP_BUFFER_SIZE];
-static int temp_index;
-
 static uint16_t buffer_index;
-
-//////////////////////////////////////////////////////////////////////////////////////
+static int temp_index;
+static int output_failed;
 
 void print_log(char *s)
 {
-	// print log (always defined, empty if not needed)
-    printf( s );
+    if (s != NULL) printf("%s", s);
 }
 
-int open_file( char * name )
+int open_file(char *name)
 {
-	// open input source file
-	int i;
+    char path[SOURCE_PATH_CAPACITY];
 
-	for( i = 0; i < MAX_ASM_FILES; i++ )
-	{
-		if( ( source_list[i].filename != NULL ) &&
-			( strcmp( name, source_list[i].filename ) == 0 ) )
-		{
-			source_list[i].pointer = 0;
-			if( filesys_drv_image_access( name, Disc_Mode_Size, 0, NULL, 0 ) == 0 ) return -1;
-			return i;
-		}
-	}
-
-	return -1;
+    if (name == NULL || !filesys_drv_project_file_path(name, path, sizeof(path))) return -1;
+    for (int i = 0; i < MAX_ASM_FILES; ++i) {
+        if (source_list[i].stream == NULL) {
+            source_list[i].stream = fopen(path, "rb");
+            source_list[i].last_char_valid = 0;
+            return source_list[i].stream == NULL ? -1 : i;
+        }
+    }
+    return -1;
 }
 
-int read_char( int index )
+int read_char(int index)
 {
-	// get one character
-	uint8_t ret;
-	if( filesys_drv_image_access( source_list[index].filename, Disc_Mode_Read, source_list[index].pointer, &ret, 1 ) == 0 ) return -1;
-	source_list[index].pointer++;
-	return (int)ret;
+    int value;
+
+    if (index < 0 || index >= MAX_ASM_FILES || source_list[index].stream == NULL) return EOF;
+    value = fgetc(source_list[index].stream);
+    if (value != EOF) {
+        source_list[index].last_char = value;
+        source_list[index].last_char_valid = 1;
+    }
+    return value;
 }
 
-void unget_char( int index )
+void unget_char(int index)
 {
-	// move back one character
-	//ungetc( data, handler_list[index] );
-	source_list[index].pointer--;
+    if (index >= 0 && index < MAX_ASM_FILES && source_list[index].stream != NULL &&
+        source_list[index].last_char_valid) {
+        if (ungetc(source_list[index].last_char, source_list[index].stream) != EOF) {
+            source_list[index].last_char_valid = 0;
+        }
+    }
 }
 
-int write_file( unsigned char data )
+int write_file(unsigned char data)
 {
-	// write compiled byte
-    if( output_file.filename != NULL )
-    {
+    if (output_file.filename != NULL) {
         temp_binary[temp_index++] = data;
-
-        if( temp_index >= TEMP_BUFFER_SIZE )
-        {
-            filesys_drv_image_access( output_file.filename, Disc_Mode_Write, output_file.pointer, temp_binary, TEMP_BUFFER_SIZE );
+        if (temp_index >= TEMP_BUFFER_SIZE) {
+            if (filesys_drv_image_access(output_file.filename, Disc_Mode_Write,
+                                         output_file.pointer, temp_binary,
+                                         TEMP_BUFFER_SIZE) != TEMP_BUFFER_SIZE) {
+                output_failed = 1;
+                return -1;
+            }
             output_file.pointer += TEMP_BUFFER_SIZE;
             temp_index = 0;
         }
+    } else {
+        if (output_file.buffer == NULL || buffer_index >= output_file.max_index) {
+            output_failed = 1;
+            return -1;
+        }
+        output_file.buffer[buffer_index++] = (uint8_t)data;
     }
-    else
-    {
-        if( buffer_index >= output_file.max_index ) return -1;
-        output_file.buffer[ buffer_index++ ] = ( uint8_t )data;
-    }
-
-	return 1;
+    return 1;
 }
 
-void close_file( int index )
+void close_file(int index)
 {
-	// close input source file
+    if (index >= 0 && index < MAX_ASM_FILES && source_list[index].stream != NULL) {
+        (void)fclose(source_list[index].stream);
+        source_list[index].stream = NULL;
+        source_list[index].last_char_valid = 0;
+    }
 }
 
-const file_hdl_t file_handler = 
+static void close_source_files(void)
 {
-	open_file,
-	read_char,
-	unget_char,
-	write_file,
-	close_file,
+    for (int i = 0; i < MAX_ASM_FILES; ++i) close_file(i);
+}
+
+static const file_hdl_t file_handler = {
+    open_file,
+    read_char,
+    unget_char,
+    write_file,
+    close_file,
 };
 
-int assembler_to_mem( const char ** filelist, int total_files, uint8_t * bin_buffer, uint16_t max_size )
+int assembler_to_mem(const char **filelist, int total_files,
+                     uint8_t *bin_buffer, uint16_t max_size)
 {
-    int i;
     int ret;
 
-    memset( source_list, 0x00, sizeof( source_list ) );
-
-    for( i = 0; i < total_files; i++ )
-    {
-        source_list[i].filename = filelist[i];
-        source_list[i].pointer = 0;
+    if (bin_buffer != NULL && max_size > 0) memset(bin_buffer, 0, max_size);
+    if (filelist == NULL || total_files < 1 || total_files > MAX_ASM_FILES ||
+        bin_buffer == NULL || max_size == 0) return Asm_ErrorInvalidInput;
+    for (int i = 0; i < total_files; ++i) {
+        if (filelist[i] == NULL || filelist[i][0] == '\0') return Asm_ErrorInvalidInput;
     }
 
-    output_file.filename = NULL;
-    output_file.buffer   = bin_buffer;
-    output_file.pointer  = 0;
+    close_source_files();
+    memset(source_list, 0, sizeof(source_list));
+    memset(&output_file, 0, sizeof(output_file));
+    buffer_index = 0;
+    temp_index = 0;
+    output_failed = 0;
+    output_file.buffer = bin_buffer;
     output_file.max_index = max_size;
-    
-    ret = assembler_embedded( filelist, total_files, ( file_hdl_t * )&file_handler, print_log, NULL );
 
+    ret = assembler_embedded(filelist, total_files, (void *)&file_handler,
+                             (void *)print_log, NULL);
+    close_source_files();
+    if (ret == Asm_NoError && output_failed) ret = Asm_ErrorOutput;
+    if (ret != Asm_NoError) memset(bin_buffer, 0, max_size);
     return ret;
 }
 
-int assembler( const char ** filelist, int total_files, char * output )
+int assembler(const char **filelist, int total_files, char *output)
 {
-	int i;
-	int ret;
+    int ret;
 
-	memset( source_list, 0x00, sizeof( source_list ) );
+    if (filelist == NULL || total_files < 1 || total_files > MAX_ASM_FILES ||
+        output == NULL || output[0] == '\0') return Asm_ErrorInvalidInput;
 
-	for( i = 0; i < total_files; i++ )
-	{
-		source_list[i].filename = filelist[i];
-		source_list[i].pointer = 0;
-	}
+    close_source_files();
+    memset(source_list, 0, sizeof(source_list));
+    memset(&output_file, 0, sizeof(output_file));
+    buffer_index = 0;
+    temp_index = 0;
+    output_failed = 0;
+    output_file.filename = output;
 
-	output_file.filename = output;
-	output_file.pointer  = 0;
-    output_file.buffer   = NULL;
-	temp_index = 0;
-
-	ret = assembler_embedded( filelist, total_files, ( file_hdl_t * )&file_handler, print_log, NULL );
-
-	if( temp_index != 0 )
-	{
-        filesys_drv_image_access( output_file.filename, Disc_Mode_Write, output_file.pointer, temp_binary, temp_index );
-	}
-
-	return ret;
+    ret = assembler_embedded(filelist, total_files, (void *)&file_handler,
+                             (void *)print_log, NULL);
+    close_source_files();
+    if (temp_index != 0 &&
+        filesys_drv_image_access(output_file.filename, Disc_Mode_Write,
+                                 output_file.pointer, temp_binary,
+                                 (uint32_t)temp_index) != (uint32_t)temp_index) {
+        output_failed = 1;
+    }
+    return output_failed ? Asm_ErrorOutput : ret;
 }

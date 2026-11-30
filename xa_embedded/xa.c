@@ -67,6 +67,8 @@ static char out[MAXLINE];
 static int ner = 0;
 
 static int align = 1;
+static int gl;
+static int gf;
 
 //static int setfext(char *, char *);
 static int x_init(void);
@@ -95,7 +97,7 @@ int pc[SEG_MAX];	/* segments */
 file_hdl_t * file_hdl;
 logout_hdl_t logout_hdl;
 
-int assembler_embedded( const char ** filename, int nifiles, void * p_file, void * p_logout, void * p_stats )
+static int assembler_embedded_run( const char ** filename, int nifiles, void * p_file, void * p_logout, void * p_stats )
 {
 	int er=1,i;
 	char *ifile;
@@ -168,6 +170,7 @@ int assembler_embedded( const char ** filename, int nifiles, void * p_file, void
 
 			er=pass1();
 			pp_close();
+			if (er != 0) return Asm_ErrorPass1;
 		}
 
 		if((er=b_depth())) {
@@ -215,9 +218,9 @@ int assembler_embedded( const char ** filename, int nifiles, void * p_file, void
 			}
 
 			er=pass2();
-			if( er == Asm_ErrorPass2 )
+			if( er != 0 )
 			{
-				return er;
+				return Asm_ErrorPass2;
 			}
 		} 
 
@@ -234,6 +237,56 @@ int assembler_embedded( const char ** filename, int nifiles, void * p_file, void
 	}
 
 	return Asm_NoError;
+}
+
+static void xa_file_cleanup(void)
+{
+	if (afile == NULL) return;
+	free(afile->mn.tmp);
+	free(afile->ud.ulist);
+	free(afile->rt.rlist);
+	free(afile->rd.rlist);
+	for (int i = 0; i < afile->fo.nlist; ++i) free(afile->fo.olist[i].text);
+	free(afile->fo.olist);
+	for (int i = 0; i < afile->la.lti; ++i) {
+		LabOcc *occurrence = afile->la.lt[i].occlist;
+		while (occurrence != NULL) {
+			LabOcc *next = occurrence->next;
+			free(occurrence);
+			occurrence = next;
+		}
+		free(afile->la.lt[i].n);
+	}
+	free(afile->la.lt);
+	free(afile);
+	afile = NULL;
+}
+
+int assembler_embedded(const char **filename, int nifiles, void *p_file,
+					   void *p_logout, void *p_stats)
+{
+	int result;
+
+	// Reset XA globals and release its work allocations on every call so an
+	// invalid source cannot poison a later assembly or accumulate startup leaks.
+	tlen = dlen = blen = zlen = 0;
+	tbase = 0x1000;
+	dbase = 0x0400;
+	bbase = 0x4000;
+	zbase = 4;
+	fmode = relmode = 0;
+	segment = SEG_ABS;
+	memode = xmode = 0;
+	masm = nolink = romable = romaddr = noglob = showblk = crossref = 0;
+	ner = 0;
+	align = 1;
+	gl = gf = 0;
+	memset(pc, 0, sizeof(pc));
+
+	result = assembler_embedded_run(filename, nifiles, p_file, p_logout, p_stats);
+	pp_end();
+	xa_file_cleanup();
+	return result;
 }
 
 int h_length(void) {
@@ -513,8 +566,6 @@ static char *ertxt[] = {
 
  };
 
-static int gl;
-static int gf;  
 
 static int x_init(void)
 {

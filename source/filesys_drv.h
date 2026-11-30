@@ -4,6 +4,7 @@
 //////////////////////////////////////////////////////////////////////////////////////
 
 #include "types.h"
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,6 +27,12 @@ enum
 
 void filesys_drv_init( void );
 uint32_t filesys_drv_image_access( const char * handler, uint8_t mode, uint32_t pos, uint8_t * buffer, uint32_t size );
+
+// Resolve a source-tree relative path from the detected project root. Firmware
+// assembly sources live beside images/, not underneath the image root.
+bool_t filesys_drv_project_file_path( const char * relative_path,
+                                      char * resolved_path,
+                                      size_t resolved_size );
 
 // Strict existing-image operations used by the IOMEM hard-drive service.
 // Unlike the legacy generic write mode, these calls never create or truncate.

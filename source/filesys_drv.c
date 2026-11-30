@@ -95,6 +95,44 @@ static bool_t filesys_make_path(const char *handler, char *path, size_t path_siz
     return written >= 0 && (size_t)written < path_size;
 }
 
+bool_t filesys_drv_project_file_path(const char *relative_path,
+                                     char *resolved_path,
+                                     size_t resolved_size)
+{
+    const char *separator;
+    size_t root_size;
+    int written;
+
+    if (relative_path == NULL || relative_path[0] == '\0' ||
+        relative_path[0] == '/' || relative_path[0] == '\\' ||
+        resolved_path == NULL || resolved_size == 0) {
+        return FALSE;
+    }
+
+    for (const char *part = relative_path; *part != '\0'; ++part) {
+        if ((part == relative_path || part[-1] == '/' || part[-1] == '\\') &&
+            part[0] == '.' && part[1] == '.' &&
+            (part[2] == '\0' || part[2] == '/' || part[2] == '\\')) {
+            return FALSE;
+        }
+    }
+
+    filesys_drv_init();
+    separator = strrchr(image_root, '/');
+    if (separator == NULL) {
+        written = snprintf(resolved_path, resolved_size, "./%s", relative_path);
+    } else {
+        root_size = (size_t)(separator - image_root);
+        if (root_size == 0) {
+            written = snprintf(resolved_path, resolved_size, "./%s", relative_path);
+        } else {
+            written = snprintf(resolved_path, resolved_size, "%.*s/%s",
+                               (int)root_size, image_root, relative_path);
+        }
+    }
+    return written >= 0 && (size_t)written < resolved_size;
+}
+
 #define FILESYS_INTERNAL_CHECK_WRITABLE 0xFFu
 
 typedef enum filesys_access_policy_t_

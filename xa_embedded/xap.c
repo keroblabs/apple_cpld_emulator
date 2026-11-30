@@ -71,6 +71,7 @@ static int (*func[])(char*) = { pp_echo,icl_open,pp_define,pp_undef,
                          pp_ifldef,pp_iflused,pp_if };
 
 static char 		*mem;
+static char 		*mem_base;
 static unsigned long 	memfre;
 static int 		nlf;
 static int 		nff;
@@ -728,13 +729,22 @@ int pp_init(void)
 {
      int er;
 
+     memset(flist, 0, sizeof(flist));
+     memset(in_line, 0, sizeof(in_line));
+
      for(er=0;er<256;er++)
           hashindex[er]=0;
           
      fsp=0;
+     loopfl=0;
+     ungeteof=0;
 
      er=0;
-     mem=(char*)malloc(MAXPP);
+     mem=NULL;
+     mem_base=NULL;
+     liste=NULL;
+     mem_base=(char*)malloc(MAXPP);
+     mem=mem_base;
      if(!mem) er=E_NOMEM;
 
      memfre=MAXPP;
@@ -780,7 +790,23 @@ void pp_close(void)
      //fclose(flist[fsp].filep);
 }
 
-void pp_end(void) { }
+void pp_end(void)
+{
+     for (int i = 0; i <= MAXFILE; ++i) {
+          free(flist[i].fname);
+          flist[i].fname = NULL;
+     }
+     free(mem_base);
+     free(liste);
+     mem = NULL;
+     mem_base = NULL;
+     liste = NULL;
+     memfre = 0;
+     rlist = 0;
+     fsp = 0;
+     loopfl = 0;
+     ungeteof = 0;
+}
 
 Datei *pp_getidat(void) {
 	return &flist[fsp];
@@ -822,7 +848,7 @@ int icl_open(char *tt)
 
      fp2=file_hdl->open_file(s+i);
 
-     if(!fp2)
+     if(fp2 < 0)
           return(E_FNF);
 
 	//setvbuf(fp2,NULL,_IOFBF,BUFSIZE);
@@ -833,6 +859,7 @@ int icl_open(char *tt)
         pp_open - it's used in the cross-reference list */
      flist[fsp].fname = (char*)malloc(strlen(s+i)+1);
      if(!flist[fsp].fname) {
+        file_hdl->close_file(fp2);
         return E_FNF;
      }
      strcpy(flist[fsp].fname,s+i);

@@ -22,6 +22,8 @@ struct Trace {
 static Trace last_trace;
 
 int run_iomem_hdd_tests(cpld_data_t *cpld, const char *fixture_root);
+int run_slot7_firmware_tests(cpld_data_t *cpld, const char *fixture_root,
+                             const char *original_image);
 
 static void trace_rom(uint32_t cpu_addr, uint32_t phys_addr, int rom_en_n,
                       uint8_t data, int out_of_bounds)
@@ -201,8 +203,8 @@ static bool read_export(const char *path, uint8_t *bytes)
 
 int main(int argc, char **argv)
 {
-    if (argc != 3) {
-        fprintf(stderr, "Expected a temporary ROM export path and disposable HDD fixture root\n");
+    if (argc != 4) {
+        fprintf(stderr, "Expected a temporary ROM export path, disposable HDD fixture root, and source HDD image\n");
         return 1;
     }
 
@@ -327,6 +329,7 @@ int main(int argc, char **argv)
           last_trace.phys_addr == 0x20000 && last_trace.out_of_bounds && rom_backing_oob_count() == 1,
           "memory controller exposes an out-of-bounds ROM read");
 
+    failures += run_slot7_firmware_tests(&cpld, argv[2], argv[3]);
     failures += run_iomem_hdd_tests(&cpld, argv[2]);
 
     printf("ROM bus: %u checks, %u failures\n", checks, failures);

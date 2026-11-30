@@ -63,7 +63,13 @@ int main( int argc, char **argv )
 
     // initialize board
     input_drv_init();
-    board_startup();
+    if (!board_startup())
+    {
+        fprintf(stderr, "Board startup failed; no ROM image exported and no CPU execution started.\n");
+        lcd_driver_deinit();
+        heap_mngr_deinit();
+        return EXIT_FAILURE;
+    }
     if( rom_output_path )
     {
         if( rom_backing_write_image( rom_output_path ) != 0 )
