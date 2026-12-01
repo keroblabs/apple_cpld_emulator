@@ -47,27 +47,42 @@ output leaves the bytes alone, but system software that deliberately clears or
 copies the whole page can overwrite them; initialize the state again after
 such an operation.
 
-## Coordinated recovery
+## Startup and coordinated recovery
 
-A mailbox reset or ordinary `PR#n`/`Cn00` entry does not establish a new HDD
-transport session and never clears the state. A partial or uncertain exchange
-requires a coordinated full power-off of the Apple computer, CPLD, SPI path and
-HDD device, followed by a fresh power-up. After that reset, use the Apple
-monitor with 80STORE off, RAMRD/RAMWRT set to MAIN, and PAGE1 selected. For a
-card in slot `n`, write `$00` to `$0478+n`, then `$FF` to `$04F8+n`; the high
-clear signature must be written last. For the default slot 7 these are
-`$047F` and `$04FF`; for slot 4 they are `$047C` and `$04FC`. Then boot with
-`PR#n` or enter the card's `$Cn00` page. Do not perform the clear after a warm
-restart or while any transport participant may still retain a partial
-transaction.
+On a normal Apple IIe power-on, the Autostart ROM marks its cold-start path
+with the `$E000/$45` reset-vector signature and probes slot 7 downwards. The
+card's `$Cn07=$3C` signature makes that scan recognize the boot ROM. At its
+first cold-start entry, the firmware initializes only this card's MAIN
+screen-hole pair to `$00/$FF`; the default slot 7 uses `$047F/$04FF`, and slot
+4 uses `$047C/$04FC`. The identical assembled ROM can therefore boot from a
+supported slot without monitor setup. Ordinary warm `PR#n`/`Cn00` entries do
+not initialize this state and preserve a fault lock. Once the cold scan has
+been handled, firmware advances the reset vector to Apple's standard
+`$E003` Applesoft warm entry; ProDOS can replace it with its own handler later.
+This consumes the cold-start marker even if a fault stops the initial boot.
 
-The two-byte signature makes arbitrary stale values fail closed. As with any
-RAM-resident initialization token, an uninitialized RAM pair that happens to
-equal `$00/$FF` is indistinguishable from an operator initialization; the
-firmware has no hardware reset handshake in the accepted IOMEM interface.
-The coordinated power-off and explicit monitor initialization are therefore
-part of the recovery procedure. Whole-page software overwrites can also erase
-the token and require operator initialization before the next HDD request.
+With the current `hdd_01.bin`, a cold boot reads block 0 and starts the disk's
+ProDOS startup selector, showing the `/HDD/` volume and its configured
+applications. Reaching that selector through the Apple reset path is the HDD
+boot result; which application the selector starts is determined by the disk
+image.
+
+A mailbox reset or ordinary warm entry does not establish a new HDD transport
+session. A partial or uncertain exchange remains fail-closed until the Apple,
+CPLD, SPI path and HDD device have been coordinated through a full power-off
+and fresh power-up. The normal cold-start path then initializes the latch as
+part of boot. If recovery must retain RAM or avoid another cold boot, use the
+Apple monitor with 80STORE off, RAMRD/RAMWRT set to MAIN, and PAGE1 selected;
+for slot `n`, write `$00` to `$0478+n`, then `$FF` to `$04F8+n`, with the high
+clear signature last. Do not clear the latch after a warm restart or while any
+transport participant may still retain a partial transaction.
+
+The two-byte signature makes arbitrary stale values fail closed. Whole-page
+software overwrites can erase the token and require explicit reinitialization
+before the next HDD request. The accepted IOMEM interface has no hardware reset
+handshake, so the coordinated full restart remains necessary after an
+uncertain exchange even though a normal fresh power-on no longer needs monitor
+intervention.
 
 This lifecycle and shared-IOMEM ownership constraint apply to future
 peripherals; their state allocation and protocol remain separate work.

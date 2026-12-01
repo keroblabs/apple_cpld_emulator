@@ -22,6 +22,12 @@
 #define SCREEN_HOLE_CLEAR_HI $FF
 #define SCREEN_HOLE_LOCK_LO  $A5
 #define SCREEN_HOLE_LOCK_HI  $5A
+#define APPLE_RESET_LO       $03F2
+#define APPLE_RESET_HI       $03F3
+#define APPLE_POWERUP_BYTE   $03F4
+#define APPLE_POWERUP_VALUE  $45
+#define APPLE_BASIC_RESET_HI $E0
+#define APPLE_BASIC_WARM_LO  $03
 
 #define ERR_IO          $27
 #define ERR_NO_DEVICE   $28
@@ -34,6 +40,9 @@ boot_entry:
         LDX #$20
         LDY #$00
         LDX #$03
+        ; Apple II autostart checks $Cn07=$3C before the ProDOS signature.
+        ; Use an immediate operand here so the signature does not alter ZP.
+        LDA #$3C
         CLD
 
         ; $FF58 is a fixed Apple ROM RTS. Its return address remains at
@@ -61,6 +70,16 @@ boot_entry:
         TAX
         STX $3B
         PLP
+        ; The Apple IIe autostart ROM writes E000/45 to $03F2-$03F4 before
+        ; scanning card ROMs on power-up. Initialize slot-owned state only in
+        ; this cold-start window. Warm PR#n entries retain the fault lock.
+        LDA $3A
+        STA $3F
+        JSR cold_start_state_init
+        ; The initializer uses $3A/$3D/$3E as screen-hole scratch. Restore the
+        ; detected raw slot for driver_body, which copies $3A into $3F.
+        LDA $3F
+        STA $3A
         LDA $3B
         STA PRODOS_UNIT
         LDA #$00
@@ -691,4 +710,46 @@ screen_set_restore:
         PLY
         PLX
         PLA
+        RTS
+
+; Apple IIe cold-start state setup. The monitor's reset handler sets the
+; Applesoft reset vector to $E000 with its $45 validity byte before scanning
+; Cn07/Cn01/Cn03/Cn05. A genuine cold-start entry gets a coordinated machine
+; power-up session and may initialize arbitrary RAM-resident screen holes;
+; ordinary PR#n calls and warm resets do not match this signature. If the
+; Open-Apple key is held, the monitor is performing a forced cold reset, not
+; a power cycle, so preserve the fail-closed state.
+cold_start_state_init:
+        LDA APPLE_RESET_LO
+        BNE cold_start_state_done
+        LDA APPLE_RESET_HI
+        CMP #APPLE_BASIC_RESET_HI
+        BNE cold_start_state_done
+        LDA APPLE_POWERUP_BYTE
+        CMP #APPLE_POWERUP_VALUE
+        BNE cold_start_state_done
+        LDA $C061
+        BMI cold_start_mark_consumed
+
+        ; The real power-on path resets the Apple and shared transport
+        ; together. Set the low state byte first and the clear signature last.
+        LDA #<SCREEN_HOLE_STATE_LO
+        STA $3D
+        LDA #>SCREEN_HOLE_STATE_LO
+        STA $3E
+        LDA #SCREEN_HOLE_CLEAR_LO
+        JSR screen_hole_set
+        LDA #<SCREEN_HOLE_STATE_HI
+        STA $3D
+        LDA #>SCREEN_HOLE_STATE_HI
+        STA $3E
+        LDA #SCREEN_HOLE_CLEAR_HI
+        JSR screen_hole_set
+cold_start_mark_consumed:
+        ; Consume the cold-start marker so a fault followed by warm PR#n cannot
+        ; clear the lock. E003 is Apple's standard Applesoft warm-start vector;
+        ; ProDOS may replace it with its own reset handler during startup.
+        LDA #APPLE_BASIC_WARM_LO
+        STA APPLE_RESET_LO
+cold_start_state_done:
         RTS

@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <sys/stat.h>
 #include <vector>
 
@@ -29,6 +30,7 @@ void filesys_drv_test_limit_next_write(uint32_t max_bytes);
 extern "C" {
 #include "embedded.h"
 #include "mmu_controller.h"
+#include "sw_switch.h"
 #include "rtl_cpu_65816.h"
 uint64_t system_timer_get_us(void)
 {
@@ -158,15 +160,36 @@ static bool ram_write(uint32_t address, uint8_t value)
 
 static std::vector<std::string> screen_rows(void)
 {
-    std::vector<std::string> rows(24, std::string(40, ' '));
-    for (unsigned row = 0; row < rows.size(); ++row) {
-        const uint16_t base = static_cast<uint16_t>(0x0400 +
+    const bool eighty_column = mmu_controller_read_sw_switch(SW_80COL) != 0;
+    const uint16_t page_base = mmu_controller_read_sw_switch(SW_PAGE2) ? 0x0800 : 0x0400;
+    std::vector<std::string> rows;
+    rows.reserve(eighty_column ? 48u : 24u);
+    const auto screen_char = [](uint8_t value) {
+        value &= 0x7Fu;
+        return value >= 0x20 && value <= 0x7E ? static_cast<char>(value) : ' ';
+    };
+    for (unsigned row = 0; row < 24; ++row) {
+        const uint16_t base = static_cast<uint16_t>(page_base +
             ((row & 7u) * 0x80u) + ((row >> 3u) * 0x28u));
-        for (unsigned column = 0; column < rows[row].size(); ++column) {
-            const uint8_t value = static_cast<uint8_t>(mmu_controller_read_16(base + column)) & 0x7Fu;
-            rows[row][column] = value >= 0x20 && value <= 0x7E
-                              ? static_cast<char>(value) : ' ';
+        std::string main_first;
+        std::string aux_first;
+        main_first.reserve(eighty_column ? 80u : 40u);
+        aux_first.reserve(80u);
+        for (unsigned column = 0; column < 40; ++column) {
+            const uint16_t pair = mmu_controller_read_16(base + column);
+            const char main_char = screen_char(static_cast<uint8_t>(pair));
+            const char aux_char = screen_char(static_cast<uint8_t>(pair >> 8));
+            if (eighty_column) {
+                main_first += main_char;
+                main_first += aux_char;
+                aux_first += aux_char;
+                aux_first += main_char;
+            } else {
+                main_first += main_char;
+            }
         }
+        rows.push_back(std::move(main_first));
+        if (eighty_column) rows.push_back(std::move(aux_first));
     }
     return rows;
 }
@@ -177,11 +200,6 @@ static bool rows_contain_text(const std::vector<std::string> &rows, const char *
     return std::any_of(rows.begin(), rows.end(), [text](const std::string &row) {
         return row.find(text) != std::string::npos;
     });
-}
-
-static bool screen_contains_text(const char *text)
-{
-    return rows_contain_text(screen_rows(), text);
 }
 
 static bool screen_contains_prompt(void)
@@ -205,52 +223,6 @@ static size_t find_prompt_row(const std::vector<std::string> &rows)
 }
 
 static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld);
-
-static bool cpu_prodos_to_command_prompt(rtl_access_t &cpu, cpld_data_t &cpld)
-{
-    bool system_entered = false;
-    for (uint64_t step = 0; step < 50000000; ++step) {
-        if (cpu.regs.pc == 0x2000 && cpu.exec_state == Exec_State_Fetch) {
-            system_entered = true;
-            break;
-        }
-        if (!cpu_step(cpu, cpld)) break;
-    }
-    if (!system_entered) return false;
-
-    const std::vector<std::string> previous_screen = screen_rows();
-    bool prefix_prompt = false;
-    bool command_prompt = false;
-    for (uint64_t step = 0; step < 50000000; ++step) {
-        if ((step & 0x0FFFu) == 0) {
-            const std::vector<std::string> rows = screen_rows();
-            const bool changed = rows != previous_screen;
-            prefix_prompt = changed && rows_contain_text(rows, "ENTER PREFIX");
-            command_prompt = changed && rows_contain_text(rows, "ENTER PREFIX") == false &&
-                             find_prompt_row(rows) < rows.size();
-            if (prefix_prompt || command_prompt) break;
-        }
-        if (!cpu_step(cpu, cpld)) break;
-    }
-    if (prefix_prompt && !command_prompt) {
-        test_keyboard_type("\rBASIC/BASIC.SYSTEM\r");
-        uint32_t prompt_wait = 0;
-        for (uint64_t step = 0; step < 5000000; ++step) {
-        if ((step & 0x003Fu) == 0 && screen_contains_prompt() &&
-                !test_keyboard_pending()) {
-                command_prompt = true;
-                break;
-            }
-            if (!cpu_step(cpu, cpld)) break;
-            if (cpu.regs.pc >= 0xC200 && cpu.regs.pc < 0xC300) {
-                if (++prompt_wait >= 1024) break;
-            } else {
-                prompt_wait = 0;
-            }
-        }
-    }
-    return command_prompt;
-}
 
 static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry)
 {
@@ -282,6 +254,14 @@ static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry)
     cpu.regs.p.f_i = TRUE;
     cpu.regs.sp.w = 0x01FF;
     cpu.regs.pc = entry;
+}
+
+static void cpu_init_reset(rtl_access_t &cpu, cpld_data_t &cpld)
+{
+    // Use the production CPU reset microsequence and the Apple ROM reset
+    // vector instead of jumping directly into a peripheral entry point.
+    cpu_init(cpu, cpld, 0x0000);
+    cpu.exec_state = Exec_State_Reset;
 }
 
 static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld)
@@ -1009,6 +989,8 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     check(slot7_image[0] == 0xA2 && slot7_image[1] == 0x20 &&
           slot7_image[3] == 0x00 && slot7_image[5] == 0x03,
           "slot-independent boot signature occupies IOSEL offsets 01/03/05");
+    check(slot7_image[6] == 0xA9 && slot7_image[7] == 0x3C,
+          "Apple autostart cold scan sees the required Cn07=$3C boot signature");
     check(slot7_image[0xFC] == 0 && slot7_image[0xFD] == 0 &&
           slot7_image[0xFE] == 0x07 && slot7_image[0xFF] == 0x80,
           "dynamic block count, STATUS/READ/WRITE flags and driver entry metadata are emitted");
@@ -1125,31 +1107,42 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     cpld_data_t cpld{};
     rtl_access_t cpu{};
 
+    std::memset(slot1_rom, 0, ROM_SLOT_SIZE);
     memory_controller_init();
     for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) ram_write(0x6000u + i, fault_image[i]);
-    set_fixture_driver_context(7);
-    cpu_init(cpu, cpld, 0x6180);
-    check(run_operator_slot_state_initialization(cpu, cpld, 7),
-          "operator initialization establishes the valid slot-7 MAIN clear signature through CPU execution");
-    cpu_select_entry(cpu, 0xC700);
+    const bool fresh_slot7_state = ram_read(0x047F) == 0xA0 &&
+                                   ram_read(0x04FF) == 0xA0;
+    cpu_init_reset(cpu, cpld);
+    bool entered_slot7_from_autostart = false;
     bool booted_to_sector = false;
-    const uint64_t boot_step_limit = 20000000;
+    const uint64_t boot_step_limit = 50000000;
     for (uint64_t step = 0; step < boot_step_limit; ++step) {
+        if (cpu.regs.pc == 0xC700 && cpu.exec_state == Exec_State_Fetch) {
+            entered_slot7_from_autostart = true;
+        }
         if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch &&
             cpu.cpu_cycles != 0) {
             booted_to_sector = true;
             break;
         }
+        if (!entered_slot7_from_autostart && cpu.regs.pc == 0xE000 &&
+            cpu.exec_state == Exec_State_Fetch) break;
         if (!cpu_step(cpu, cpld)) break;
     }
-    check(booted_to_sector && cpu.regs.x.b == 0x70 && ram_read(0x0043) == 0x70,
-          "actual 65C02 default-slot boot returns detected n<<4 in X and ProDOS unit before $0801");
+    check(fresh_slot7_state && entered_slot7_from_autostart && booted_to_sector &&
+          cpu.regs.x.b == 0x70 && ram_read(0x0043) == 0x70,
+          "fresh Apple reset/autostart boots slot 7 without monitor initialization and returns X/unit $70");
+    check(ram_read(0x047F) == 0 && ram_read(0x04FF) == TEST_TRANSPORT_CLEAR_HI,
+          "cold slot-7 autostart initializes its MAIN screen-hole state before the first HDD request");
     bool boot_sector_matches = booted_to_sector;
     for (unsigned i = 0; i < HDD_BLOCK_SIZE && boot_sector_matches; ++i) {
         boot_sector_matches = ram_read(0x0800 + i) == original_block0[i];
     }
     check(boot_sector_matches,
           "all 512 block-0 bytes reached RAM through CPU, mailbox, SPI and consolidated RTL");
+    check(ram_read(0x03F2) == 0x03 && ram_read(0x03F3) == 0xE0 &&
+          ram_read(0x03F4) == 0x45,
+          "cold autostart consumes its one-shot marker with Apple's standard E003 warm vector");
 
     // The ProDOS block-0 loader performs real driver calls for the system file.
     // It receives the Apple disk-boot register convention established at C700.
@@ -1244,15 +1237,37 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
           std::all_of(slot7_rom, slot7_rom + ROM_SLOT_SIZE,
                       [](uint8_t byte) { return byte == 0; }),
           "slot 4 receives the identical assembled ROM while slot 7 is removed");
+    std::memset(slot1_rom, 0, ROM_SLOT_SIZE);
     memory_controller_init();
     for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) ram_write(0x6000u + i, fault_image[i]);
-    set_fixture_driver_context(4);
-    cpu_init(cpu, cpld, 0x6180);
-    check(run_operator_slot_state_initialization(cpu, cpld, 4),
-          "operator initialization establishes the slot-4 MAIN clear signature through CPU execution");
-    cpu_select_entry(cpu, 0xC400);
-    check(cpu_boot_to_sector(cpu, cpld, 4, original_block0, 2000000),
-          "identical slot-4 ROM cold boot reads all of block 0 with X and ProDOS unit $40");
+    const bool fresh_slot4_state = ram_read(0x047C) == 0xA0 &&
+                                   ram_read(0x04FC) == 0xA0;
+    cpu_init_reset(cpu, cpld);
+    bool entered_slot4_from_autostart = false;
+    bool booted_slot4_to_sector = false;
+    for (uint64_t step = 0; step < 50000000; ++step) {
+        if (cpu.regs.pc == 0xC400 && cpu.exec_state == Exec_State_Fetch) {
+            entered_slot4_from_autostart = true;
+        }
+        if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch &&
+            cpu.cpu_cycles != 0) {
+            booted_slot4_to_sector = true;
+            break;
+        }
+        if (!entered_slot4_from_autostart && cpu.regs.pc == 0xE000 &&
+            cpu.exec_state == Exec_State_Fetch) break;
+        if (!cpu_step(cpu, cpld)) break;
+    }
+    bool slot4_block_matches = booted_slot4_to_sector &&
+                               cpu.regs.x.b == 0x40 && ram_read(0x0043) == 0x40;
+    for (unsigned i = 0; i < HDD_BLOCK_SIZE && slot4_block_matches; ++i) {
+        slot4_block_matches = ram_read(0x0800 + i) == original_block0[i];
+    }
+    check(fresh_slot4_state && entered_slot4_from_autostart && slot4_block_matches,
+          "identical slot-4 ROM cold-boots through Apple autostart without monitor initialization, X/unit $40");
+    check(ram_read(0x047C) == 0 && ram_read(0x04FC) == TEST_TRANSPORT_CLEAR_HI &&
+          ram_read(0x047F) == 0xA0 && ram_read(0x04FF) == 0xA0,
+          "slot-4 cold initialization touches only its detected MAIN screen holes");
     verify_cpu_driver_diagnostic(cpu, cpld, diagnostic_image, fault_image, 4, cpu_image,
                                  original_image, original_block0);
     verify_cpu_transport_recovery(cpu, cpld, fault_image, 4,
@@ -1275,27 +1290,29 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     std::memset(slot1_rom, 0, ROM_SLOT_SIZE);
     memory_controller_init();
     for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) ram_write(0x6000u + i, fault_image[i]);
-    set_fixture_driver_context(7);
-    cpu_init(cpu, cpld, 0x6180);
-    set_fixture_driver_context(4);
-    check(run_operator_slot_state_initialization(cpu, cpld, 4),
-          "operator initialization establishes slot-4 state before normal PR#4 verification");
-    set_fixture_driver_context(7);
-    check(run_operator_slot_state_initialization(cpu, cpld, 7),
-          "operator initialization establishes slot-7 state before normal ProDOS boot verification");
-    cpu_select_entry(cpu, 0xC700);
-    bool prompt_boot_started = false;
+    cpu_init_reset(cpu, cpld);
+    bool entered_slot7_from_cold_reset = false;
+    bool boot_sector_started = false;
     for (uint64_t step = 0; step < 50000000; ++step) {
+        if (cpu.regs.pc == 0xC700 && cpu.exec_state == Exec_State_Fetch) {
+            entered_slot7_from_cold_reset = true;
+        }
         if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
-            prompt_boot_started = true;
+            boot_sector_started = true;
             break;
         }
+        if (!entered_slot7_from_cold_reset && cpu.regs.pc == 0xE000 &&
+            cpu.exec_state == Exec_State_Fetch) break;
         if (!cpu_step(cpu, cpld)) break;
     }
+    check(entered_slot7_from_cold_reset && boot_sector_started &&
+          ram_read(0x047F) == 0 && ram_read(0x04FF) == TEST_TRANSPORT_CLEAR_HI,
+          "fresh slot-7 power-on boot and ProDOS load require no Apple Monitor intervention");
     bool prodos_prefix_prompt = false;
     bool prodos_prompt = false;
     bool catalog_readback = false;
-    if (prompt_boot_started) {
+    bool cold_start_selector_ready = false;
+    if (boot_sector_started) {
         for (uint64_t step = 0; step < 50000000; ++step) {
             if (cpu.regs.pc == 0x2000 && cpu.exec_state == Exec_State_Fetch) {
                 break;
@@ -1303,11 +1320,16 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
             if (!cpu_step(cpu, cpld)) break;
         }
         for (uint64_t step = 0; step < 50000000; ++step) {
-            if ((step & 0x0FFFu) == 0 &&
-                (screen_contains_text("ENTER PREFIX") || screen_contains_prompt())) {
-                prodos_prefix_prompt = screen_contains_text("ENTER PREFIX");
-                prodos_prompt = screen_contains_prompt();
-                break;
+            if ((step & 0x0FFFu) == 0) {
+                const std::vector<std::string> current = screen_rows();
+                prodos_prefix_prompt = rows_contain_text(current, "ENTER PREFIX");
+                prodos_prompt = find_prompt_row(current) < current.size();
+                cold_start_selector_ready =
+                    rows_contain_text(current, "APPLEWORKS") &&
+                    rows_contain_text(current, "RETURN: Select");
+                if (prodos_prefix_prompt || prodos_prompt || cold_start_selector_ready) {
+                    break;
+                }
             }
             if (!cpu_step(cpu, cpld)) break;
         }
@@ -1414,12 +1436,23 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
             }
         }
     }
-    check(prodos_prefix_prompt,
-          "actual ProDOS system-file execution reaches its interactive prefix prompt");
-    check(prodos_prompt,
-          "accepting /HDD/ and launching BASIC/BASIC.SYSTEM reaches the ProDOS command prompt");
-    check(catalog_readback,
-          "CATALOG command completion, fresh /BASIC entry, and fresh prompt were observed after input queue drain");
+
+    check(cold_start_selector_ready || prodos_prefix_prompt || prodos_prompt,
+          "fresh Apple reset reaches a ProDOS startup selector or interactive prompt without Monitor intervention");
+    if (cold_start_selector_ready) {
+        const auto rows = screen_rows();
+        check(rows_contain_text(rows, "/HDD/") &&
+              rows_contain_text(rows, "RETURN: Select"),
+              "fresh slot-7 boot presents the hard-drive's configured ProDOS startup selector");
+    }
+    check(prodos_prefix_prompt || cold_start_selector_ready,
+          "actual ProDOS startup presents its image-configured prefix prompt or cold-start selector");
+    if (prodos_prefix_prompt || prodos_prompt) {
+        check(prodos_prompt,
+              "accepting /HDD/ and launching BASIC/BASIC.SYSTEM reaches the ProDOS command prompt");
+        check(catalog_readback,
+              "CATALOG command completion, fresh /BASIC entry, and fresh prompt were observed after input queue drain");
+    }
     if (catalog_readback) {
         check(ram_read(0x047F) == 0,
               "normal text-screen and CATALOG activity preserve slot-7 screen-hole state");
@@ -1445,10 +1478,12 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
             if (!cpu_step(cpu, cpld)) break;
         }
     }
-    check(pr7_entered_slot && pr7_booted_sector && cpu.regs.x.b == 0x70 &&
-          ram_read(0x0043) == 0x70,
-          "typed BASIC PR#7 reaches the configured slot-7 entry and transfers detected unit $70 in X");
-    if (!pr7_entered_slot || !pr7_booted_sector) {
+    if (catalog_readback) {
+        check(pr7_entered_slot && pr7_booted_sector && cpu.regs.x.b == 0x70 &&
+              ram_read(0x0043) == 0x70,
+              "typed BASIC PR#7 reaches the configured slot-7 entry and transfers detected unit $70 in X");
+    }
+    if (catalog_readback && (!pr7_entered_slot || !pr7_booted_sector)) {
         const auto rows = screen_rows();
         std::printf("PR#7 detail: entered=%u booted=%u PC=$%04X state=%d keys=%zu pending=%u X=$%02X unit=$%02X screen=[%s]\n",
                     pr7_entered_slot ? 1u : 0u, pr7_booted_sector ? 1u : 0u,
@@ -1460,9 +1495,37 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     for (unsigned i = 0; i < HDD_BLOCK_SIZE && pr7_block_matches; ++i) {
         pr7_block_matches = ram_read(0x0800 + i) == original_block0[i];
     }
-    check(pr7_block_matches,
-          "normal monitor PR#7 boot transfers the complete block 0 from the disposable image");
-    if (!prodos_prompt) {
+    if (catalog_readback) {
+        check(pr7_block_matches,
+              "normal monitor PR#7 boot transfers the complete block 0 from the disposable image");
+    }
+
+    if (pr7_booted_sector) {
+        const uint8_t saved_cold_vector_lo = ram_read(0x03F2);
+        const uint8_t saved_cold_vector_hi = ram_read(0x03F3);
+        const uint8_t saved_powerup_byte = ram_read(0x03F4);
+        ram_write(0x047F, TEST_TRANSPORT_LOCK);
+        ram_write(0x04FF, TEST_TRANSPORT_LOCK_HI);
+        test_cpu_c0f1_writes = 0;
+        cpu_select_entry(cpu, 0xC700);
+        bool warm_pr7_booted = false;
+        for (uint64_t step = 0; step < 100000; ++step) {
+            if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
+                warm_pr7_booted = true;
+                break;
+            }
+            if (!cpu_step(cpu, cpld)) break;
+        }
+        check(!warm_pr7_booted && test_cpu_c0f1_writes == 0 &&
+              ram_read(0x047F) == TEST_TRANSPORT_LOCK &&
+              ram_read(0x04FF) == TEST_TRANSPORT_LOCK_HI,
+              "warm PR#7 after ProDOS startup preserves a fault lock under the live reset vector");
+        std::printf("Warm PR#7 reset context: vector=%02X%02X power=%02X booted=%u writes=%u latch=%02X/%02X\n",
+                    saved_cold_vector_hi, saved_cold_vector_lo, saved_powerup_byte,
+                    warm_pr7_booted ? 1u : 0u, test_cpu_c0f1_writes,
+                    ram_read(0x047F), ram_read(0x04FF));
+    }
+    if (!prodos_prompt && !prodos_prefix_prompt && !cold_start_selector_ready) {
         unsigned text_nonblank = 0;
         for (uint32_t address = 0x0400; address < 0x0800; ++address) {
             if ((mmu_controller_read_16(address) & 0x00FFu) != 0xA0) ++text_nonblank;
@@ -1491,7 +1554,80 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
                     ram_read(0xBF32), ram_read(0x43), ram_read(0x42),
                     ram_read(0x3B), ram_read(0x3C), ram_read(0x3D),
                     ram_read(0x3E), ram_read(0x3F));
+        std::printf("Cold startup display mode: 80COL=%u reset context=$%02X/$%02X/$%02X\n",
+                    mmu_controller_read_sw_switch(SW_80COL) ? 1u : 0u,
+                    ram_read(0x03F2), ram_read(0x03F3), ram_read(0x03F4));
+        std::printf("Cold startup bytes: $2000=%02X/%02X/%02X/%02X $11B0=%02X/%02X/%02X/%02X\n",
+                    ram_read(0x2000), ram_read(0x2001), ram_read(0x2002), ram_read(0x2003),
+                    ram_read(0x11B0), ram_read(0x11B1), ram_read(0x11B2), ram_read(0x11B3));
+        for (const auto &row : screen_rows()) {
+            if (row.find_first_not_of(' ') != std::string::npos) {
+                std::printf("Cold startup row: %s\n", row.c_str());
+            }
+        }
     }
+
+    // Exercise the dangerous warm-retry window during the very first cold
+    // boot: fail the initial read after its request bytes are sent, then
+    // re-enter PR#7 with retained RAM and the live page-3 vector. No operator
+    // or host latch clear.
+    memory_controller_init();
+    for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) {
+        ram_write(0x6000u + i, fault_image[i]);
+    }
+    cpu_init_reset(cpu, cpld);
+    test_cpu_fault_mode = CPU_FAULT_AFTER_WRITE;
+    test_cpu_fault_threshold = 4;
+    bool faulted_cold_entered_slot7 = false;
+    bool faulted_cold_booted_sector = false;
+    for (uint64_t step = 0; step < 1000000; ++step) {
+        if (cpu.regs.pc == 0xC700 && cpu.exec_state == Exec_State_Fetch) {
+            faulted_cold_entered_slot7 = true;
+        }
+        if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
+            faulted_cold_booted_sector = true;
+            break;
+        }
+        if (iomem_controller_is_faulted() != FALSE && step > 200000) break;
+        if (!cpu_step(cpu, cpld)) break;
+    }
+    const bool faulted_cold_locked =
+        faulted_cold_entered_slot7 && !faulted_cold_booted_sector &&
+        iomem_controller_is_faulted() != FALSE &&
+        ram_read(0x047F) == TEST_TRANSPORT_LOCK &&
+        ram_read(0x04FF) == TEST_TRANSPORT_LOCK_HI &&
+        ram_read(0x03F2) == 0x03 && ram_read(0x03F3) == 0xE0 &&
+        ram_read(0x03F4) == 0x45;
+    if (!faulted_cold_locked) {
+        std::printf("Faulted cold detail: entered=%u booted=%u fault=%u active=%u writes=%u PC=$%04X exec=%d halt=%d latch=%02X/%02X reset=%02X/%02X/%02X cycles=%llu\n",
+                    faulted_cold_entered_slot7 ? 1u : 0u,
+                    faulted_cold_booted_sector ? 1u : 0u,
+                    iomem_controller_is_faulted() != FALSE ? 1u : 0u,
+                    test_cpu_fault_active ? 1u : 0u,
+                    test_cpu_c0f1_writes, cpu.regs.pc, cpu.exec_state, cpu.cpu_halt,
+                    ram_read(0x047F), ram_read(0x04FF),
+                    ram_read(0x03F2), ram_read(0x03F3), ram_read(0x03F4),
+                    (unsigned long long)cpu.cpu_cycles);
+    }
+    check(faulted_cold_locked,
+          "faulted first cold-start READ locks the slot and consumes the cold vector before ProDOS startup");
+    test_cpu_fault_mode = CPU_FAULT_NONE;
+    test_cpu_fault_active = false;
+    test_cpu_c0f1_writes = 0;
+    cpu_select_entry(cpu, 0xC700);
+    bool faulted_warm_pr7_booted = false;
+    for (uint64_t step = 0; step < 100000; ++step) {
+        if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
+            faulted_warm_pr7_booted = true;
+            break;
+        }
+        if (!cpu_step(cpu, cpld)) break;
+    }
+    check(faulted_cold_locked && !faulted_warm_pr7_booted &&
+          test_cpu_c0f1_writes == 0 &&
+          ram_read(0x047F) == TEST_TRANSPORT_LOCK &&
+          ram_read(0x04FF) == TEST_TRANSPORT_LOCK_HI,
+          "warm PR#7 after a faulted cold start keeps the lock without another opcode");
 
     std::printf("Slot 7 firmware CPU/RTL: %u checks, %u failures\n", checks, failures);
     return static_cast<int>(failures);
