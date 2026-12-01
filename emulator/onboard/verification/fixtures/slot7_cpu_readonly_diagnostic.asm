@@ -18,7 +18,7 @@
         STA PRODOS_BUFFER
         LDA #$15
         STA PRODOS_BUFFER+1
-        JSR $C740
+        JSR $C780
         STA $0312
         PHP
         PLA

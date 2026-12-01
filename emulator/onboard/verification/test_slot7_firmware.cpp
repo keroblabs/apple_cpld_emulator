@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <sys/stat.h>
 #include <vector>
@@ -53,6 +54,9 @@ void tthread_mutex_unlock(void *mutex)
 }
 
 #define HDD_BLOCK_SIZE 512u
+#define TEST_TRANSPORT_LOCK 0xA5u
+#define TEST_TRANSPORT_LOCK_HI 0x5Au
+#define TEST_TRANSPORT_CLEAR_HI 0xFFu
 
 static unsigned checks;
 static unsigned failures;
@@ -200,6 +204,54 @@ static size_t find_prompt_row(const std::vector<std::string> &rows)
     return rows.size();
 }
 
+static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld);
+
+static bool cpu_prodos_to_command_prompt(rtl_access_t &cpu, cpld_data_t &cpld)
+{
+    bool system_entered = false;
+    for (uint64_t step = 0; step < 50000000; ++step) {
+        if (cpu.regs.pc == 0x2000 && cpu.exec_state == Exec_State_Fetch) {
+            system_entered = true;
+            break;
+        }
+        if (!cpu_step(cpu, cpld)) break;
+    }
+    if (!system_entered) return false;
+
+    const std::vector<std::string> previous_screen = screen_rows();
+    bool prefix_prompt = false;
+    bool command_prompt = false;
+    for (uint64_t step = 0; step < 50000000; ++step) {
+        if ((step & 0x0FFFu) == 0) {
+            const std::vector<std::string> rows = screen_rows();
+            const bool changed = rows != previous_screen;
+            prefix_prompt = changed && rows_contain_text(rows, "ENTER PREFIX");
+            command_prompt = changed && rows_contain_text(rows, "ENTER PREFIX") == false &&
+                             find_prompt_row(rows) < rows.size();
+            if (prefix_prompt || command_prompt) break;
+        }
+        if (!cpu_step(cpu, cpld)) break;
+    }
+    if (prefix_prompt && !command_prompt) {
+        test_keyboard_type("\rBASIC/BASIC.SYSTEM\r");
+        uint32_t prompt_wait = 0;
+        for (uint64_t step = 0; step < 5000000; ++step) {
+        if ((step & 0x003Fu) == 0 && screen_contains_prompt() &&
+                !test_keyboard_pending()) {
+                command_prompt = true;
+                break;
+            }
+            if (!cpu_step(cpu, cpld)) break;
+            if (cpu.regs.pc >= 0xC200 && cpu.regs.pc < 0xC300) {
+                if (++prompt_wait >= 1024) break;
+            } else {
+                prompt_wait = 0;
+            }
+        }
+    }
+    return command_prompt;
+}
+
 static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry)
 {
     test_keyboard_type(nullptr);
@@ -256,10 +308,13 @@ static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld)
     test_last_c0f1_write = c0f1_write;
     test_last_c0f2_read = c0f2_read;
     if (test_cpu_fault_active) {
-        // Freeze the normal SPI request producer at the established external
-        // controller boundary. A transaction already completing is collected,
-        // then no next command can start; production code is unchanged.
+        // Hold the external SPI side before a new transfer can start. The IOMEM
+        // producer and firmware continue through the production path, but no
+        // response is fabricated after this verification fault point.
         cpld.IOU.spi_pending = TRUE;
+        cpld.IOU.spi_slave_state = SPI_SLAVE_STATE_RESET_LOW;
+        cpld.IOU.spi_bit_index = 12;
+        cpld.IOU.spi_clock_div = 0;
     }
     if (++test_board_service_cycles == 5) {
         test_board_service_cycles = 0;
@@ -284,6 +339,39 @@ static void cpu_select_entry(rtl_access_t &cpu, uint16_t entry)
     test_board_service_cycles = 0;
 }
 
+static void set_fixture_driver_context(unsigned slot)
+{
+    const uint16_t entry = static_cast<uint16_t>(0xC080u + slot * 0x100u);
+    ram_write(0x03F0, static_cast<uint8_t>(entry));
+    ram_write(0x03F1, static_cast<uint8_t>(entry >> 8));
+    ram_write(0x03F2, static_cast<uint8_t>(slot << 4));
+    ram_write(0x03F3, static_cast<uint8_t>(slot));
+}
+
+static bool cpu_boot_to_sector(rtl_access_t &cpu, cpld_data_t &cpld,
+                               unsigned slot, const std::vector<uint8_t> &block0,
+                               uint64_t max_steps)
+{
+    const uint16_t entry = static_cast<uint16_t>(0xC000u + slot * 0x100u);
+    cpu_select_entry(cpu, entry);
+    bool booted = false;
+    for (uint64_t step = 0; step < max_steps; ++step) {
+        if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
+            booted = true;
+            break;
+        }
+        if (!cpu_step(cpu, cpld)) break;
+    }
+    if (!booted || cpu.regs.x.b != static_cast<uint8_t>(slot << 4) ||
+        ram_read(0x0043) != static_cast<uint8_t>(slot << 4)) {
+        return false;
+    }
+    for (unsigned i = 0; i < HDD_BLOCK_SIZE; ++i) {
+        if (ram_read(0x0800 + i) != block0[i]) return false;
+    }
+    return true;
+}
+
 static bool run_until_ram_marker(rtl_access_t &cpu, cpld_data_t &cpld,
                                  uint16_t address, uint8_t marker,
                                  uint64_t max_steps)
@@ -293,6 +381,29 @@ static bool run_until_ram_marker(rtl_access_t &cpu, cpld_data_t &cpld,
         if (!cpu_step(cpu, cpld)) return false;
     }
     return ram_read(address) == marker;
+}
+
+static bool run_operator_slot_state_initialization(rtl_access_t &cpu,
+                                                   cpld_data_t &cpld,
+                                                   unsigned slot)
+{
+    const uint16_t state_lo = static_cast<uint16_t>(0x0478u + slot);
+    const uint16_t state_hi = static_cast<uint16_t>(0x04F8u + slot);
+    set_fixture_driver_context(slot);
+    ram_write(0x035F, 0);
+    cpu_select_entry(cpu, 0x6180);
+    const bool initialized = run_until_ram_marker(cpu, cpld, 0x035F, 0xA6, 10000);
+    if (!initialized || ram_read(state_lo) != 0 || ram_read(state_hi) != TEST_TRANSPORT_CLEAR_HI) {
+        std::printf("Slot %u monitor fixture detail: done=%u PC=$%04X state=%02X/%02X marker=%02X context=%02X/%02X switches=%u/%u/%u/%u/%u\n",
+                    slot, initialized ? 1u : 0u, cpu.regs.pc,
+                    ram_read(state_lo), ram_read(state_hi), ram_read(0x035F),
+                    ram_read(0x03F0), ram_read(0x03F3),
+                    cpld.MMU.SW_80STORE, cpld.MMU.SW_RAMRD,
+                    cpld.MMU.SW_RAMWR, cpld.MMU.SW_PAGE2,
+                    cpld.MMU.SW_ALTZP);
+    }
+    return initialized && ram_read(state_lo) == 0 &&
+           ram_read(state_hi) == TEST_TRANSPORT_CLEAR_HI;
 }
 
 static bool check_export(const std::string &path, const uint8_t *slot7,
@@ -310,7 +421,7 @@ static bool check_export(const std::string &path, const uint8_t *slot7,
            image[0x07001] == 0x20 && image[0x07003] == 0x00 &&
            image[0x07005] == 0x03 && image[0x070FC] == 0x00 &&
            image[0x070FD] == 0x00 && image[0x070FE] == 0x07 &&
-           image[0x070FF] == 0x40 && image[0x07800] != 0 &&
+           image[0x070FF] == 0x80 && image[0x07800] != 0 &&
            std::all_of(image.begin() + 0x07100, image.begin() + 0x07800,
                        [](uint8_t byte) { return byte == 0; }) &&
            std::all_of(image.begin() + 0x10000, image.end(),
@@ -343,6 +454,30 @@ static bool check_production_export(const std::string &path, const uint8_t *slot
            zero_slot(1) && zero_slot(2) && zero_slot(3) && zero_slot(4) &&
            zero_slot(5) && zero_slot(6) &&
            std::all_of(image.begin() + 0x10000, image.end(),
+                       [](uint8_t byte) { return byte == 0; });
+}
+
+static bool check_single_slot_export(const std::string &path, unsigned slot,
+                                     const uint8_t *expected_slot)
+{
+    std::ifstream input(path, std::ios::binary);
+    if (!input || expected_slot == nullptr || slot > 7) return false;
+    std::vector<uint8_t> image(ROM_BACKING_SIZE);
+    input.read(reinterpret_cast<char *>(image.data()), image.size());
+    if (input.gcount() != static_cast<std::streamsize>(image.size()) || input.peek() != EOF) {
+        return false;
+    }
+    for (unsigned image_slot = 0; image_slot < 8; ++image_slot) {
+        const size_t offset = image_slot * ROM_SLOT_SIZE;
+        if (image_slot == slot) {
+            if (std::memcmp(&image[offset], expected_slot, ROM_SLOT_SIZE) != 0) return false;
+        } else if (!std::all_of(image.begin() + offset,
+                                image.begin() + offset + ROM_SLOT_SIZE,
+                                [](uint8_t byte) { return byte == 0; })) {
+            return false;
+        }
+    }
+    return std::all_of(image.begin() + 0x10000, image.end(),
                        [](uint8_t byte) { return byte == 0; });
 }
 
@@ -449,125 +584,368 @@ static bool wait_for_iomem_fault(rtl_access_t &cpu, cpld_data_t &cpld,
 }
 
 static void verify_cpu_transport_recovery(rtl_access_t &cpu, cpld_data_t &cpld,
-                                          uint8_t *slot1_rom, const uint8_t *fault_image,
-                                          const std::string &cpu_image,
+                                          const uint8_t *fault_image,
+                                          unsigned slot, const std::string &cpu_image,
                                           const std::vector<uint8_t> &original_block0)
 {
-    std::memcpy(slot1_rom, fault_image, ROM_SLOT_SIZE);
+    const uint16_t io_entry = static_cast<uint16_t>(0xC000u + slot * 0x100u);
+    const uint16_t screen_hole = static_cast<uint16_t>(0x0478u + slot);
+    const uint16_t signature_hole = static_cast<uint16_t>(0x04F8u + slot);
+    const unsigned other_slot = slot == 7 ? 4u : 7u;
+    const uint16_t other_hole = static_cast<uint16_t>(0x0478u + other_slot);
+    const uint32_t aux_hole = 0x10000u + screen_hole;
+    const uint32_t aux_signature_hole = 0x10000u + signature_hole;
 
+    // The driver detects the executing IOSEL page even without a preceding
+    // boot, then rejects a unit byte claiming a different slot before I/O.
     memory_controller_init();
-    cpu_init(cpu, cpld, 0xC100);
-    test_cpu_fault_mode = CPU_FAULT_AFTER_WRITE;
-    test_cpu_fault_threshold = 8; // opcode, three parameters, then four payload bytes
-    const bool partial_write_returned = run_until_ram_marker(cpu, cpld, 0x0322, 0xA5, 2000000);
-    const uint64_t partial_write_wait_cycles = cpu.cpu_cycles - test_cpu_fault_cycle;
-    const bool partial_write_controller_fault = wait_for_iomem_fault(cpu, cpld, 20000);
-    check(partial_write_returned && ram_read(0x0320) == 0x27 &&
-          (ram_read(0x0321) & 1u) != 0 && test_cpu_c0f1_writes >= 8 &&
-          partial_write_controller_fault && partial_write_wait_cycles < 100000,
-          "CPU partial WRITE times out below the IOMEM phase deadline and returns a persistent transport error");
-    if (!partial_write_returned || ram_read(0x0320) != 0x27 ||
-        (ram_read(0x0321) & 1u) == 0 || test_cpu_c0f1_writes < 8 ||
-        !partial_write_controller_fault || partial_write_wait_cycles >= 100000) {
-        std::printf("Partial WRITE detail: marker=%02X result=%02X flags=%02X port_writes=%u iomem_fault=%u local_wait_cycles=%llu\n",
-                    ram_read(0x0322), ram_read(0x0320), ram_read(0x0321),
-                    test_cpu_c0f1_writes, iomem_controller_is_faulted() ? 1u : 0u,
-                    (unsigned long long)partial_write_wait_cycles);
-    }
-    std::vector<uint8_t> block_after_partial(HDD_BLOCK_SIZE);
-    check(read_bytes(cpu_image, 0, block_after_partial.data(), block_after_partial.size()) &&
-          block_after_partial == original_block0,
-          "incomplete CPU WRITE never reaches the disposable HDD storage callback");
+    for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) ram_write(0x6000u + i, fault_image[i]);
+    set_fixture_driver_context(slot);
+    cpu_init(cpu, cpld, 0x61A0);
+    const bool wrong_unit_returned = run_until_ram_marker(cpu, cpld, 0x0362, 0xA8,
+                                                          100000);
+    check(wrong_unit_returned && ram_read(0x0360) == 0x28 &&
+          (ram_read(0x0361) & 1u) != 0 && test_cpu_c0f1_writes == 0 &&
+          ram_read(screen_hole) != TEST_TRANSPORT_LOCK &&
+          ram_read(signature_hole) != TEST_TRANSPORT_LOCK_HI,
+          "independent Cn80 entry rejects a different slot's ProDOS unit before sending an opcode");
 
-    const bool first_mailbox_reset = reset_mailbox_without_transport_recovery(cpld);
+    // Mapping regression: seed a lock in MAIN and a different value in AUX,
+    // then call the driver from an AUX/PAGE2 caller context. The firmware
+    // must reject from MAIN, preserve both sentinels, and restore all switches.
+    memory_controller_init();
+    for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) {
+        ram_write(0x6000u + i, fault_image[i]);
+        // The AUX/PAGE2 fixture changes RAMRD while it is running. Keep the
+        // same instruction stream in AUX so execution can resume after the
+        // production IOSEL trampoline restores the caller's mapping.
+        ram_write(0x16000u + i, fault_image[i]);
+    }
+    set_fixture_driver_context(slot);
+    ram_write(screen_hole, 0x00);
+    ram_write(signature_hole, TEST_TRANSPORT_LOCK_HI);
+    ram_write(aux_hole, 0x00);
+    ram_write(aux_signature_hole, TEST_TRANSPORT_CLEAR_HI);
+    ram_write(other_hole, 0x3C);
+    ram_write(0x0357, 0);
+    cpu_init(cpu, cpld, 0x6120);
+    const bool aux_mapping_locked = run_until_ram_marker(cpu, cpld, 0x0357, 0xA7, 100000);
+    check(aux_mapping_locked && ram_read(0x10350) == 0x27 &&
+          (ram_read(0x10351) & 1u) != 0 && test_cpu_c0f1_writes == 0 &&
+          ram_read(screen_hole) == 0x00 &&
+          ram_read(signature_hole) == TEST_TRANSPORT_LOCK_HI &&
+          ram_read(aux_hole) == 0x00 &&
+          ram_read(aux_signature_hole) == TEST_TRANSPORT_CLEAR_HI &&
+          ram_read(other_hole) == 0x3C,
+          "AUX/PAGE2 call observes the detected slot's MAIN latch and leaves AUX and other-slot holes untouched");
+    if (!aux_mapping_locked || ram_read(0x10350) != 0x27 ||
+        (ram_read(0x10351) & 1u) == 0 || test_cpu_c0f1_writes != 0 ||
+        ram_read(screen_hole) != 0x00 ||
+        ram_read(signature_hole) != TEST_TRANSPORT_LOCK_HI ||
+        ram_read(aux_hole) != 0x00 ||
+        ram_read(aux_signature_hole) != TEST_TRANSPORT_CLEAR_HI ||
+        ram_read(other_hole) != 0x3C) {
+        std::printf("Slot %u AUX lock detail: done=%u result=%02X flags=%02X writes=%u main=%02X aux=%02X other=%02X map=%02X/%02X/%02X/%02X\n",
+                    slot, aux_mapping_locked ? 1u : 0u, ram_read(0x10350),
+                    ram_read(0x10351), test_cpu_c0f1_writes,
+                    ram_read(screen_hole), ram_read(aux_hole), ram_read(other_hole),
+                    ram_read(0x10352), ram_read(0x10353),
+                    ram_read(0x10354), ram_read(0x10355));
+    }
+    check((ram_read(0x10352) & 0x80) != 0 && (ram_read(0x10353) & 0x80) != 0 &&
+          (ram_read(0x10354) & 0x80) != 0 && (ram_read(0x10355) & 0x80) != 0,
+          "screen-hole lockout restores caller 80STORE, RAMRD, RAMWRT and PAGE2 states");
+    if ((ram_read(0x10352) & 0x80) == 0 || (ram_read(0x10353) & 0x80) == 0 ||
+        (ram_read(0x10354) & 0x80) == 0 || (ram_read(0x10355) & 0x80) == 0) {
+        std::printf("Slot %u restored mapping detail: %02X/%02X/%02X/%02X\n", slot,
+                    ram_read(0x10352), ram_read(0x10353),
+                    ram_read(0x10354), ram_read(0x10355));
+    }
+
     test_cpu_c0f1_writes = 0;
-    test_cpu_fault_mode = CPU_FAULT_NONE;
-    test_cpu_fault_active = false;
-    cpu_select_entry(cpu, 0xC1A0);
-    const bool first_repeat_returned = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
-    check(first_mailbox_reset && first_repeat_returned && ram_read(0x0323) == 0x27 &&
-          (ram_read(0x0324) & 1u) != 0 && ram_read(0x0325) == 0 &&
-          test_cpu_c0f1_writes == 0,
-          "second driver invocation before recovery returns immediately without sending an opcode");
-    if (!first_mailbox_reset || !first_repeat_returned || test_cpu_c0f1_writes != 0) {
-        std::printf("Partial WRITE repeat detail: reset=%u returned=%u result=%02X flags=%02X marker=%02X port_writes=%u\n",
-                    first_mailbox_reset ? 1u : 0u, first_repeat_returned ? 1u : 0u,
-                    ram_read(0x0323), ram_read(0x0324), ram_read(0x0326),
-                    test_cpu_c0f1_writes);
-    }
-
-    memory_controller_init();
-    cpu_init(cpu, cpld, 0xC700);
-    bool first_restart_booted = false;
-    for (uint64_t step = 0; step < 1000000; ++step) {
+    cpu_select_entry(cpu, io_entry);
+    bool unknown_ram_booted = false;
+    for (uint64_t step = 0; step < 100000; ++step) {
         if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
-            first_restart_booted = true;
+            unknown_ram_booted = true;
             break;
         }
         if (!cpu_step(cpu, cpld)) break;
     }
-    cpu_select_entry(cpu, 0xC1A0);
-    const bool first_restart_status = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
-    check(first_restart_booted && first_restart_status && ram_read(0x0323) == 0 &&
-          (ram_read(0x0324) & 1u) == 0,
-          "a coordinated full restart through Slot 7 boot clears the lock and allows STATUS");
+    check(!unknown_ram_booted && !iomem_controller_is_faulted() &&
+          test_cpu_c0f1_writes == 0 && ram_read(screen_hole) == 0x00 &&
+          ram_read(signature_hole) == TEST_TRANSPORT_LOCK_HI,
+          "an invalid retained state pair safely locks cold Cn00 without sending IOMEM traffic");
 
-    memory_controller_init();
-    cpu_init(cpu, cpld, 0xC160);
-    test_cpu_fault_mode = CPU_FAULT_AFTER_READ;
-    test_cpu_fault_threshold = 4; // ACK plus status and both response-length bytes
-    const bool stalled_read_returned = run_until_ram_marker(cpu, cpld, 0x0332, 0x5A, 2000000);
-    const uint64_t stalled_read_wait_cycles = cpu.cpu_cycles - test_cpu_fault_cycle;
-    const bool stalled_read_controller_fault = wait_for_iomem_fault(cpu, cpld, 20000);
-    check(stalled_read_returned && ram_read(0x0330) == 0x27 &&
-          (ram_read(0x0331) & 1u) != 0 && test_cpu_c0f2_reads >= 4 &&
-          stalled_read_controller_fault && stalled_read_wait_cycles < 100000,
-          "CPU READ with a stalled post-header response returns below the phase deadline and latches uncertain framing");
-    if (!stalled_read_returned || ram_read(0x0330) != 0x27 ||
-        (ram_read(0x0331) & 1u) == 0 || test_cpu_c0f2_reads < 4 ||
-        !stalled_read_controller_fault || stalled_read_wait_cycles >= 100000) {
-        std::printf("Stalled READ detail: marker=%02X result=%02X flags=%02X port_reads=%u iomem_fault=%u local_wait_cycles=%llu\n",
-                    ram_read(0x0332), ram_read(0x0330), ram_read(0x0331),
-                    test_cpu_c0f2_reads, iomem_controller_is_faulted() ? 1u : 0u,
-                    (unsigned long long)stalled_read_wait_cycles);
-    }
-
-    const bool second_mailbox_reset = reset_mailbox_without_transport_recovery(cpld);
-    test_cpu_c0f1_writes = 0;
-    test_cpu_fault_mode = CPU_FAULT_NONE;
-    test_cpu_fault_active = false;
-    cpu_select_entry(cpu, 0xC1A0);
-    const bool second_repeat_returned = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
-    check(second_mailbox_reset && second_repeat_returned && ram_read(0x0323) == 0x27 &&
-          (ram_read(0x0324) & 1u) != 0 && ram_read(0x0325) == 0 &&
-          test_cpu_c0f1_writes == 0,
-          "post-response-fault call sends no new opcode until full coordinated recovery");
-    if (!second_mailbox_reset || !second_repeat_returned || test_cpu_c0f1_writes != 0) {
-        std::printf("Stalled READ repeat detail: reset=%u returned=%u result=%02X flags=%02X marker=%02X port_writes=%u\n",
-                    second_mailbox_reset ? 1u : 0u, second_repeat_returned ? 1u : 0u,
-                    ram_read(0x0323), ram_read(0x0324), ram_read(0x0326),
-                    test_cpu_c0f1_writes);
-    }
-
-    memory_controller_init();
-    cpu_init(cpu, cpld, 0xC700);
-    bool second_restart_booted = false;
-    for (uint64_t step = 0; step < 1000000; ++step) {
+    // Restart the real production transport while retaining CPU RAM, then
+    // perform the explicit operator initialization procedure.
+    cpu_init(cpu, cpld, io_entry);
+    bool cold_restart_stayed_locked = false;
+    for (uint64_t step = 0; step < 100000; ++step) {
         if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
-            second_restart_booted = true;
+            cold_restart_stayed_locked = true;
             break;
         }
         if (!cpu_step(cpu, cpld)) break;
     }
-    cpu_select_entry(cpu, 0xC1A0);
-    const bool second_restart_status = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
-    check(second_restart_booted && second_restart_status && ram_read(0x0323) == 0 &&
-          (ram_read(0x0324) & 1u) == 0,
-          "full controller/Apple restart recovers the stalled response and permits a new operation");
+    check(!cold_restart_stayed_locked && !iomem_controller_is_faulted() &&
+          test_cpu_c0f1_writes == 0 && ram_read(screen_hole) == 0x00 &&
+          ram_read(signature_hole) == TEST_TRANSPORT_LOCK_HI,
+          "coordinated reset with retained RAM does not let boot clear a preexisting screen-hole lock");
 
-    std::printf("Slot 7 transport wait cycles: partial-WRITE=%llu stalled-READ=%llu (firmware bound < 100000)\n",
-                (unsigned long long)partial_write_wait_cycles,
-                (unsigned long long)stalled_read_wait_cycles);
+    ram_write(0x035F, 0);
+    cpu_select_entry(cpu, 0x6180);
+    const bool monitor_clear_done = run_until_ram_marker(cpu, cpld, 0x035F, 0xA6, 10000);
+    check(monitor_clear_done && ram_read(screen_hole) == 0 &&
+          ram_read(signature_hole) == TEST_TRANSPORT_CLEAR_HI &&
+          ram_read(aux_hole) == 0x00 &&
+          ram_read(aux_signature_hole) == TEST_TRANSPORT_CLEAR_HI,
+          "verification monitor recovery initializes only the selected MAIN screen holes after coordinated reset");
+
+    // Make AUX state invalid after the operator operation so successful I/O
+    // proves that production still uses the canonical MAIN state pair.
+    ram_write(aux_hole, TEST_TRANSPORT_LOCK);
+    ram_write(aux_signature_hole, 0xC3);
+
+    ram_write(0x0357, 0);
+    cpu_select_entry(cpu, 0x6120);
+    const bool aux_mapping_status = run_until_ram_marker(cpu, cpld, 0x0357, 0xA7, 100000);
+    check(aux_mapping_status && ram_read(0x10350) == 0 &&
+          (ram_read(0x10351) & 1u) == 0 && test_cpu_c0f1_writes > 0 &&
+          ram_read(screen_hole) == 0 &&
+          ram_read(signature_hole) == TEST_TRANSPORT_CLEAR_HI &&
+          ram_read(aux_hole) == TEST_TRANSPORT_LOCK &&
+          ram_read(aux_signature_hole) == 0xC3 &&
+          ram_read(other_hole) == 0x3C &&
+          (ram_read(0x10352) & 0x80) != 0 && (ram_read(0x10353) & 0x80) != 0 &&
+          (ram_read(0x10354) & 0x80) != 0 && (ram_read(0x10355) & 0x80) != 0,
+          "successful status also uses MAIN screen-hole state, preserves AUX/slot isolation, and restores caller mapping");
+    if (!aux_mapping_status || ram_read(0x10350) != 0 ||
+        (ram_read(0x10351) & 1u) != 0 || test_cpu_c0f1_writes == 0 ||
+        ram_read(screen_hole) != 0 ||
+        ram_read(signature_hole) != TEST_TRANSPORT_CLEAR_HI ||
+        ram_read(aux_hole) != TEST_TRANSPORT_LOCK ||
+        ram_read(aux_signature_hole) != 0xC3 ||
+        ram_read(other_hole) != 0x3C) {
+        std::printf("Slot %u AUX success detail: done=%u result=%02X flags=%02X writes=%u main=%02X aux=%02X other=%02X map=%02X/%02X/%02X/%02X\n",
+                    slot, aux_mapping_status ? 1u : 0u, ram_read(0x10350),
+                    ram_read(0x10351), test_cpu_c0f1_writes,
+                    ram_read(screen_hole), ram_read(aux_hole), ram_read(other_hole),
+                    ram_read(0x10352), ram_read(0x10353),
+                    ram_read(0x10354), ram_read(0x10355));
+    }
+
+    const auto run_fault_case = [&](uint16_t fixture_entry, bool write_fault,
+                                    const char *fault_name) {
+        memory_controller_init();
+        for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) ram_write(0x6000u + i, fault_image[i]);
+        set_fixture_driver_context(slot);
+        ram_write(screen_hole, 0);
+        ram_write(signature_hole, TEST_TRANSPORT_CLEAR_HI);
+        ram_write(aux_hole, TEST_TRANSPORT_LOCK);
+        ram_write(aux_signature_hole, 0xC3);
+        ram_write(other_hole, 0x3C);
+        cpu_init(cpu, cpld, fixture_entry);
+        test_cpu_fault_mode = write_fault ? CPU_FAULT_AFTER_WRITE : CPU_FAULT_AFTER_READ;
+        test_cpu_fault_threshold = write_fault ? 8u : 4u;
+        const uint16_t result_addr = write_fault ? 0x0320 : 0x0330;
+        const uint16_t flags_addr = write_fault ? 0x0321 : 0x0331;
+        const uint16_t marker_addr = write_fault ? 0x0322 : 0x0332;
+        const uint8_t expected_marker = write_fault ? 0xA5 : 0x5A;
+        const bool fault_returned = run_until_ram_marker(cpu, cpld, marker_addr,
+                                                         expected_marker,
+                                                         2000000);
+        const uint64_t wait_cycles = cpu.cpu_cycles - test_cpu_fault_cycle;
+        const bool controller_fault = wait_for_iomem_fault(cpu, cpld, 20000);
+        check(fault_returned && ram_read(result_addr) == 0x27 &&
+              (ram_read(flags_addr) & 1u) != 0 &&
+              (write_fault ? test_cpu_c0f1_writes >= 8 : test_cpu_c0f2_reads >= 4) &&
+              controller_fault && wait_cycles < 100000 &&
+              ram_read(screen_hole) == TEST_TRANSPORT_LOCK &&
+              ram_read(signature_hole) == TEST_TRANSPORT_LOCK_HI &&
+              ram_read(aux_hole) == TEST_TRANSPORT_LOCK &&
+              ram_read(aux_signature_hole) == 0xC3 &&
+              ram_read(other_hole) == 0x3C,
+              fault_name);
+        if (!fault_returned || ram_read(result_addr) != 0x27 ||
+            (ram_read(flags_addr) & 1u) == 0 || controller_fault == false ||
+            wait_cycles >= 100000 || ram_read(screen_hole) != TEST_TRANSPORT_LOCK ||
+            ram_read(signature_hole) != TEST_TRANSPORT_LOCK_HI) {
+            std::printf("Slot %u %s detail: done=%u result=%02X flags=%02X c0f1=%u c0f2=%u fault=%u wait=%llu state=%02X aux=%02X marker=%02X PC=$%04X X=$%02X Y=$%02X SP=$%04X\n",
+                        slot, fault_name, fault_returned ? 1u : 0u,
+                        ram_read(result_addr), ram_read(flags_addr),
+                        test_cpu_c0f1_writes, test_cpu_c0f2_reads,
+                        controller_fault ? 1u : 0u,
+                        (unsigned long long)wait_cycles, ram_read(screen_hole),
+                        ram_read(aux_hole), ram_read(marker_addr), cpu.regs.pc,
+                        cpu.regs.x.b, cpu.regs.y.b, cpu.regs.sp.w);
+        }
+        if (write_fault) {
+            std::vector<uint8_t> block_after_partial(HDD_BLOCK_SIZE);
+            check(read_bytes(cpu_image, 0, block_after_partial.data(), block_after_partial.size()) &&
+                  block_after_partial == original_block0,
+                  "incomplete CPU WRITE never reaches the disposable HDD storage callback");
+        }
+
+        // A mailbox reset alone and an ordinary Cn00/PR#n-style entry do not
+        // clear the per-slot latch or send a new opcode.
+        const bool mailbox_reset = reset_mailbox_without_transport_recovery(cpld);
+        test_cpu_c0f1_writes = 0;
+        test_cpu_fault_mode = CPU_FAULT_NONE;
+        test_cpu_fault_active = false;
+        ram_write(0x0326, 0);
+        cpu_select_entry(cpu, 0x60A0);
+        const bool repeat_returned = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
+        check(mailbox_reset && repeat_returned && ram_read(0x0323) == 0x27 &&
+              (ram_read(0x0324) & 1u) != 0 && test_cpu_c0f1_writes == 0 &&
+              ram_read(screen_hole) == TEST_TRANSPORT_LOCK &&
+              ram_read(signature_hole) == TEST_TRANSPORT_LOCK_HI,
+              "scratch-clobbered second call after mailbox reset stays locked before another opcode");
+
+        test_cpu_c0f1_writes = 0;
+        cpu_select_entry(cpu, io_entry);
+        bool warm_booted = false;
+        for (uint64_t step = 0; step < 100000; ++step) {
+            if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
+                warm_booted = true;
+                break;
+            }
+            if (!cpu_step(cpu, cpld)) break;
+        }
+        check(!warm_booted && test_cpu_c0f1_writes == 0 &&
+              ram_read(screen_hole) == TEST_TRANSPORT_LOCK &&
+              ram_read(signature_hole) == TEST_TRANSPORT_LOCK_HI,
+              "ordinary warm Cn00/PR#n entry remains blocked while the transport is desynchronized");
+
+        // Production board/transport startup performs the coordinated reset,
+        // but retains CPU RAM in this test to prove boot itself cannot erase
+        // the latch. Operator clearing is required after that reset.
+        cpu_init(cpu, cpld, io_entry);
+        bool reset_booted = false;
+        for (uint64_t step = 0; step < 100000; ++step) {
+            if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
+                reset_booted = true;
+                break;
+            }
+            if (!cpu_step(cpu, cpld)) break;
+        }
+        check(!reset_booted && !iomem_controller_is_faulted() &&
+              test_cpu_c0f1_writes == 0 &&
+              ram_read(screen_hole) == TEST_TRANSPORT_LOCK &&
+              ram_read(signature_hole) == TEST_TRANSPORT_LOCK_HI,
+              "coordinated transport restart alone retains the fail-closed latch with retained RAM");
+
+        set_fixture_driver_context(slot);
+        ram_write(0x035F, 0);
+        cpu_select_entry(cpu, 0x6180);
+        const bool recovered_by_operator = run_until_ram_marker(cpu, cpld, 0x035F, 0xA6, 10000);
+        ram_write(0x0326, 0);
+        test_cpu_c0f1_writes = 0;
+        cpu_select_entry(cpu, 0x60A0);
+        const bool status_after_recovery = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
+        check(recovered_by_operator && ram_read(screen_hole) == 0 &&
+              ram_read(signature_hole) == TEST_TRANSPORT_CLEAR_HI &&
+              ram_read(aux_hole) == TEST_TRANSPORT_LOCK &&
+              ram_read(aux_signature_hole) == 0xC3 && status_after_recovery &&
+              ram_read(0x0323) == 0 && (ram_read(0x0324) & 1u) == 0 &&
+              test_cpu_c0f1_writes > 0,
+              "monitor clear after coordinated restart restores STATUS and permits recovery without protocol changes");
+        const bool recovered_boot = cpu_boot_to_sector(cpu, cpld, slot, original_block0, 1000000);
+        check(recovered_boot,
+              "post-recovery boot reads all of block 0 and transfers with the detected ProDOS unit in X");
+        std::printf("Slot %u transport %s wait cycles: %llu (firmware bound < 100000)\n",
+                    slot, fault_name, (unsigned long long)wait_cycles);
+    };
+
+    run_fault_case(0x6000, true,
+                   "CPU partial WRITE times out below the IOMEM deadline and latches slot-owned state");
+    run_fault_case(0x6060, false,
+                   "CPU stalled READ returns below the IOMEM deadline and latches uncertain framing");
+}
+
+static void verify_cpu_driver_diagnostic(rtl_access_t &cpu, cpld_data_t &cpld,
+                                         const uint8_t *diagnostic_image,
+                                         const uint8_t *fault_image,
+                                         unsigned slot, const std::string &cpu_image,
+                                         const char *original_image,
+                                         const std::vector<uint8_t> &original_block0)
+{
+    memory_controller_init();
+    for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) {
+        ram_write(0x6000u + i, fault_image[i]);
+    }
+    set_fixture_driver_context(slot);
+    cpu_init(cpu, cpld, 0x6180);
+    const bool state_initialized = run_operator_slot_state_initialization(cpu, cpld, slot);
+    check(state_initialized,
+          "verification monitor initializes valid slot-owned state before the driver regression");
+    for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) {
+        ram_write(0x6000u + i, diagnostic_image[i]);
+    }
+    set_fixture_driver_context(slot);
+    cpu_select_entry(cpu, 0x6000);
+    const bool diagnostic_done = run_until_ram_marker(cpu, cpld, 0x0313, 0xA5,
+                                                      30000000);
+    if (!diagnostic_done) {
+        std::printf("Slot %u CPU diagnostic stopped at PC=$%04X exec_state=%d halt=%d marker=$%02X command=$%02X unit=$%02X\n",
+                    slot, cpu.regs.pc, cpu.exec_state, cpu.cpu_halt,
+                    ram_read(0x0313), ram_read(0x0042), ram_read(0x0043));
+    }
+    check(diagnostic_done,
+          "relocated CPU diagnostic completes STATUS, READ, controlled WRITE and error calls");
+    check(ram_read(0x0300) == 0 && ram_read(0x0301) == 0x00 &&
+          ram_read(0x0302) == 0x40 && (ram_read(0x0303) & 1) == 0,
+          "ProDOS STATUS returns 0x4000 blocks, A=0 and carry clear for the detected slot");
+    check(ram_read(0x0304) == 0 && (ram_read(0x0305) & 1) == 0,
+          "ProDOS READ returns success through the relocated CPU driver entry");
+    check(ram_read(0x0306) == 0 && (ram_read(0x0307) & 1) == 0,
+          "ProDOS WRITE waits for completed storage and returns success through the relocated entry");
+    check(ram_read(0x0308) == 0 && (ram_read(0x0309) & 1) == 0,
+          "READ after WRITE returns success through the same mailbox path");
+    check(ram_read(0x030A) == 0x27 && (ram_read(0x030B) & 1) != 0,
+          "out-of-range block maps to ProDOS I/O error with carry set");
+    check(ram_read(0x030C) == 0 && (ram_read(0x030D) & 1) == 0,
+          "fully consumed out-of-range error leaves the next STATUS request synchronized");
+    check(ram_read(0x030E) == 0x28 && (ram_read(0x030F) & 1) != 0,
+          "absent second drive maps to No Device with carry set");
+    check(ram_read(0x0310) == 0x27 && (ram_read(0x0311) & 1) != 0,
+          "unsupported FORMAT returns a ProDOS I/O error");
+    check(ram_read(0x0314) == 0x5A && ram_read(0x0315) == 0xA5 &&
+          ram_read(0x0316) == 0x69 && ram_read(0x0317) == 0x96,
+          "READ and WRITE preserve caller X/Y registers for the detected slot");
+    check(ram_read(0x0318) == ram_read(0x0319),
+          "READ balances stack use across the CFFF trampoline and private scratch frame");
+
+    bool diagnostic_read_matches = true;
+    bool write_readback_matches = true;
+    for (unsigned i = 0; i < HDD_BLOCK_SIZE; ++i) {
+        diagnostic_read_matches = diagnostic_read_matches &&
+                                  ram_read(0x1201 + i) == original_block0[i];
+        const uint8_t expected = i < 256 ? 0xA5 : 0x5A;
+        write_readback_matches = write_readback_matches &&
+                                 ram_read(0x1807 + i) == expected;
+    }
+    check(diagnostic_read_matches,
+          "nonaligned ProDOS buffer receives all 512 block-0 bytes across page boundaries");
+    check(write_readback_matches,
+          "nonaligned 512-byte write/readback preserves both byte patterns");
+
+    std::vector<uint8_t> expected_written(HDD_BLOCK_SIZE);
+    std::fill(expected_written.begin(), expected_written.begin() + 256, 0xA5);
+    std::fill(expected_written.begin() + 256, expected_written.end(), 0x5A);
+    std::vector<uint8_t> actual_written(HDD_BLOCK_SIZE);
+    const uint32_t last_block_offset = 0x3FFFu * HDD_BLOCK_SIZE;
+    check(read_bytes(cpu_image, last_block_offset, actual_written.data(), actual_written.size()) &&
+          actual_written == expected_written,
+          "controlled WRITE changed only the selected last block on the disposable image");
+    std::vector<uint8_t> original_adjacent(HDD_BLOCK_SIZE);
+    std::vector<uint8_t> actual_adjacent(HDD_BLOCK_SIZE);
+    check(read_bytes(original_image, 0x3FFEu * HDD_BLOCK_SIZE,
+                     original_adjacent.data(), original_adjacent.size()) &&
+          read_bytes(cpu_image, 0x3FFEu * HDD_BLOCK_SIZE,
+                     actual_adjacent.data(), actual_adjacent.size()) &&
+          actual_adjacent == original_adjacent,
+          "controlled write leaves the adjacent block unchanged");
 }
 
 int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
@@ -601,11 +979,38 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     check(assembler_to_mem(slot7_files, 1, repeated_image, sizeof(repeated_image)) == Asm_NoError &&
           std::memcmp(slot7_image, repeated_image, sizeof(slot7_image)) == 0,
           "successive XA builds reset their output index and remain deterministic");
+    std::ifstream firmware_source_file(slot7_files[0]);
+    const std::string firmware_source(
+        (std::istreambuf_iterator<char>(firmware_source_file)), std::istreambuf_iterator<char>());
+    const uint8_t slot_detection_sequence[] = {0x20, 0x58, 0xFF, 0xBA, 0xBD, 0x00, 0x01};
+    size_t slot_detection_count = 0;
+    const uint8_t *image_cursor = slot7_image;
+    const uint8_t *image_end = slot7_image + sizeof(slot7_image);
+    while (image_cursor < image_end) {
+        const uint8_t *match = std::search(image_cursor, image_end,
+                                          std::begin(slot_detection_sequence),
+                                          std::end(slot_detection_sequence));
+        if (match == image_end) break;
+        ++slot_detection_count;
+        image_cursor = match + 1;
+    }
+    check(firmware_source_file.is_open() && slot_detection_count == 2 &&
+          firmware_source.find("$0700") == std::string::npos &&
+          firmware_source.find("$C700") == std::string::npos &&
+          firmware_source.find("$C780") == std::string::npos &&
+          firmware_source.find("LDA #$70") == std::string::npos &&
+          firmware_source.find("CMP #$70") == std::string::npos &&
+          firmware_source.find("$047F") == std::string::npos &&
+          firmware_source.find("$04FF") == std::string::npos &&
+          firmware_source.find("SCREEN_HOLE_STATE_LO") != std::string::npos &&
+          firmware_source.find("SCREEN_HOLE_STATE_HI") != std::string::npos &&
+          firmware_source.find("LDA ($3D),Y") != std::string::npos,
+          "both executable IOSEL entries use FF58/stack slot detection and have no fixed-slot references");
     check(slot7_image[0] == 0xA2 && slot7_image[1] == 0x20 &&
           slot7_image[3] == 0x00 && slot7_image[5] == 0x03,
-          "slot-7 boot signature is at IOSEL offsets C701/C703/C705");
+          "slot-independent boot signature occupies IOSEL offsets 01/03/05");
     check(slot7_image[0xFC] == 0 && slot7_image[0xFD] == 0 &&
-          slot7_image[0xFE] == 0x07 && slot7_image[0xFF] == 0x40,
+          slot7_image[0xFE] == 0x07 && slot7_image[0xFF] == 0x80,
           "dynamic block count, STATUS/READ/WRITE flags and driver entry metadata are emitted");
     check(std::all_of(slot7_image + 0x100, slot7_image + 0x800,
                       [](uint8_t byte) { return byte == 0; }),
@@ -660,10 +1065,13 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
           "read block 0 from the protected source image for later comparison");
 
     uint8_t *slot7_rom = rom_backing_slot_buffer(7);
+    uint8_t *slot4_rom = rom_backing_slot_buffer(4);
     uint8_t *slot1_rom = rom_backing_slot_buffer(1);
-    check(slot7_rom != nullptr && slot1_rom != nullptr,
-          "runtime ROM buffers exist for slot 1 diagnostic and slot 7 firmware");
-    if (slot7_rom == nullptr || slot1_rom == nullptr) return static_cast<int>(failures + 1);
+    check(slot7_rom != nullptr && slot4_rom != nullptr && slot1_rom != nullptr,
+          "runtime ROM buffers exist for the default slot, alternate slot and verification client");
+    if (slot7_rom == nullptr || slot4_rom == nullptr || slot1_rom == nullptr) {
+        return static_cast<int>(failures + 1);
+    }
 
     const unsigned unrelated_slots[] = {1, 2, 4, 5, 6};
     for (unsigned slot : unrelated_slots) {
@@ -718,7 +1126,12 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     rtl_access_t cpu{};
 
     memory_controller_init();
-    cpu_init(cpu, cpld, 0xC700);
+    for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) ram_write(0x6000u + i, fault_image[i]);
+    set_fixture_driver_context(7);
+    cpu_init(cpu, cpld, 0x6180);
+    check(run_operator_slot_state_initialization(cpu, cpld, 7),
+          "operator initialization establishes the valid slot-7 MAIN clear signature through CPU execution");
+    cpu_select_entry(cpu, 0xC700);
     bool booted_to_sector = false;
     const uint64_t boot_step_limit = 20000000;
     for (uint64_t step = 0; step < boot_step_limit; ++step) {
@@ -729,8 +1142,8 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
         }
         if (!cpu_step(cpu, cpld)) break;
     }
-    check(booted_to_sector,
-          "actual 65C02 slot-7 boot reads block 0 before jumping to $0801");
+    check(booted_to_sector && cpu.regs.x.b == 0x70 && ram_read(0x0043) == 0x70,
+          "actual 65C02 default-slot boot returns detected n<<4 in X and ProDOS unit before $0801");
     bool boot_sector_matches = booted_to_sector;
     for (unsigned i = 0; i < HDD_BLOCK_SIZE && boot_sector_matches; ++i) {
         boot_sector_matches = ram_read(0x0800 + i) == original_block0[i];
@@ -761,82 +1174,9 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     check(prodos_first_block_matches,
           "ProDOS directory lookup reads the PRODOS system file's first block into $2000");
 
-    // Execute the complete diagnostic in RAM through the same actual processor
-    // and RTL path; only the small transport fault clients occupy slot-1 ROM.
-    memory_controller_init();
-    for (unsigned i = 0; i < sizeof(diagnostic_image); ++i) {
-        ram_write(0x6000u + i, diagnostic_image[i]);
-    }
-    cpu_init(cpu, cpld, 0x6000);
-    const bool diagnostic_done = run_until_ram_marker(cpu, cpld, 0x0313, 0xA5, 30000000);
-    if (!diagnostic_done) {
-        std::printf("CPU diagnostic stopped at PC=$%04X exec_state=%d halt=%d marker=$%02X command=$%02X unit=$%02X\n",
-                    cpu.regs.pc, cpu.exec_state, cpu.cpu_halt, ram_read(0x0313),
-                    ram_read(0x0042), ram_read(0x0043));
-    }
-    check(diagnostic_done,
-          "CPU diagnostic completes STATUS, READ, controlled WRITE and error calls");
-    check(ram_read(0x0300) == 0 && ram_read(0x0301) == 0x00 &&
-          ram_read(0x0302) == 0x40 && (ram_read(0x0303) & 1) == 0,
-          "ProDOS STATUS returns 0x4000 blocks, A=0 and carry clear");
-    check(ram_read(0x0304) == 0 && (ram_read(0x0305) & 1) == 0,
-          "ProDOS READ returns success on the actual CPU execution path");
-    check(ram_read(0x0306) == 0 && (ram_read(0x0307) & 1) == 0,
-          "ProDOS WRITE waits for completed storage and returns success");
-    check(ram_read(0x0308) == 0 && (ram_read(0x0309) & 1) == 0,
-          "READ after WRITE returns success through the same mailbox path");
-    check(ram_read(0x030A) == 0x27 && (ram_read(0x030B) & 1) != 0,
-          "out-of-range block maps to ProDOS I/O error with carry set");
-    check(ram_read(0x030C) == 0 && (ram_read(0x030D) & 1) == 0,
-          "fully consumed out-of-range error leaves the next STATUS request synchronized");
-    check(ram_read(0x030E) == 0x28 && (ram_read(0x030F) & 1) != 0,
-          "absent ProDOS drive 2 maps to No Device with carry set");
-    check(ram_read(0x0310) == 0x27 && (ram_read(0x0311) & 1) != 0,
-          "unsupported FORMAT returns a ProDOS I/O error");
-    check(ram_read(0x0314) == 0x5A && ram_read(0x0315) == 0xA5 &&
-          ram_read(0x0316) == 0x69 && ram_read(0x0317) == 0x96,
-          "READ and WRITE preserve the caller's X/Y registers");
-    if (ram_read(0x0314) != 0x5A || ram_read(0x0315) != 0xA5 ||
-        ram_read(0x0316) != 0x69 || ram_read(0x0317) != 0x96) {
-        std::printf("Caller register detail: READ X/Y=$%02X/$%02X WRITE X/Y=$%02X/$%02X\n",
-                    ram_read(0x0314), ram_read(0x0315),
-                    ram_read(0x0316), ram_read(0x0317));
-    }
-    check(ram_read(0x0318) == ram_read(0x0319),
-          "READ balances stack use across the CFFF trampoline and private scratch frame");
-
-    bool diagnostic_read_matches = true;
-    bool write_readback_matches = true;
-    for (unsigned i = 0; i < HDD_BLOCK_SIZE; ++i) {
-        diagnostic_read_matches = diagnostic_read_matches &&
-                                  ram_read(0x1201 + i) == original_block0[i];
-        const uint8_t expected = i < 256 ? 0xA5 : 0x5A;
-        write_readback_matches = write_readback_matches &&
-                                 ram_read(0x1807 + i) == expected;
-    }
-    check(diagnostic_read_matches,
-          "nonaligned ProDOS buffer receives every byte of block 0 across page boundaries");
-    check(write_readback_matches,
-          "nonaligned 512-byte write/readback preserves both distinct byte patterns");
-
-    std::vector<uint8_t> expected_written(HDD_BLOCK_SIZE);
-    std::fill(expected_written.begin(), expected_written.begin() + 256, 0xA5);
-    std::fill(expected_written.begin() + 256, expected_written.end(), 0x5A);
-    std::vector<uint8_t> actual_written(HDD_BLOCK_SIZE);
-    const uint32_t last_block_offset = 0x3FFFu * HDD_BLOCK_SIZE;
-    check(read_bytes(cpu_image, last_block_offset, actual_written.data(), actual_written.size()) &&
-          actual_written == expected_written,
-          "controlled WRITE changed only the selected last block on the disposable image");
-    std::vector<uint8_t> original_adjacent(HDD_BLOCK_SIZE);
-    std::vector<uint8_t> actual_adjacent(HDD_BLOCK_SIZE);
-    check(read_bytes(original_image, 0x3FFEu * HDD_BLOCK_SIZE,
-                     original_adjacent.data(), original_adjacent.size()) &&
-          read_bytes(cpu_image, 0x3FFEu * HDD_BLOCK_SIZE,
-                     actual_adjacent.data(), actual_adjacent.size()) &&
-          actual_adjacent == original_adjacent,
-          "controlled write leaves the adjacent block unchanged");
-
-    verify_cpu_transport_recovery(cpu, cpld, slot1_rom, fault_image,
+    verify_cpu_driver_diagnostic(cpu, cpld, diagnostic_image, fault_image, 7, cpu_image,
+                                 original_image, original_block0);
+    verify_cpu_transport_recovery(cpu, cpld, fault_image, 7,
                                   cpu_image, original_block0);
 
     // Test runtime write protection after the successful writable-media pass.
@@ -845,7 +1185,12 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     if (made_read_only) {
         std::memcpy(slot1_rom, readonly_image, sizeof(readonly_image));
         memory_controller_init();
-        cpu_init(cpu, cpld, 0xC100);
+        for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) ram_write(0x6000u + i, fault_image[i]);
+        set_fixture_driver_context(7);
+        cpu_init(cpu, cpld, 0x6180);
+        check(run_operator_slot_state_initialization(cpu, cpld, 7),
+              "operator initialization establishes slot-7 state before write-protect verification");
+        cpu_select_entry(cpu, 0xC100);
         const bool readonly_done = run_until_ram_marker(cpu, cpld, 0x0314, 0x5A, 30000000);
         if (!readonly_done) {
             std::printf("Read-only diagnostic stopped at PC=$%04X exec_state=%d marker=$%02X result=$%02X flags=$%02X\n",
@@ -868,7 +1213,12 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     check(missing_root_ready, "select a disposable empty media root for boot-error verification");
     if (missing_root_ready) {
         memory_controller_init();
-        cpu_init(cpu, cpld, 0xC700);
+        for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) ram_write(0x6000u + i, fault_image[i]);
+        set_fixture_driver_context(7);
+        cpu_init(cpu, cpld, 0x6180);
+        check(run_operator_slot_state_initialization(cpu, cpld, 7),
+              "operator initialization establishes slot-7 state before missing-media boot verification");
+        cpu_select_entry(cpu, 0xC700);
         bool booted_without_media = false;
         for (uint64_t step = 0; step < 100000; ++step) {
             if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
@@ -883,11 +1233,57 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
               "restore the disposable writable media root after boot-error verification");
     }
 
+    // Relocate the exact production-loaded 4 KiB image to slot 4 through the
+    // existing ROM buffer interface. Slot 7 is empty during alternate-slot
+    // execution; no alternate assembly or image patch is performed.
+    const std::string slot4_flash_image = cpu_root + "/slot4-flash.bin";
+    std::memcpy(slot4_rom, slot7_image, ROM_SLOT_SIZE);
+    std::memset(slot7_rom, 0, ROM_SLOT_SIZE);
+    rom_backing_init();
+    check(std::memcmp(slot4_rom, slot7_image, ROM_SLOT_SIZE) == 0 &&
+          std::all_of(slot7_rom, slot7_rom + ROM_SLOT_SIZE,
+                      [](uint8_t byte) { return byte == 0; }),
+          "slot 4 receives the identical assembled ROM while slot 7 is removed");
+    memory_controller_init();
+    for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) ram_write(0x6000u + i, fault_image[i]);
+    set_fixture_driver_context(4);
+    cpu_init(cpu, cpld, 0x6180);
+    check(run_operator_slot_state_initialization(cpu, cpld, 4),
+          "operator initialization establishes the slot-4 MAIN clear signature through CPU execution");
+    cpu_select_entry(cpu, 0xC400);
+    check(cpu_boot_to_sector(cpu, cpld, 4, original_block0, 2000000),
+          "identical slot-4 ROM cold boot reads all of block 0 with X and ProDOS unit $40");
+    verify_cpu_driver_diagnostic(cpu, cpld, diagnostic_image, fault_image, 4, cpu_image,
+                                 original_image, original_block0);
+    verify_cpu_transport_recovery(cpu, cpld, fault_image, 4,
+                                  cpu_image, original_block0);
+
+    std::memset(slot1_rom, 0, ROM_SLOT_SIZE);
+    rom_backing_init();
+    check(rom_backing_write_image(slot4_flash_image.c_str()) == 0 &&
+          check_single_slot_export(slot4_flash_image, 4, slot7_image),
+          "normal 128 KiB export maps the identical ROM only to the temporary slot-4 placement");
+    std::memcpy(slot7_rom, slot7_image, ROM_SLOT_SIZE);
+    std::memset(slot4_rom, 0, ROM_SLOT_SIZE);
+    rom_backing_init();
+    check(rom_backing_write_image(flash_image.c_str()) == 0 &&
+          check_production_export(flash_image, slot7_image),
+          "production ROM export remains configured for slot 7 after relocation verification");
+
     // The diagnostic client occupies slot 1 while the driver tests run. Remove
     // it before a real ProDOS boot so expansion-ROM probing sees an empty slot.
     std::memset(slot1_rom, 0, ROM_SLOT_SIZE);
     memory_controller_init();
-    cpu_init(cpu, cpld, 0xC700);
+    for (unsigned i = 0; i < ROM_SLOT_SIZE; ++i) ram_write(0x6000u + i, fault_image[i]);
+    set_fixture_driver_context(7);
+    cpu_init(cpu, cpld, 0x6180);
+    set_fixture_driver_context(4);
+    check(run_operator_slot_state_initialization(cpu, cpld, 4),
+          "operator initialization establishes slot-4 state before normal PR#4 verification");
+    set_fixture_driver_context(7);
+    check(run_operator_slot_state_initialization(cpu, cpld, 7),
+          "operator initialization establishes slot-7 state before normal ProDOS boot verification");
+    cpu_select_entry(cpu, 0xC700);
     bool prompt_boot_started = false;
     for (uint64_t step = 0; step < 50000000; ++step) {
         if (cpu.regs.pc == 0x0801 && cpu.exec_state == Exec_State_Fetch) {
@@ -921,13 +1317,14 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
             test_keyboard_type("\rBASIC/BASIC.SYSTEM\r");
             uint32_t wait_for_command_prompt = 0;
             for (uint64_t step = 0; step < 5000000; ++step) {
-                if ((step & 0x0FFFu) == 0 && screen_contains_prompt() &&
-                    !test_keyboard_pending()) {
+                if ((step & 0x003Fu) == 0 && screen_contains_prompt() &&
+                !test_keyboard_pending() && cpu.regs.pc >= 0xC200 &&
+                cpu.regs.pc < 0xC300) {
                     prodos_prompt = true;
                     break;
                 }
                 if (!cpu_step(cpu, cpld)) break;
-                if (cpu.regs.pc == 0xC27E) {
+                if (cpu.regs.pc >= 0xC200 && cpu.regs.pc < 0xC300) {
                     if (++wait_for_command_prompt >= 1024) break;
                 } else {
                     wait_for_command_prompt = 0;
@@ -969,7 +1366,8 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
                     }
                     if (fresh_directory_entry &&
                         fresh_prompt_after_directory &&
-                        !test_keyboard_pending() && cpu.regs.pc == 0xC27E) {
+                        !test_keyboard_pending() && cpu.regs.pc >= 0xC200 &&
+                        cpu.regs.pc < 0xC300) {
                         catalog_readback = true;
                         break;
                     }
@@ -990,7 +1388,8 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
             final_prompt_row > final_directory_row && final_prompt_row < final_catalog_screen.size() &&
             !test_keyboard_pending();
             fresh_prompt_after_directory = fresh_directory_entry &&
-                fresh_prompt_after_directory && cpu.regs.pc == 0xC27E &&
+                fresh_prompt_after_directory && cpu.regs.pc >= 0xC200 &&
+                cpu.regs.pc < 0xC300 &&
                 test_input_driver_read_count() == std::strlen("CATALOG /HDD/BASIC\r");
             catalog_readback = fresh_prompt_after_directory;
             check(test_input_driver_read_count() == std::strlen("CATALOG /HDD/BASIC\r") &&
@@ -1021,11 +1420,18 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
           "accepting /HDD/ and launching BASIC/BASIC.SYSTEM reaches the ProDOS command prompt");
     check(catalog_readback,
           "CATALOG command completion, fresh /BASIC entry, and fresh prompt were observed after input queue drain");
+    if (catalog_readback) {
+        check(ram_read(0x047F) == 0,
+              "normal text-screen and CATALOG activity preserve slot-7 screen-hole state");
+    }
     bool pr7_entered_slot = false;
     bool pr7_booted_sector = false;
     if (catalog_readback) {
         // PR#7 is the ordinary Apple II BASIC command that dispatches a slot
-        // firmware entry. Submit it at BASIC.SYSTEM's actual command prompt.
+        // firmware entry. Submit it at the verified BASIC.SYSTEM prompt in
+        // the production slot-7 placement. The alternate slot's identical
+        // image was independently booted and exercised through the CPU/RTL
+        // diagnostic and recovery path above.
         test_keyboard_type("PR#7\r");
         for (uint64_t step = 0; step < 20000000; ++step) {
             if (cpu.regs.pc == 0xC700 && cpu.exec_state == Exec_State_Fetch) {
@@ -1039,21 +1445,23 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
             if (!cpu_step(cpu, cpld)) break;
         }
     }
-    check(pr7_entered_slot && pr7_booted_sector,
-          "typed BASIC PR#7 reaches the physical slot-7 entry and boots to $0801");
+    check(pr7_entered_slot && pr7_booted_sector && cpu.regs.x.b == 0x70 &&
+          ram_read(0x0043) == 0x70,
+          "typed BASIC PR#7 reaches the configured slot-7 entry and transfers detected unit $70 in X");
+    if (!pr7_entered_slot || !pr7_booted_sector) {
+        const auto rows = screen_rows();
+        std::printf("PR#7 detail: entered=%u booted=%u PC=$%04X state=%d keys=%zu pending=%u X=$%02X unit=$%02X screen=[%s]\n",
+                    pr7_entered_slot ? 1u : 0u, pr7_booted_sector ? 1u : 0u,
+                    cpu.regs.pc, cpu.exec_state,
+                    test_input_driver_read_count(), test_keyboard_pending() ? 1u : 0u,
+                    cpu.regs.x.b, ram_read(0x0043), rows[3].c_str());
+    }
     bool pr7_block_matches = pr7_booted_sector;
     for (unsigned i = 0; i < HDD_BLOCK_SIZE && pr7_block_matches; ++i) {
         pr7_block_matches = ram_read(0x0800 + i) == original_block0[i];
     }
     check(pr7_block_matches,
           "normal monitor PR#7 boot transfers the complete block 0 from the disposable image");
-    if (catalog_readback && !pr7_booted_sector) {
-        const auto rows = screen_rows();
-        std::printf("PR#7 detail: PC=$%04X state=%d slot=%u key_pending=%u keys_read=%llu screen=[%s]\n",
-                    cpu.regs.pc, cpu.exec_state,
-                    pr7_entered_slot ? 1u : 0u, test_keyboard_pending() ? 1u : 0u,
-                    (unsigned long long)test_input_driver_read_count(), rows[23].c_str());
-    }
     if (!prodos_prompt) {
         unsigned text_nonblank = 0;
         for (uint32_t address = 0x0400; address < 0x0800; ++address) {
