@@ -132,7 +132,11 @@ void rtl_model_init( void );
 
 void rtl_model_reset( void );
 void rtl_model_state_reset( cpld_data_t *cpld_data );
-void rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in, cpld_model_MMU_t * cpld_model_MMU, cpld_model_IOU_t * cpld_model_IOU );
+// Complete one CPU bus request. Returns TRUE only after a completed cycle
+// with reset inactive and CPU bus ownership granted by raw RESET/DMA_N pins.
+bool_t rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in,
+                          cpld_model_MMU_t * cpld_model_MMU,
+                          cpld_model_IOU_t * cpld_model_IOU );
 
 ////////////////////////////////////////////////////////////////////////////////////
 

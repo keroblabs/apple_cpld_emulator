@@ -48,8 +48,8 @@ void rtl_model_state_reset( cpld_data_t *cpld_data )
     spi_slave_reset( &context );
 }
 
-void rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in,
-                        cpld_model_MMU_t *mmu, cpld_model_IOU_t *iou )
+bool_t rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in,
+                          cpld_model_MMU_t *mmu, cpld_model_IOU_t *iou )
 {
     cpld_model_t context = { mmu, iou, p_model };
     cpu_bus_request( &context, address, cpu_rw, data_in );
@@ -74,6 +74,13 @@ void rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in,
     if( !memory_bus_is_done( &context ) )
         std::abort(); // Never release the CPU before its bus cycle finishes.
 
+    // RESET and DMA_N are raw board ownership inputs. The current emulator
+    // keeps reset deasserted and grants every scheduled cycle to the CPU, but
+    // preserve these qualifiers at the observer boundary for directed tests
+    // and any later board cycle implementation.
+    const bool_t cpu_bus_valid = ( p_model->RESET && p_model->DMA_N )
+                               ? TRUE : FALSE;
     memory_bus_ack( &context );
     ++mmu->clock_counter;
+    return cpu_bus_valid;
 }

@@ -79,6 +79,17 @@ static uint8_t SW_VideoControl( uint8_t address, uint8_t null1, bool_t is_write 
 	return( 0x00 );
 }
 
+static uint8_t SW_AuxBankControl( uint8_t address, uint8_t data, bool_t is_write )
+{
+	if( is_write == TRUE )
+	{
+		uint8_t bank = data & 0x07;
+		SET_SW_SWITCH( SW_AUX_BANK, ( bank == 7 ) ? 0 : bank );
+	}
+
+	return 0;
+}
+
 #ifdef EMULATOR_C_ONLY
 
 uint8_t SW_MemoryPageStatus( uint8_t address, uint8_t null1 ) 
@@ -141,6 +152,8 @@ void sw_switch_init( void )
 	{
         mmu_controller_set_io_handler( counter, NULL, SW_MemoryPageControl );
 	}
+
+	mmu_controller_set_io_handler( 0x73, NULL, SW_AuxBankControl );
 
 	#ifdef EMULATOR_C_ONLY
 	for( counter = 0x00; counter <= 0x0F; counter++ )

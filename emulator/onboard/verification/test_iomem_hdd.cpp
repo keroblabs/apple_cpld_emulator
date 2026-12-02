@@ -77,6 +77,9 @@ static uint8_t service_access(cpld_data_t &cpld, uint16_t address,
                               bool read = true, uint8_t byte = 0,
                               bool process_iomem = true)
 {
+    // This fixture is intentionally limited to IOMEM/SPI/HDD behavior. It
+    // does not assert video-observer correspondence and runs after the shared
+    // observer tests; board_service is exercised for shared CPU transactions.
     spi_controller_process(&cpld);
     if (process_iomem) iomem_controller_process();
     rtl_model_iterate(address, read, byte, &cpld.MMU, &cpld.IOU);

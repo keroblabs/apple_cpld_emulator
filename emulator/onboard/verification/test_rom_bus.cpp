@@ -1,14 +1,19 @@
 // CPLD-ROM-0001/0003. Drive the combined IOU/MMU and the same scheduler,
 // soft switches and memory controller used by the board.
+#include <fstream>
+#include <vector>
+
 #include "apple2rom.h"
 #include "memory_controller.h"
 #include "rom_backing.h"
 #include "mmu_controller.h"
 #include "sw_switch.h"
+#include "board_service.h"
+#ifdef swap
+#undef swap
+#endif
 #include "rtl_model.h"
 #include "rtl_interface.h"
-#include <fstream>
-#include <vector>
 
 static unsigned checks;
 static unsigned failures;
@@ -44,10 +49,20 @@ static void check(bool ok, const char *message)
     }
 }
 
+static bool_t observe_completed_cpu_cycle(cpld_data_t &cpld, uint16_t addr,
+                                          bool read, uint8_t byte)
+{
+    const bool_t raw_bus_valid = rtl_model_iterate(addr, read, byte,
+                                                   &cpld.MMU, &cpld.IOU);
+    if (raw_bus_valid) {
+        mmu_controller_access(addr, byte, read);
+    }
+    return raw_bus_valid;
+}
+
 static uint8_t access(cpld_data_t &cpld, uint16_t addr, bool read = true, uint8_t byte = 0)
 {
-    rtl_model_iterate(addr, read, byte, &cpld.MMU, &cpld.IOU);
-    mmu_controller_access(addr, byte, read, cpld.MMU.mem_address);
+    (void)observe_completed_cpu_cycle(cpld, addr, read, byte);
     return memory_controller_access(&cpld, addr, read, byte);
 }
 
@@ -152,12 +167,15 @@ static void reset_test_rtl(cpld_data_t &cpld)
 {
     rtl_model_reset();
     rtl_model_state_reset(&cpld);
+    // Match the board-startup reset lifecycle; video memory is not cleared.
     sw_switch_reset();
 }
 
 static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
                                          bool dma_granted)
 {
+    // This direct pin helper represents a deliberately rejected reset/DMA
+    // cycle, so it must not submit a CPU transaction to the video observer.
     rtl_model_t *rtl = p_model;
     rtl->PHI_0 = FALSE;
     rtl->RESET = reset_active ? FALSE : TRUE;
@@ -209,6 +227,10 @@ static void phase_directed_c073_write(uint8_t early_value, uint8_t valid_value)
     rtl->eval();
     rtl->PHI_0 = FALSE;
     rtl->eval();
+
+    // This helper drives RTL directly for the late-data phase test, then
+    // submits the same completed CPU write to the independent observer.
+    mmu_controller_access(0xC073, valid_value, FALSE);
 
     check(paddle_strobe_asserted,
           "granted C073 write asserts the existing paddle strobe");
@@ -479,6 +501,313 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
     memory_controller_init();
 }
 
+static uint16_t video_pair_at(uint16_t address)
+{
+    return mmu_controller_read_16(address);
+}
+
+static void expect_video_pair(uint16_t address, uint8_t main_byte,
+                              uint8_t aux0_byte, const char *message)
+{
+    const uint16_t pair = video_pair_at(address);
+    check((pair & 0xFFu) == main_byte && (pair >> 8) == aux0_byte, message);
+}
+
+static bool_t attempt_raw_c073_transaction(cpld_data_t &cpld, uint8_t value,
+                                            bool reset_active,
+                                            bool dma_granted)
+{
+    p_model->RESET = reset_active ? FALSE : TRUE;
+    p_model->DMA_N = dma_granted ? TRUE : FALSE;
+    const bool_t accepted = observe_completed_cpu_cycle(cpld, 0xC073,
+                                                         false, value);
+    p_model->RESET = TRUE;
+    p_model->DMA_N = TRUE;
+    p_model->eval();
+    return accepted;
+}
+
+static void test_video_observer(cpld_data_t &cpld)
+{
+    const unsigned checks_before = checks;
+    const unsigned failures_before = failures;
+    reset_test_rtl(cpld);
+    mmu_controller_init();
+
+    // Text/lores page 1 follows 80STORE/PAGE2 when enabled; otherwise the
+    // write destination follows RAMWR, independently of RAMRD and C073.
+    (void)access(cpld, 0xC000, false); // 80STORE off
+    (void)access(cpld, 0xC054, false); // PAGE2 off
+    (void)access(cpld, 0xC056, false); // HIRES off
+    (void)access(cpld, 0xC003, false); // RAMRD -> AUX
+    (void)access(cpld, 0xC004, false); // RAMWR -> MAIN
+    (void)access(cpld, 0xC073, false, 6);
+    (void)access(cpld, 0x0400, false, 0x11);
+    expect_video_pair(0x0400, 0x11, 0xA0,
+                      "text page 1 mirrors MAIN even when an extended AUX bank is selected");
+
+    (void)access(cpld, 0xC005, false); // RAMWR -> AUX, RAMRD remains AUX.
+    (void)access(cpld, 0xC073, false, 0);
+    (void)access(cpld, 0x0400, false, 0x22);
+    expect_video_pair(0x0400, 0x11, 0x22,
+                      "text page 1 mirrors AUX0 from RAMWR selection");
+    for (uint8_t bank = 1; bank <= 6; ++bank) {
+        (void)access(cpld, 0xC073, false, bank);
+        (void)access(cpld, 0x0400, false, (uint8_t)(0x30 + bank));
+        expect_video_pair(0x0400, 0x11, 0x22,
+                          "text page 1 ignores extended AUX1 through AUX6 writes");
+    }
+
+    // 80STORE overrides RAMWR only for page 1. PAGE2 chooses the shadow lane.
+    (void)access(cpld, 0xC001, false); // 80STORE on
+    (void)access(cpld, 0xC055, false); // PAGE2 on
+    (void)access(cpld, 0xC004, false); // RAMWR -> MAIN
+    (void)access(cpld, 0xC073, false, 0);
+    (void)access(cpld, 0x0401, false, 0x12);
+    expect_video_pair(0x0401, 0xA0, 0x12,
+                      "80STORE plus PAGE2 routes text page 1 writes to AUX0");
+    (void)access(cpld, 0xC054, false); // PAGE2 off
+    (void)access(cpld, 0x0401, false, 0x13);
+    expect_video_pair(0x0401, 0x13, 0x12,
+                      "text page 1 PAGE1 fallback routes 80STORE writes to MAIN");
+
+    (void)access(cpld, 0xC073, false, 6);
+    (void)access(cpld, 0xC073); // Bank register reads are inert.
+    check(mmu_controller_read_sw_switch(SW_AUX_BANK) == 6,
+          "C073 read leaves the independent video bank mirror unchanged");
+    (void)access(cpld, 0xC073, false, 1);
+    (void)access(cpld, 0xC073, false, 0xF7); // high bits ignored, 7 aliases 0.
+    check(mmu_controller_read_sw_switch(SW_AUX_BANK) == 0,
+          "back-to-back C073 writes retain only low bits and normalize bank 7 to AUX0");
+    (void)access(cpld, 0xC000, false); // 80STORE off; RAMWR selects the video lane.
+    (void)access(cpld, 0xC005, false); // RAMWR -> AUX
+    (void)access(cpld, 0x0400, false, 0x77);
+    expect_video_pair(0x0400, 0x11, 0x77,
+                      "C073 logical bank 7 and ignored upper bits mirror standard AUX0");
+
+    // Text/lores page 2 ignores 80STORE/PAGE2 and follows RAMWR. RAMRD is
+    // deliberately AUX while the first write targets MAIN.
+    (void)access(cpld, 0xC001, false); // 80STORE on
+    (void)access(cpld, 0xC055, false); // PAGE2 on
+    (void)access(cpld, 0xC003, false); // RAMRD -> AUX
+    (void)access(cpld, 0xC004, false); // RAMWR -> MAIN
+    (void)access(cpld, 0xC073, false, 3);
+    (void)access(cpld, 0x0800, false, 0x21);
+    expect_video_pair(0x0800, 0x21, 0xA0,
+                      "text page 2 uses RAMWR MAIN despite 80STORE and PAGE2");
+    (void)access(cpld, 0xC005, false); // RAMWR -> AUX
+    (void)access(cpld, 0xC073, false, 0);
+    (void)access(cpld, 0x0800, false, 0x22);
+    expect_video_pair(0x0800, 0x21, 0x22,
+                      "text page 2 mirrors AUX0 selected by RAMWR");
+    for (uint8_t bank = 1; bank <= 6; ++bank) {
+        (void)access(cpld, 0xC073, false, bank);
+        (void)access(cpld, 0x0800, false, (uint8_t)(0x40 + bank));
+        expect_video_pair(0x0800, 0x21, 0x22,
+                          "text page 2 ignores extended AUX1 through AUX6 writes");
+    }
+    const uint16_t text_page2_before_read = video_pair_at(0x0800);
+    (void)access(cpld, 0x0800);
+    check(video_pair_at(0x0800) == text_page2_before_read,
+          "text page 2 CPU reads never update the video shadow");
+
+    // Hires page 1 uses PAGE2 only when both 80STORE and HIRES are enabled;
+    // otherwise its video mapping falls back to RAMWR.
+    (void)access(cpld, 0xC001, false); // 80STORE on
+    (void)access(cpld, 0xC057, false); // HIRES on
+    (void)access(cpld, 0xC055, false); // PAGE2 on
+    (void)access(cpld, 0xC004, false); // RAMWR -> MAIN
+    for (uint8_t bank = 1; bank <= 6; ++bank) {
+        (void)access(cpld, 0xC073, false, bank);
+        (void)access(cpld, 0x2000, false, (uint8_t)(0x50 + bank));
+        expect_video_pair(0x2000, 0xA0, 0xA0,
+                          "80STORE HIRES PAGE2 selects extended AUX and does not mirror it");
+    }
+    (void)access(cpld, 0xC073, false, 0);
+    (void)access(cpld, 0x2000, false, 0x52);
+    expect_video_pair(0x2000, 0xA0, 0x52,
+                      "80STORE HIRES PAGE2 selects standard AUX0 for video");
+    (void)access(cpld, 0xC056, false); // HIRES off; PAGE2 no longer overrides.
+    (void)access(cpld, 0xC004, false); // RAMWR -> MAIN
+    (void)access(cpld, 0xC073, false, 6);
+    (void)access(cpld, 0x2001, false, 0x53);
+    expect_video_pair(0x2001, 0x53, 0xA0,
+                      "hires page 1 falls back to RAMWR when HIRES is off");
+    (void)access(cpld, 0xC000, false); // 80STORE off
+    (void)access(cpld, 0xC057, false); // HIRES on without 80STORE.
+    (void)access(cpld, 0xC005, false); // RAMWR -> AUX
+    (void)access(cpld, 0xC073, false, 0);
+    (void)access(cpld, 0x2002, false, 0x54);
+    expect_video_pair(0x2002, 0xA0, 0x54,
+                      "hires page 1 falls back to RAMWR when 80STORE is off");
+    const uint16_t hires_page1_before_read = video_pair_at(0x2002);
+    (void)access(cpld, 0x2002);
+    check(video_pair_at(0x2002) == hires_page1_before_read,
+          "hires page 1 CPU reads never update the video shadow");
+
+    // Hires page 2 always uses RAMWR, even with 80STORE, PAGE2 and HIRES on.
+    (void)access(cpld, 0xC001, false); // 80STORE on
+    (void)access(cpld, 0xC055, false); // PAGE2 on
+    (void)access(cpld, 0xC057, false); // HIRES on
+    (void)access(cpld, 0xC004, false); // RAMWR -> MAIN
+    (void)access(cpld, 0xC073, false, 6);
+    (void)access(cpld, 0x4000, false, 0x61);
+    expect_video_pair(0x4000, 0x61, 0xA0,
+                      "hires page 2 follows RAMWR MAIN despite page soft switches and extended AUX");
+    (void)access(cpld, 0xC005, false); // RAMWR -> AUX
+    (void)access(cpld, 0xC073, false, 0);
+    (void)access(cpld, 0x4000, false, 0x62);
+    expect_video_pair(0x4000, 0x61, 0x62,
+                      "hires page 2 mirrors AUX0 selected by RAMWR");
+    for (uint8_t bank = 1; bank <= 6; ++bank) {
+        (void)access(cpld, 0xC073, false, bank);
+        (void)access(cpld, 0x4000, false, (uint8_t)(0x60 + bank));
+        expect_video_pair(0x4000, 0x61, 0x62,
+                          "hires page 2 ignores extended AUX1 through AUX6 writes");
+    }
+    const uint16_t hires_page2_before_read = video_pair_at(0x4000);
+    (void)access(cpld, 0x4000);
+    check(video_pair_at(0x4000) == hires_page2_before_read,
+          "hires page 2 CPU reads never update the video shadow");
+
+    // A system reset resets the observer bank mirror and physical RTL bank,
+    // while preserving already-shadowed display bytes.
+    const uint16_t before_reset = video_pair_at(0x4000);
+    (void)access(cpld, 0xC073, false, 5);
+    check(mmu_controller_read_sw_switch(SW_AUX_BANK) == 5,
+          "pre-reset observer bank mirror holds the selected extended bank");
+    reset_test_rtl(cpld);
+    check(mmu_controller_read_sw_switch(SW_AUX_BANK) == 0 &&
+          video_pair_at(0x4000) == before_reset,
+          "system reset synchronizes C073 mirror to bank zero without clearing video RAM");
+
+    // Raw reset/DMA ownership invalidates an otherwise well-formed C073 CPU
+    // write. DMA denial preserves the mirror; system reset uses the existing
+    // sw_switch_reset lifecycle to synchronize the mirror with the CPLD.
+    (void)access(cpld, 0xC073, false, 3);
+    const bool_t dma_cycle_accepted = attempt_raw_c073_transaction(cpld, 7,
+                                                                   false, false);
+    check(!dma_cycle_accepted &&
+          mmu_controller_read_sw_switch(SW_AUX_BANK) == 3,
+          "DMA-denied C073 transaction is rejected at the raw bus validity boundary");
+    const bool_t reset_cycle_accepted = attempt_raw_c073_transaction(cpld, 6,
+                                                                     true, true);
+    check(!reset_cycle_accepted &&
+          mmu_controller_read_sw_switch(SW_AUX_BANK) == 3,
+          "reset-active C073 transaction is rejected instead of mirrored as a write");
+    reset_test_rtl(cpld);
+    check(mmu_controller_read_sw_switch(SW_AUX_BANK) == 0 &&
+          video_pair_at(0x4000) == before_reset,
+          "reset lifecycle resynchronizes the mirror and preserves display contents");
+    std::printf("R06 directed video mapping/C073: %u checks, %u failures\n",
+                checks - checks_before, failures - failures_before);
+}
+
+static void emit_lda_immediate(std::vector<uint8_t> &program, uint8_t value)
+{
+    program.push_back(0xA9);
+    program.push_back(value);
+}
+
+static void emit_lda_absolute(std::vector<uint8_t> &program, uint16_t address)
+{
+    program.push_back(0xAD);
+    program.push_back((uint8_t)address);
+    program.push_back((uint8_t)(address >> 8));
+}
+
+static void emit_sta_absolute(std::vector<uint8_t> &program, uint16_t address)
+{
+    program.push_back(0x8D);
+    program.push_back((uint8_t)address);
+    program.push_back((uint8_t)(address >> 8));
+}
+
+static void test_board_service_video_observer(cpld_data_t &cpld)
+{
+    const unsigned checks_before = checks;
+    const unsigned failures_before = failures;
+    constexpr uint16_t code_base = 0x6000;
+    reset_test_rtl(cpld);
+    mmu_controller_init();
+    // The external TTL soft-switch latches are not cleared by the direct RTL
+    // fixture reset. Put every mapping input used by this CPU fixture in a
+    // known state through its real CPU-visible switch before loading code.
+    (void)access(cpld, 0xC000, false); // 80STORE off.
+    (void)access(cpld, 0xC002, false); // RAMRD -> MAIN.
+    (void)access(cpld, 0xC004, false); // RAMWR -> MAIN.
+    (void)access(cpld, 0xC008, false); // ALTZP off.
+    (void)access(cpld, 0xC054, false); // PAGE1.
+    (void)access(cpld, 0xC056, false); // HIRES off.
+
+    // This is a small CPU program, not direct MMU or physical-address input.
+    // Its code is present in MAIN and AUX0 so it keeps executing when the
+    // program selects AUX for CPU reads. It writes and reads both video lanes.
+    std::vector<uint8_t> program;
+    emit_lda_immediate(program, 0x11);
+    emit_sta_absolute(program, 0x0400); // MAIN sentinel.
+    emit_lda_immediate(program, 1);
+    emit_sta_absolute(program, 0xC005); // RAMWR -> AUX.
+    emit_lda_immediate(program, 0x22);
+    emit_sta_absolute(program, 0x0400); // AUX0 video sentinel.
+    emit_lda_immediate(program, 0);
+    emit_sta_absolute(program, 0xC004); // RAMWR -> MAIN.
+    emit_lda_immediate(program, 1);
+    emit_sta_absolute(program, 0xC003); // RAMRD -> AUX0.
+    emit_lda_absolute(program, 0x0400); // CPU reads AUX0 = 0x22.
+    emit_sta_absolute(program, 0x0201);
+    emit_lda_immediate(program, 0);
+    emit_sta_absolute(program, 0xC002); // RAMRD -> MAIN.
+    emit_lda_absolute(program, 0x0400); // CPU reads MAIN = 0x11.
+    emit_sta_absolute(program, 0x0202);
+    emit_lda_immediate(program, 0x5A);
+    emit_sta_absolute(program, 0x0204); // Completion marker.
+    const uint16_t loop_address = (uint16_t)(code_base + program.size());
+    program.push_back(0x4C); // JMP to self after the directed bus sequence.
+    program.push_back((uint8_t)loop_address);
+    program.push_back((uint8_t)(loop_address >> 8));
+
+    for (size_t offset = 0; offset < program.size(); ++offset) {
+        (void)access(cpld, (uint16_t)(code_base + offset), false, program[offset]);
+    }
+    (void)access(cpld, 0xC005, false); // RAMWR -> AUX0 for the executable copy.
+    for (size_t offset = 0; offset < program.size(); ++offset) {
+        (void)access(cpld, (uint16_t)(code_base + offset), false, program[offset]);
+    }
+    (void)access(cpld, 0xC004, false); // Restore RAMWR -> MAIN.
+    const uint8_t first_opcode = access(cpld, code_base);
+    check(first_opcode == program[0],
+          "production CPU fixture program is readable from main RAM before execution");
+
+    rtl_access_t cpu{};
+    rtl_init_65816(&cpu);
+    cpu.cpu_real_time = FALSE;
+    cpu.cpu_halt = CPU_HALT_NONE;
+    cpu.exec_state = Exec_State_Fetch;
+    cpu.regs.e = TRUE;
+    cpu.regs.p.f_m = TRUE;
+    cpu.regs.p.f_x = TRUE;
+    cpu.regs.p.f_i = TRUE;
+    cpu.regs.sp.w = 0x01FF;
+    cpu.regs.pc = code_base;
+    for (unsigned cycle = 0; cycle < 512; ++cycle) {
+        board_service_cpu_cycle(&cpu, &cpld);
+    }
+
+    (void)access(cpld, 0xC002, false); // Read the recorded values from MAIN.
+    const uint8_t aux0_readback = access(cpld, 0x0201);
+    const uint8_t main_readback = access(cpld, 0x0202);
+    const uint8_t completion = access(cpld, 0x0204);
+    const uint16_t video_pair = video_pair_at(0x0400);
+    check(completion == 0x5A && aux0_readback == 0x22 && main_readback == 0x11,
+          "production board-service CPU cycles read back MAIN and AUX0 SRAM values");
+    check((video_pair & 0xFFu) == main_readback &&
+          (video_pair >> 8) == aux0_readback,
+          "independent CPU-bus video shadow matches the production MAIN/AUX0 readbacks");
+    std::printf("R06 production board-service/RTL readback: %u checks, %u failures\n",
+                checks - checks_before, failures - failures_before);
+}
+
 static void expect_rom(cpld_data_t &cpld, uint16_t cpu, uint32_t phys,
                        uint8_t byte, int rom_en_n)
 {
@@ -671,6 +1000,8 @@ int main(int argc, char **argv)
           last_trace.phys_addr == 0x20000 && last_trace.out_of_bounds && rom_backing_oob_count() == 1,
           "memory controller exposes an out-of-bounds ROM read");
 
+    test_video_observer(cpld);
+    test_board_service_video_observer(cpld);
     test_auxiliary_memory(cpld);
 
     failures += run_slot7_firmware_tests(&cpld, argv[2], argv[3]);

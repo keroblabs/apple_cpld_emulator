@@ -8,8 +8,6 @@
 typedef struct ram_aux_main_data_t_
 {
     uint32_t input_address;
-    uint32_t physical_address;
-
     uint8_t data_in;
     bool_t is_read;
 
@@ -53,68 +51,57 @@ static void memory_map_unused( bool_t * ram_switch, mmu_data_t * mmu )
 {
 }
 
-static bool_t memory_is_video_bank( const mmu_data_t *mmu )
+static void memory_map_video_write( mmu_data_t *mmu, bool_t is_aux )
 {
-    return ( mmu->physical_address >> 16 ) <= 1u;
-}
+    if( mmu->is_read == TRUE ) return;
+    if( is_aux == TRUE && SW_SWITCH( SW_AUX_BANK ) != 0 ) return;
 
-static bool_t memory_is_aux0_bank( const mmu_data_t *mmu )
-{
-    return ( mmu->physical_address >> 16 ) == 1u;
+    uint32_t ram_address = ( ( mmu->input_address & 0x0FFFF ) << 1 ) |
+                           ( is_aux == TRUE ? 0x01 : 0x00 );
+    video_ram_memory[ ram_address ] = mmu->data_in;
 }
 
 static void memory_map_lores( bool_t * ram_switch, mmu_data_t * mmu )
 {
-    (void)ram_switch;
-    if( !memory_is_video_bank( mmu ) ) return;
+    bool_t is_aux = FALSE;
 
-    uint32_t ram_address = ( ( mmu->input_address & 0x0FFFF ) << 1 ) |
-                           ( memory_is_aux0_bank( mmu ) ? 0x01 : 0x00 );
-    if( mmu->is_read == FALSE )
+    if( SW_SWITCH( SW_80STORE ) == TRUE )
     {
-        video_ram_memory[ ram_address ] = mmu->data_in;
+        is_aux = ( SW_SWITCH( SW_PAGE2 ) == TRUE );
     }
+    else if( *ram_switch == TRUE )
+    {
+        is_aux = TRUE;
+    }
+
+    memory_map_video_write( mmu, is_aux );
 }
 
 static void memory_map_lores2( bool_t * ram_switch, mmu_data_t * mmu )
 {
-    (void)ram_switch;
-    if( !memory_is_video_bank( mmu ) ) return;
-
-    uint32_t ram_address = ( ( mmu->input_address & 0x0FFFF ) << 1 ) |
-                           ( memory_is_aux0_bank( mmu ) ? 0x01 : 0x00 );
-
-    if( mmu->is_read == FALSE )
-    {
-        video_ram_memory[ ram_address ] = mmu->data_in;
-    }
+    memory_map_video_write( mmu, *ram_switch == TRUE );
 }
 
 static void memory_map_hires( bool_t * ram_switch, mmu_data_t * mmu )
 {
-    (void)ram_switch;
-    if( !memory_is_video_bank( mmu ) ) return;
+    bool_t is_aux = FALSE;
 
-    uint32_t ram_address = ( ( mmu->input_address & 0x0FFFF ) << 1 ) |
-                           ( memory_is_aux0_bank( mmu ) ? 0x01 : 0x00 );
-    if( mmu->is_read == FALSE )
+    if( ( SW_SWITCH( SW_80STORE ) == TRUE ) &&
+        ( SW_SWITCH( SW_HIRES ) == TRUE ) )
     {
-        video_ram_memory[ ram_address ] = mmu->data_in;
+        is_aux = ( SW_SWITCH( SW_PAGE2 ) == TRUE );
     }
+    else if( *ram_switch == TRUE )
+    {
+        is_aux = TRUE;
+    }
+
+    memory_map_video_write( mmu, is_aux );
 }
 
 static void memory_map_hires2( bool_t * ram_switch, mmu_data_t * mmu )
 {
-    (void)ram_switch;
-    if( !memory_is_video_bank( mmu ) ) return;
-
-    uint32_t ram_address = ( ( mmu->input_address & 0x0FFFF ) << 1 ) |
-                           ( memory_is_aux0_bank( mmu ) ? 0x01 : 0x00 );
-
-    if( mmu->is_read == FALSE )
-    {
-        video_ram_memory[ ram_address ] = mmu->data_in;
-    }
+    memory_map_video_write( mmu, *ram_switch == TRUE );
 }
 
 uint16_t mmu_controller_read_16( uint32_t address )
@@ -150,15 +137,13 @@ uint8_t mmu_controller_read_sw_switch( uint16_t index )
     return ret;
 }
 
-void mmu_controller_access( uint16_t address, uint8_t data_in, bool_t is_read,
-                            uint32_t physical_address )
+void mmu_controller_access( uint16_t address, uint8_t data_in, bool_t is_read )
 {
     mmu_data_t mmu;
     bool_t * p_sw_ram;
     uint32_t sw_ram = is_read ? SW_RAMRD : SW_RAMWR;
 
     mmu.input_address = address;
-    mmu.physical_address = physical_address;
     mmu.data_in = data_in;
     mmu.is_read = is_read;
 

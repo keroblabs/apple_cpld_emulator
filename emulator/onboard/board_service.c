@@ -9,6 +9,8 @@
 void board_service_cpu_cycle(rtl_access_t *cpu, cpld_data_t *cpld)
 {
     bool_t is_read;
+    bool_t is_cpu_bus_transaction;
+    bool_t rtl_bus_valid;
 
     if (cpu == NULL || cpld == NULL) return;
 
@@ -18,10 +20,16 @@ void board_service_cpu_cycle(rtl_access_t *cpu, cpld_data_t *cpld)
         iomem_controller_process();
 
         is_read = (cpu->instr_state == Instr_State_BusWrite) ? FALSE : TRUE;
-        rtl_model_iterate(cpu->addr_req, is_read, cpu->data_xfer,
-                          &cpld->MMU, &cpld->IOU);
-        mmu_controller_access((uint16_t)cpu->addr_req, cpu->data_xfer, is_read,
-                              cpld->MMU.mem_address);
+        is_cpu_bus_transaction = (cpu->instr_state == Instr_State_BusRead) ||
+                                 (cpu->instr_state == Instr_State_BusWrite);
+        rtl_bus_valid = rtl_model_iterate(cpu->addr_req, is_read, cpu->data_xfer,
+                                          &cpld->MMU, &cpld->IOU);
+        if (is_cpu_bus_transaction && rtl_bus_valid) {
+            // The observer sees only the completed CPU transaction and its
+            // original bus signals. It never consumes decoded MMU outputs.
+            mmu_controller_access((uint16_t)cpu->addr_req, cpu->data_xfer,
+                                  is_read);
+        }
         cpu->data_xfer = memory_controller_access(cpld, cpu->addr_req,
                                                   is_read, cpu->data_xfer);
     }

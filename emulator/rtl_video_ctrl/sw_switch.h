@@ -50,6 +50,7 @@ enum
     SW_REG_SPEED,
     SW_REG_SCREEN_COLOUR,
     SW_REG_NEW_SCREEN,
+	SW_AUX_BANK,
     
 	SW_MAXINDEX
 };
