@@ -1,0 +1,8 @@
+Quartus input identity check
+Fit source commit: 8046d62df2bdf1196cc8f49d59db0aaa8a6a9dca
+R06 source baseline: 462ee478d11317584bc001d73898d3ea3f15a91e
+rtl_single tree (fit): 3c135a23da308dc992ed0538614d19460fa54fb1
+rtl_single tree (baseline): 3c135a23da308dc992ed0538614d19460fa54fb1
+quartus/maxii tree (fit): c2415991d949e5620d8727c3939a05ff299de78a
+quartus/maxii tree (baseline): c2415991d949e5620d8727c3939a05ff299de78a
+Result: working-tree synthesis inputs are byte-identical to the fitted 8046d62 revision.

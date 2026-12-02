@@ -1,0 +1,6 @@
+ROM export baseline: 462ee478d11317584bc001d73898d3ea3f15a91e
+rom_backing: 45 checks, 0 failures
+rom_backing: 45 checks, 0 failures
+ROM export parity: byte-identical baseline and R06 131072-byte images.
+338e268b322b6bc0253587dbfde74401dc7db53ceeaaa1a45625163244a9e184  /tmp/tmp.x6fbrGNjU3/baseline.bin
+338e268b322b6bc0253587dbfde74401dc7db53ceeaaa1a45625163244a9e184  /tmp/tmp.x6fbrGNjU3/current.bin
