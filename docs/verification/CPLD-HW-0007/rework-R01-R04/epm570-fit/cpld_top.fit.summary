@@ -1,0 +1,11 @@
+Fitter Status : Successful - Wed Dec  2 16:16:29 2026
+Quartus Prime Version : 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
+Revision Name : cpld_top
+Top-level Entity Name : cpld_top
+Family : MAX II
+Device : EPM570T100C5
+Timing Models : Final
+Total logic elements : 331 / 570 ( 58 % )
+Total pins : 66 / 76 ( 87 % )
+Total virtual pins : 0
+UFM blocks : 0 / 1 ( 0 % )

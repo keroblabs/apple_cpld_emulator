@@ -1,0 +1,165 @@
+ -- Copyright (C) 2025  Altera Corporation. All rights reserved.
+ -- Your use of Altera Corporation's design tools, logic functions 
+ -- and other software and tools, and any partner logic 
+ -- functions, and any output files from any of the foregoing 
+ -- (including device programming or simulation files), and any 
+ -- associated documentation or information are expressly subject 
+ -- to the terms and conditions of the Altera Program License 
+ -- Subscription Agreement, the Altera Quartus Prime License Agreement,
+ -- the Altera IP License Agreement, or other applicable license
+ -- agreement, including, without limitation, that your use is for
+ -- the sole purpose of programming logic devices manufactured by
+ -- Altera and sold by Altera or its authorized distributors.  Please
+ -- refer to the Altera Software License Subscription Agreements 
+ -- on the Quartus Prime software download page.
+ -- 
+ -- This is a Quartus Prime output file. It is for reporting purposes only, and is
+ -- not intended for use as a Quartus Prime input file. This file cannot be used
+ -- to make Quartus Prime pin assignments - for instructions on how to make pin
+ -- assignments, please see Quartus Prime help.
+ ---------------------------------------------------------------------------------
+
+
+
+ ---------------------------------------------------------------------------------
+ -- NC            : No Connect. This pin has no internal connection to the device.
+ -- DNU           : Do Not Use. This pin MUST NOT be connected.
+ -- VCCINT        : Dedicated power pin, which MUST be connected to VCC  (2.5V/3.3V).
+ -- VCCIO         : Dedicated power pin, which MUST be connected to VCC
+ --                 of its bank.
+ --                  Bank 1:       3.3V
+ --                  Bank 2:       3.3V
+ -- GND           : Dedicated ground pin. Dedicated GND pins MUST be connected to GND.
+ --                  It can also be used to report unused dedicated pins. The connection
+ --                  on the board for unused dedicated pins depends on whether this will
+ --                  be used in a future design. One example is device migration. When
+ --                  using device migration, refer to the device pin-tables. If it is a
+ --                  GND pin in the pin table or if it will not be used in a future design
+ --                  for another purpose the it MUST be connected to GND. If it is an unused
+ --                  dedicated pin, then it can be connected to a valid signal on the board
+ --                  (low, high, or toggling) if that signal is required for a different
+ --                  revision of the design.
+ -- GND+          : Unused input pin. It can also be used to report unused dual-purpose pins.
+ --                  This pin should be connected to GND. It may also be connected  to a
+ --                  valid signal  on the board  (low, high, or toggling)  if that signal
+ --                  is required for a different revision of the design.
+ -- GND*          : Unused  I/O  pin. Connect each pin marked GND* directly to GND
+ --                  or leave it unconnected.
+ -- RESERVED      : Unused I/O pin, which MUST be left unconnected.
+ -- RESERVED_INPUT    : Pin is tri-stated and should be connected to the board.
+ -- RESERVED_INPUT_WITH_WEAK_PULLUP    : Pin is tri-stated with internal weak pull-up resistor.
+ -- RESERVED_INPUT_WITH_BUS_HOLD       : Pin is tri-stated with bus-hold circuitry.
+ -- RESERVED_OUTPUT_DRIVEN_HIGH        : Pin is output driven high.
+ ---------------------------------------------------------------------------------
+
+
+
+ ---------------------------------------------------------------------------------
+ -- Pin directions (input, output or bidir) are based on device operating in user mode.
+ ---------------------------------------------------------------------------------
+
+Quartus Prime Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
+CHIP  "cpld_top"  ASSIGNED TO AN: EPM570T100C5
+
+Pin Name/Usage               : Location  : Dir.   : I/O Standard      : Voltage : I/O Bank  : User Assignment
+-------------------------------------------------------------------------------------------------------------
+MEM_ADDR_OUT[18]             : 1         : output : 3.3-V LVTTL       :         : 2         : N              
+GND*                         : 2         :        :                   :         : 1         :                
+GND*                         : 3         :        :                   :         : 1         :                
+GND*                         : 4         :        :                   :         : 1         :                
+GND*                         : 5         :        :                   :         : 1         :                
+GND*                         : 6         :        :                   :         : 1         :                
+GND*                         : 7         :        :                   :         : 1         :                
+GND*                         : 8         :        :                   :         : 1         :                
+VCCIO1                       : 9         : power  :                   : 3.3V    : 1         :                
+GNDIO                        : 10        : gnd    :                   :         :           :                
+GNDINT                       : 11        : gnd    :                   :         :           :                
+spi_clk                      : 12        : input  : 3.3-V LVTTL       :         : 1         : N              
+VCCINT                       : 13        : power  :                   : 2.5V/3.3V :           :                
+CLK_14M                      : 14        : input  : 3.3-V LVTTL       :         : 1         : N              
+BUS_N                        : 15        : output : 3.3-V LVTTL       :         : 1         : N              
+DMA_N                        : 16        : input  : 3.3-V LVTTL       :         : 1         : N              
+PDL_STROBE_n                 : 17        : output : 3.3-V LVTTL       :         : 1         : N              
+GND*                         : 18        :        :                   :         : 1         :                
+GND*                         : 19        :        :                   :         : 1         :                
+SPK_OUT                      : 20        : output : 3.3-V LVTTL       :         : 1         : N              
+DEVSEL_n                     : 21        : output : 3.3-V LVTTL       :         : 1         : N              
+TMS                          : 22        : input  :                   :         : 1         :                
+TDI                          : 23        : input  :                   :         : 1         :                
+TCK                          : 24        : input  :                   :         : 1         :                
+TDO                          : 25        : output :                   :         : 1         :                
+ADDR[0]                      : 26        : input  : 3.3-V LVTTL       :         : 1         : N              
+RESET                        : 27        : input  : 3.3-V LVTTL       :         : 1         : N              
+ADDR[4]                      : 28        : input  : 3.3-V LVTTL       :         : 1         : N              
+CAS_OUT                      : 29        : output : 3.3-V LVTTL       :         : 1         : N              
+ADDR[6]                      : 30        : input  : 3.3-V LVTTL       :         : 1         : N              
+VCCIO1                       : 31        : power  :                   : 3.3V    : 1         :                
+GNDIO                        : 32        : gnd    :                   :         :           :                
+ADDR[5]                      : 33        : input  : 3.3-V LVTTL       :         : 1         : N              
+C0EX_N                       : 34        : output : 3.3-V LVTTL       :         : 1         : N              
+DATA_EN_N                    : 35        : output : 3.3-V LVTTL       :         : 1         : N              
+C0BX_N                       : 36        : output : 3.3-V LVTTL       :         : 1         : N              
+GNDINT                       : 37        : gnd    :                   :         :           :                
+AN0                          : 38        : output : 3.3-V LVTTL       :         : 1         : N              
+VCCINT                       : 39        : power  :                   : 2.5V/3.3V :           :                
+PHIO_0                       : 40        : output : 3.3-V LVTTL       :         : 1         : N              
+ROM_EN_N                     : 41        : output : 3.3-V LVTTL       :         : 1         : N              
+BUS_WR_N                     : 42        : output : 3.3-V LVTTL       :         : 1         : N              
+ADDR[3]                      : 43        : input  : 3.3-V LVTTL       :         : 1         : N              
+BUS_RD_N                     : 44        : output : 3.3-V LVTTL       :         : 1         : N              
+VCCIO1                       : 45        : power  :                   : 3.3V    : 1         :                
+GNDIO                        : 46        : gnd    :                   :         :           :                
+IOSTB_N                      : 47        : output : 3.3-V LVTTL       :         : 1         : N              
+AN2                          : 48        : output : 3.3-V LVTTL       :         : 1         : N              
+MODE_SEL                     : 49        : input  : 3.3-V LVTTL       :         : 1         : N              
+C6XX_N                       : 50        : output : 3.3-V LVTTL       :         : 1         : N              
+GND*                         : 51        :        :                   :         : 1         :                
+MEM_ADDR_OUT[10]             : 52        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[9]              : 53        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[8]              : 54        : output : 3.3-V LVTTL       :         : 2         : N              
+ADDR[10]                     : 55        : input  : 3.3-V LVTTL       :         : 2         : N              
+ADDR[9]                      : 56        : input  : 3.3-V LVTTL       :         : 2         : N              
+IOSEL_OUT_N                  : 57        : output : 3.3-V LVTTL       :         : 2         : N              
+ADDR[8]                      : 58        : input  : 3.3-V LVTTL       :         : 2         : N              
+VCCIO2                       : 59        : power  :                   : 3.3V    : 2         :                
+GNDIO                        : 60        : gnd    :                   :         :           :                
+ADDR[7]                      : 61        : input  : 3.3-V LVTTL       :         : 2         : N              
+ADDR[13]                     : 62        : input  : 3.3-V LVTTL       :         : 2         : N              
+VCCINT                       : 63        : power  :                   : 2.5V/3.3V :           :                
+MEM_ADDR_OUT[15]             : 64        : output : 3.3-V LVTTL       :         : 2         : N              
+GNDINT                       : 65        : gnd    :                   :         :           :                
+ADDR[14]                     : 66        : input  : 3.3-V LVTTL       :         : 2         : N              
+ADDR[15]                     : 67        : input  : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[14]             : 68        : output : 3.3-V LVTTL       :         : 2         : N              
+RAM_EN_N                     : 69        : output : 3.3-V LVTTL       :         : 2         : N              
+ADDR[12]                     : 70        : input  : 3.3-V LVTTL       :         : 2         : N              
+VIDEO_VLB                    : 71        : input  : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[13]             : 72        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[11]             : 73        : output : 3.3-V LVTTL       :         : 2         : N              
+ADDR[11]                     : 74        : input  : 3.3-V LVTTL       :         : 2         : N              
+spi_cs                       : 75        : input  : 3.3-V LVTTL       :         : 2         : N              
+AN1                          : 76        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[12]             : 77        : output : 3.3-V LVTTL       :         : 2         : N              
+spi_miso                     : 78        : output : 3.3-V LVTTL       :         : 2         : N              
+GNDIO                        : 79        : gnd    :                   :         :           :                
+VCCIO2                       : 80        : power  :                   : 3.3V    : 2         :                
+DATA[7]                      : 81        : bidir  : 3.3-V LVTTL       :         : 2         : N              
+ADDR[2]                      : 82        : input  : 3.3-V LVTTL       :         : 2         : N              
+AN3                          : 83        : output : 3.3-V LVTTL       :         : 2         : N              
+CPU_RW                       : 84        : input  : 3.3-V LVTTL       :         : 2         : N              
+DATA[6]                      : 85        : bidir  : 3.3-V LVTTL       :         : 2         : N              
+DATA[5]                      : 86        : bidir  : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[16]             : 87        : output : 3.3-V LVTTL       :         : 2         : N              
+VCCINT                       : 88        : power  :                   : 2.5V/3.3V :           :                
+MEM_ADDR_OUT[17]             : 89        : output : 3.3-V LVTTL       :         : 2         : N              
+GNDINT                       : 90        : gnd    :                   :         :           :                
+DATA[1]                      : 91        : bidir  : 3.3-V LVTTL       :         : 2         : N              
+DATA[0]                      : 92        : bidir  : 3.3-V LVTTL       :         : 2         : N              
+GNDIO                        : 93        : gnd    :                   :         :           :                
+VCCIO2                       : 94        : power  :                   : 3.3V    : 2         :                
+DATA[3]                      : 95        : bidir  : 3.3-V LVTTL       :         : 2         : N              
+DATA[2]                      : 96        : bidir  : 3.3-V LVTTL       :         : 2         : N              
+DATA[4]                      : 97        : bidir  : 3.3-V LVTTL       :         : 2         : N              
+spi_mosi                     : 98        : input  : 3.3-V LVTTL       :         : 2         : N              
+CAS_IN                       : 99        : input  : 3.3-V LVTTL       :         : 2         : N              
+ADDR[1]                      : 100       : input  : 3.3-V LVTTL       :         : 2         : N              

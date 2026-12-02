@@ -1,0 +1,4 @@
+Quartus built EPM570T100C5; timing and pinout NOT approved.
+MAX II EPM570T100C5 reports and POF: /home/marcio/Projects/emulators/apple_cpld_emulator/build/rtl-maxii/EPM570T100C5_20261202_161618
+Remote workspace retained: /home/marcio/rtl-build/src/maxii.cpld_top.DDv8A81d
+NOTE: Without final board pins/I-O delays/CDC constraints, timing is NOT signed off.

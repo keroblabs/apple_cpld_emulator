@@ -1,0 +1,3 @@
+ROM export parity: byte-identical baseline and current 131072-byte images.
+338e268b322b6bc0253587dbfde74401dc7db53ceeaaa1a45625163244a9e184  /tmp/tmp.I0VdhynRtD/baseline/backing.bin
+338e268b322b6bc0253587dbfde74401dc7db53ceeaaa1a45625163244a9e184  /tmp/tmp.I0VdhynRtD/current/backing.bin
