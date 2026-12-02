@@ -2,17 +2,13 @@
 # CPLD-BLD-0002: streamed over SSH and run INSIDE devel-rtl.
 set -Eeuo pipefail
 
-[[ $# == 3 ]] || { echo "Expected WORKDIR PART VARIANT" >&2; exit 2; }
+[[ $# == 2 ]] || { echo "Expected WORKDIR PART" >&2; exit 2; }
 workdir=$1
 part=$2
-variant=$3
 case "$part" in
     EPM240T100C5|EPM570T100C5|EPM570T144C5) ;;
     *) echo "Unsupported MAX II target: $part" >&2; exit 2 ;;
 esac
-[[ "$variant" == compact || "$variant" == full ]] || {
-    echo "Invalid address variant" >&2; exit 2;
-}
 [[ -d "$workdir/input/rtl_single" && -d "$workdir/input/quartus/maxii" ]] || {
     echo "Incomplete source transfer" >&2; exit 2;
 }
@@ -76,7 +72,6 @@ command -v quartus_sh >/dev/null 2>&1 || {
 {
     echo "Target: $part"
     echo "Top: cpld_top"
-    echo "Variant: $variant"
     echo "Host: $(hostname)"
     echo "Workdir: $workdir"
     quartus_sh --version
@@ -88,7 +83,7 @@ sha256sum "${rtl_sources[@]}" input/quartus/maxii/*.{qpf,qsf,sdc,tcl} \
     > artifacts/sources.sha256
 
 cd "$project_dir"
-if ! quartus_sh -t configure.tcl "$part" "$variant" \
+if ! quartus_sh -t configure.tcl "$part" \
     > "$workdir/artifacts/configure.log" 2>&1; then
     echo "Quartus project configuration failed (configure.log)" >&2
     exit 1
@@ -105,4 +100,4 @@ if [[ ! -s output_files/cpld_top.pof ]]; then
     echo "Quartus completed without expected nonempty MAX II POF" >&2
     exit 1
 fi
-echo "Quartus built $part ($variant); timing and pinout NOT approved."
+echo "Quartus built $part; timing and pinout NOT approved."

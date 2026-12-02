@@ -22,11 +22,8 @@ module cpld_top(
     inout  [7:0]    DATA,
     output          DATA_EN_N,
 
-`ifdef FULL_MMU_ADDR
-    output [16:0]   MEM_ADDR_OUT,
-`else
-    output [4:0]    MEM_ADDR_OUT,
-`endif
+    // Physical SRAM/flash address bits A18..A8. CPU A7..A0 are wired directly.
+    output [18:8]   MEM_ADDR_OUT,
     output          RAM_EN_N,
     output          ROM_EN_N,
     output          BUS_RD_N,
@@ -264,6 +261,7 @@ spi_iface u_spi_iface (
 
 mmu_addr u_MMU_addr (
     .ADDR            (ADDR),
+    .C073_BANK_DATA  (dbus_in[2:0]),
     .PHI_0           (PHI_0),
     .RESET           (RESET), 
     .DMA_N           (DMA_N),

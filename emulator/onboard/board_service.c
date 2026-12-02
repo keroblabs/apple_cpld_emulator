@@ -20,7 +20,8 @@ void board_service_cpu_cycle(rtl_access_t *cpu, cpld_data_t *cpld)
         is_read = (cpu->instr_state == Instr_State_BusWrite) ? FALSE : TRUE;
         rtl_model_iterate(cpu->addr_req, is_read, cpu->data_xfer,
                           &cpld->MMU, &cpld->IOU);
-        mmu_controller_access((uint16_t)cpu->addr_req, cpu->data_xfer, is_read);
+        mmu_controller_access((uint16_t)cpu->addr_req, cpu->data_xfer, is_read,
+                              cpld->MMU.mem_address);
         cpu->data_xfer = memory_controller_access(cpld, cpu->addr_req,
                                                   is_read, cpu->data_xfer);
     }

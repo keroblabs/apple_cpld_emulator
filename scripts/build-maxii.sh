@@ -5,38 +5,33 @@ set -Eeuo pipefail
 
 usage() {
     cat >&2 <<'HELP'
-Usage: ./scripts/build-maxii.sh {epm240|epm570|epm570t144} [compact|full]
+Usage: ./scripts/build-maxii.sh {epm240|epm570|epm570t144}
 
 Build the tracked rtl_single/cpld_top.v for a MAX II device on devel-rtl.
-The default is compact (5-bit MEM_ADDR_OUT); full enables FULL_MMU_ADDR.
-No board pin assignments are made. These builds establish logic feasibility,
-not PCB timing closure or programming approval.
+The single interface exports physical address bits A18..A8 and uses CPU
+A7..A0 directly. No board pin assignments are made. These builds establish
+logic feasibility, not PCB timing closure or programming approval.
 
 Environment:
   RTL_BUILD_HOST   SSH host alias (default devel-rtl)
 
-Results are kept in ignored build/rtl-maxii/PART_VARIANT_YYYYMMDD_HHMMSS/
+Results are kept in ignored build/rtl-maxii/PART_YYYYMMDD_HHMMSS/
 with collision-safe _01, _02 ... suffixes.
 
 Examples:
-  ./scripts/build-maxii.sh epm240
-  ./scripts/build-maxii.sh epm240 full
   ./scripts/build-maxii.sh epm570
-  ./scripts/build-maxii.sh epm570t144 full
+  ./scripts/build-maxii.sh epm570t144
 HELP
     exit 2
 }
 
-[[ $# -ge 1 && $# -le 2 ]] || usage
+[[ $# -eq 1 ]] || usage
 case "$1" in
     epm240)     part=EPM240T100C5 ;;
     epm570)     part=EPM570T100C5 ;;
     epm570t144) part=EPM570T144C5 ;;
     *) usage ;;
 esac
-variant=${2:-compact}
-[[ "$variant" == compact || "$variant" == full ]] || usage
-
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 host=${RTL_BUILD_HOST:-devel-rtl}
 [[ "$host" =~ ^[a-zA-Z0-9_.-]+$ ]] || {
@@ -93,8 +88,8 @@ rsync -a --include='*.v' --exclude='*' \
 rsync -a --include='*.qpf' --include='*.qsf' --include='*.sdc' --include='*.tcl' --exclude='*' \
     "$root/quartus/maxii/" "$host:$remote_dir/input/quartus/maxii/"
 
-result_dir=$(new_result_dir "${part}_${variant}")
-printf -v run_cmd 'bash -s -- %q %q %q' "$remote_dir" "$part" "$variant"
+result_dir=$(new_result_dir "${part}")
+printf -v run_cmd 'bash -s -- %q %q' "$remote_dir" "$part"
 rc=0
 if ssh -o BatchMode=yes "$host" "$run_cmd" < "$root/scripts/remote-fit-maxii.sh"; then
     rc=0
@@ -117,6 +112,6 @@ for required in compile.log configure.log sources.sha256 cpld_top.qsf cpld_top.p
         exit 1
     }
 done
-echo "MAX II ${part} (${variant}) reports and POF: $result_dir"
+echo "MAX II ${part} reports and POF: $result_dir"
 echo "Remote workspace retained: $remote_dir"
 echo "NOTE: Without final board pins/I-O delays/CDC constraints, timing is NOT signed off."

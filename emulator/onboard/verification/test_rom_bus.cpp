@@ -3,9 +3,11 @@
 #include "apple2rom.h"
 #include "memory_controller.h"
 #include "rom_backing.h"
+#include "mmu_controller.h"
 #include "rtl_model.h"
 #include "rtl_interface.h"
 #include <fstream>
+#include <vector>
 
 static unsigned checks;
 static unsigned failures;
@@ -44,6 +46,7 @@ static void check(bool ok, const char *message)
 static uint8_t access(cpld_data_t &cpld, uint16_t addr, bool read = true, uint8_t byte = 0)
 {
     rtl_model_iterate(addr, read, byte, &cpld.MMU, &cpld.IOU);
+    mmu_controller_access(addr, byte, read, cpld.MMU.mem_address);
     return memory_controller_access(&cpld, addr, read, byte);
 }
 
@@ -144,6 +147,244 @@ static void test_spi_mailbox_and_keyboard(cpld_data_t &cpld)
           "selector 5 reports keyboard pending cleared");
 }
 
+static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
+                                         bool dma_granted)
+{
+    rtl_model_t *rtl = p_model;
+    rtl->PHI_0 = FALSE;
+    rtl->RESET = reset_active ? FALSE : TRUE;
+    rtl->DMA_N = dma_granted ? TRUE : FALSE;
+    rtl->ADDR = 0xC073;
+    rtl->CPU_RW = FALSE;
+    rtl->DATA__en = FALSE;
+    rtl->DATA = value;
+    rtl->eval();
+    rtl->PHI_0 = TRUE;
+    rtl->eval();
+    const bool write_strobe_inactive = rtl->BUS_WR_N != 0;
+    rtl->PHI_0 = FALSE;
+    rtl->eval();
+    rtl->RESET = TRUE;
+    rtl->DMA_N = TRUE;
+    rtl->CPU_RW = TRUE;
+    rtl->DATA__en = TRUE;
+    rtl->eval();
+    return write_strobe_inactive;
+}
+
+static void expect_unselected_iostb(cpld_data_t &cpld, const char *message)
+{
+    const unsigned before = traces;
+    (void)access(cpld, 0xC800);
+    check(cpld.MMU.rom_en_n && cpld.MMU.bus_rd_n && traces == before, message);
+}
+
+static void test_auxiliary_memory(cpld_data_t &cpld)
+{
+    check(RAM_MEMORY_SIZE == 0x80000u,
+          "physical SRAM model spans eight 64 KiB banks");
+
+    // C070 retains the paddle strobe. A C073 read is inert, while a C073
+    // bank write shares the documented paddle strobe without changing its timer.
+    (void)access(cpld, 0xC070);
+    check(p_model->PDL_STROBE_n == 0,
+          "C070 asserts the existing active-low paddle strobe");
+    (void)access(cpld, 0xC073);
+    check(p_model->PDL_STROBE_n != 0,
+          "C073 bank-register reads do not trigger the paddle strobe");
+    (void)access(cpld, 0xC073, false, 0xA5);
+    check(p_model->PDL_STROBE_n == 0,
+          "qualified C073 writes trigger the existing paddle strobe");
+
+    // The hardware register consumes only bits 2..0. Sweep every possible
+    // byte value and prove the resulting auxiliary physical bank and boundary
+    // byte through actual consolidated RTL memory cycles.
+    (void)access(cpld, 0xC005, false); // RAMWR -> AUX
+    (void)access(cpld, 0xC003, false); // RAMRD -> AUX
+    for (unsigned value = 0; value < 256; ++value) {
+        (void)access(cpld, 0xC073, false, static_cast<uint8_t>(value));
+        (void)access(cpld, 0xBFFF, false, static_cast<uint8_t>(value));
+        const uint32_t logical = value & 7u;
+        const uint32_t expected_bank = logical == 7u ? 1u : logical + 1u;
+        const uint8_t result = access(cpld, 0xBFFF);
+        check(cpld.MMU.mem_address == (expected_bank << 16 | 0xBFFFu) &&
+              result == static_cast<uint8_t>(value),
+              "all C073 data values alias by low three bits and keep bank boundaries isolated");
+    }
+
+    // MAIN never follows the extended-bank selector.
+    (void)access(cpld, 0xC073, false, 7);
+    (void)access(cpld, 0xC004, false); // RAMWR -> MAIN
+    (void)access(cpld, 0xC002, false); // RAMRD -> MAIN
+    (void)access(cpld, 0xBFFF, false, 0xD1);
+    const uint8_t main_sentinel = access(cpld, 0xBFFF);
+    check(cpld.MMU.mem_address == 0x0BFFFu && main_sentinel == 0xD1,
+          "MAIN cycles always select physical bank zero");
+
+    // Read-only accesses at C073 cannot alter the selected AUX bank.
+    (void)access(cpld, 0xC073, false, 5);
+    (void)access(cpld, 0xC073);
+    (void)access(cpld, 0xC003, false);
+    const uint8_t bank_six = access(cpld, 0xBFFF);
+    check(cpld.MMU.mem_address == 0x6BFFFu && bank_six == 0xFD,
+          "C073 reads leave the write-selected auxiliary bank unchanged");
+
+    // C073 changes are accepted only on a granted, non-reset CPU write.
+    const bool dma_strobe_inactive = drive_unqualified_c073_write(2, false, false);
+    const uint8_t after_dma = access(cpld, 0xBFFF);
+    check(dma_strobe_inactive && cpld.MMU.mem_address == 0x6BFFFu && after_dma == 0xFD,
+          "DMA-owned C073 writes neither capture nor assert BUS_WR_N");
+    const bool reset_strobe_inactive = drive_unqualified_c073_write(7, true, true);
+    const uint8_t after_reset = access(cpld, 0xBFFF);
+    check(reset_strobe_inactive && cpld.MMU.mem_address == 0x1BFFFu,
+          "reset forces the agreed logical bank zero despite a concurrent C073 write");
+
+    // Reproduce the RamWorks III manual's descending identifier/complement
+    // write followed by an ascending readback scan. The discovered identifiers
+    // come from memory aliasing; the test does not hardcode their values.
+    (void)access(cpld, 0xC073, false, 0);
+    (void)access(cpld, 0xC008, false); // Keep the sentinels in MAIN.
+    (void)access(cpld, 0x0000, false, 0xA5);
+    (void)access(cpld, 0x0001, false, 0x5A);
+    (void)access(cpld, 0xC009, false); // Alternate zero page -> AUX.
+    for (int candidate = 0x7F; candidate >= 0; --candidate) {
+        (void)access(cpld, 0xC073, false, static_cast<uint8_t>(candidate));
+        (void)access(cpld, 0x0000, false, static_cast<uint8_t>(candidate));
+        (void)access(cpld, 0x0001, false, static_cast<uint8_t>(candidate ^ 0xFF));
+    }
+
+    std::vector<unsigned> detected_ids;
+    std::vector<unsigned> detected_physical_banks;
+    for (unsigned candidate = 0; candidate <= 0x7F; ++candidate) {
+        (void)access(cpld, 0xC073, false, static_cast<uint8_t>(candidate));
+        const uint8_t identifier = access(cpld, 0x0000);
+        const uint8_t complement = access(cpld, 0x0001);
+        if (identifier == candidate && complement == static_cast<uint8_t>(candidate ^ 0xFF)) {
+            detected_ids.push_back(candidate);
+            detected_physical_banks.push_back(cpld.MMU.mem_address >> 16);
+        }
+    }
+    bool seven_distinct_aux_banks = detected_ids.size() == 7 &&
+                                    detected_physical_banks.size() == 7;
+    for (size_t i = 0; i < detected_physical_banks.size(); ++i) {
+        seven_distinct_aux_banks = seven_distinct_aux_banks &&
+                                   detected_physical_banks[i] >= 1 &&
+                                   detected_physical_banks[i] <= 7;
+        for (size_t j = i + 1; j < detected_physical_banks.size(); ++j) {
+            seven_distinct_aux_banks = seven_distinct_aux_banks &&
+                                       detected_physical_banks[i] != detected_physical_banks[j];
+        }
+    }
+    (void)access(cpld, 0xC073, false, 0);
+    (void)access(cpld, 0xC008, false); // Return zero page to MAIN.
+    const uint8_t main_zero = access(cpld, 0x0000);
+    const uint8_t main_one = access(cpld, 0x0001);
+    check(seven_distinct_aux_banks && main_zero == 0xA5 && main_one == 0x5A,
+          "RamWorks-style candidate scan finds seven distinct AUX banks and preserves MAIN sentinels");
+    if (seven_distinct_aux_banks) {
+        std::printf("RamWorks-style scan found 7 AUX banks at candidate IDs:");
+        for (unsigned id : detected_ids) std::printf(" %02X", id);
+        std::printf("\n");
+    }
+
+    // Bank 0/1 aliases share the standard AUX0 video plane. Extended banks
+    // remain invisible to the video mirror while MAIN and AUX0 stay visible.
+    mmu_controller_init();
+    (void)access(cpld, 0xC073, false, 0);
+    (void)access(cpld, 0xC004, false);
+    (void)access(cpld, 0x0400, false, 0x11);
+    (void)access(cpld, 0xC005, false);
+    (void)access(cpld, 0x0400, false, 0x22);
+    uint16_t video_pair = mmu_controller_read_16(0x0400);
+    check((video_pair & 0xFFu) == 0x11 && (video_pair >> 8) == 0x22,
+          "video observer tracks MAIN and standard AUX0 text bytes");
+    (void)access(cpld, 0xC073, false, 1);
+    (void)access(cpld, 0x0400, false, 0x33);
+    video_pair = mmu_controller_read_16(0x0400);
+    check((video_pair & 0xFFu) == 0x11 && (video_pair >> 8) == 0x22,
+          "writes to extended AUX1 cannot corrupt displayed AUX0 text");
+    (void)access(cpld, 0xC073, false, 7);
+    (void)access(cpld, 0x0400, false, 0x44);
+    video_pair = mmu_controller_read_16(0x0400);
+    check((video_pair & 0xFFu) == 0x11 && (video_pair >> 8) == 0x44,
+          "logical bank 7 aliases the standard AUX0 video plane");
+
+    // 80STORE/PAGE2 select auxiliary memory for lores and, with HIRES, for
+    // hires; the direction switches select MAIN/AUX when those overrides do
+    // not apply.
+    (void)access(cpld, 0xC001, false); // 80STORE on
+    (void)access(cpld, 0xC055, false); // PAGE2 on
+    (void)access(cpld, 0xC073, false, 6);
+    (void)access(cpld, 0x0400, false, 0x66);
+    const bool lores_page2_aux = cpld.MMU.mem_address == 0x70400u;
+    (void)access(cpld, 0xC054, false); // PAGE2 off
+    (void)access(cpld, 0x0400, false, 0x77);
+    const bool lores_page1_main = cpld.MMU.mem_address == 0x00400u;
+    (void)access(cpld, 0xC055, false); // PAGE2 on
+    (void)access(cpld, 0xC057, false); // HIRES on
+    (void)access(cpld, 0x2000, false, 0x88);
+    const bool hires_page2_aux = cpld.MMU.mem_address == 0x72000u;
+    (void)access(cpld, 0xC056, false); // HIRES off
+    (void)access(cpld, 0xC004, false); // RAMWR -> MAIN
+    (void)access(cpld, 0x2000, false, 0x99);
+    const bool hires_without_page_override_main = cpld.MMU.mem_address == 0x02000u;
+    check(lores_page2_aux && lores_page1_main && hires_page2_aux &&
+          hires_without_page_override_main,
+          "80STORE, PAGE2, HIRES and RAMWR preserve Apple IIe bank priority");
+
+    // RAMRD and RAMWR are independent. ALTZP selects AUX independently of
+    // their state, and the language-card A12 choice remains below the bank.
+    (void)access(cpld, 0xC000, false); // 80STORE off
+    (void)access(cpld, 0xC003, false); // RAMRD -> AUX
+    (void)access(cpld, 0xC004, false); // RAMWR -> MAIN
+    (void)access(cpld, 0xC073, false, 5);
+    (void)access(cpld, 0x2000);
+    const bool ramrd_aux = cpld.MMU.mem_address == 0x62000u;
+    (void)access(cpld, 0x2000, false, 0xB2);
+    const bool ramwr_main = cpld.MMU.mem_address == 0x02000u;
+    (void)access(cpld, 0xC009, false); // ALTZP on
+    (void)access(cpld, 0x0000);
+    const bool altzp_aux = cpld.MMU.mem_address == 0x60000u;
+    (void)access(cpld, 0xC083, false);
+    (void)access(cpld, 0xC083, false);
+    (void)access(cpld, 0xD123);
+    const bool language_card_a12_high = cpld.MMU.mem_address == 0x6D123u;
+    (void)access(cpld, 0xC08B, false);
+    (void)access(cpld, 0xD123);
+    const bool language_card_a12_low = cpld.MMU.mem_address == 0x6C123u;
+    (void)access(cpld, 0xC082, false); // LC RAM disabled/read-only.
+    (void)access(cpld, 0xD123, false, 0xFE);
+    const bool language_card_write_protected = cpld.MMU.ram_en_n &&
+                                               cpld.MMU.bus_wr_n;
+    check(ramrd_aux && ramwr_main && altzp_aux && language_card_a12_high &&
+          language_card_a12_low && language_card_write_protected,
+          "RAMRD/RAMWR, ALTZP, language-card A12 and write protection compose with AUX banking");
+
+    // The last physical byte (bank 7, CPU $FFFF) is reachable through the
+    // language card, proving A18/A17/A16 are functional rather than aliases.
+    (void)access(cpld, 0xC009, false);
+    (void)access(cpld, 0xC073, false, 6);
+    (void)access(cpld, 0xC083, false);
+    (void)access(cpld, 0xC083, false);
+    (void)access(cpld, 0xFFFF, false, 0x7E);
+    const uint8_t top_byte = access(cpld, 0xFFFF);
+    check(cpld.MMU.mem_address == 0x7FFFFu && top_byte == 0x7E,
+          "physical bank 7 reaches SRAM address $7FFFF through the language card");
+
+    // The LS259 soft-switch latches are edge-reset. Restore every switch this
+    // directed test may have changed before resetting the rest of the model.
+    for (uint16_t address : {0xC000, 0xC002, 0xC004, 0xC006,
+                             0xC008, 0xC00A, 0xC00C, 0xC00E,
+                             0xC050, 0xC052, 0xC054, 0xC056,
+                             0xC058, 0xC05A, 0xC05C, 0xC05E}) {
+        (void)access(cpld, address, false);
+    }
+    rtl_model_reset();
+    rtl_model_state_reset(&cpld);
+    mmu_controller_init();
+    memory_controller_init();
+}
+
 static void expect_rom(cpld_data_t &cpld, uint16_t cpu, uint32_t phys,
                        uint8_t byte, int rom_en_n)
 {
@@ -225,6 +466,7 @@ int main(int argc, char **argv)
         }
     }
     memory_controller_init();
+    mmu_controller_init();
     rom_backing_set_trace(trace_rom);
 
     static uint8_t bytes[ROM_BACKING_SIZE];
@@ -233,39 +475,43 @@ int main(int argc, char **argv)
     }
     test_mmu_peripheral_outputs(cpld);
     test_spi_mailbox_and_keyboard(cpld);
-    expect_rom(cpld, 0xC800, 0x00800, 0, 1); // No expansion owner at reset.
+    expect_unselected_iostb(cpld,
+                            "ROM_EN_N stays inactive for IOSTB after reset with no owner");
 
     // Internal slot-3 ROM remains available from the Apple image.
     expect_apple_rom(cpld, 0xC300);
     expect_apple_rom(cpld, 0xC800);
     expect_apple_rom(cpld, 0xCFFF);
-    expect_rom(cpld, 0xC800, 0x00800, 0, 1);
+    expect_unselected_iostb(cpld,
+                            "CFFF release disables flash CE for an unowned expansion window");
     access(cpld, 0xC00B, false);
-    expect_rom(cpld, 0xC300, 0x03000, 0, 1);
-    expect_rom(cpld, 0xC3FF, 0x030FF, 0, 1);
-    expect_rom(cpld, 0xC800, 0x03800, 0, 1);
-    expect_rom(cpld, 0xCFFF, 0x03FFF, 0, 1);
-    expect_rom(cpld, 0xC800, 0x00800, 0, 1);
+    expect_rom(cpld, 0xC300, 0x03000, 0, 0);
+    expect_rom(cpld, 0xC3FF, 0x030FF, 0, 0);
+    expect_rom(cpld, 0xC800, 0x03800, 0, 0);
+    expect_rom(cpld, 0xCFFF, 0x03FFF, 0, 0);
+    expect_unselected_iostb(cpld,
+                            "slot-3 CFFF release disables flash CE for the next C800 cycle");
 
     // Probe every reachable byte of the six runtime slot fixtures.
     for (unsigned slot : compiled_slots) {
         const uint16_t cpu_entry = 0xC000 + slot * 0x100;
         const uint32_t base = slot * 0x1000;
         for (uint16_t offset = 0; offset < 0x100; ++offset) {
-            expect_rom(cpld, cpu_entry + offset, base + offset, bytes[base + offset], 1);
+            expect_rom(cpld, cpu_entry + offset, base + offset, bytes[base + offset], 0);
         }
         for (uint16_t offset = 0; offset < 0x800; ++offset) {
             const uint32_t phys = base + 0x800 + offset;
-            expect_rom(cpld, 0xC800 + offset, phys, bytes[phys], 1);
+            expect_rom(cpld, 0xC800 + offset, phys, bytes[phys], 0);
         }
-        expect_rom(cpld, 0xC800, 0x00800, 0, 1);
+        expect_unselected_iostb(cpld,
+                                "each slot's CFFF release disables unowned IOSTB flash CE");
     }
 
-    expect_rom(cpld, 0xC6FF, 0x060FF, bytes[0x060FF], 1);
+    expect_rom(cpld, 0xC6FF, 0x060FF, bytes[0x060FF], 0);
     check(!cpld.IOU.iosel_6_n && cpld.MMU.IOSEL_N, "slot 6 uses the dedicated decode");
-    expect_rom(cpld, 0xC800, 0x06800, bytes[0x06800], 1);
-    expect_rom(cpld, 0xC700, 0x07000, bytes[0x07000], 1);
-    expect_rom(cpld, 0xC800, 0x07800, bytes[0x07800], 1);
+    expect_rom(cpld, 0xC800, 0x06800, bytes[0x06800], 0);
+    expect_rom(cpld, 0xC700, 0x07000, bytes[0x07000], 0);
+    expect_rom(cpld, 0xC800, 0x07800, bytes[0x07800], 0);
     const unsigned before_write = traces;
     access(cpld, 0xCFFF, false, 0xFF);
     check(traces == before_write && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
@@ -274,7 +520,8 @@ int main(int argc, char **argv)
     access(cpld, 0xD123, false, 0x55);
     check(traces == before_rom_write && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
           "ordinary system-ROM write does not reach flash");
-    expect_rom(cpld, 0xC800, 0x00800, 0, 1);
+    expect_unselected_iostb(cpld,
+                            "CFFF write release leaves flash CE inactive without an owner");
     check(access(cpld, 0xC0EC) == 0xFF && !cpld.IOU.devsel_6_n,
           "slot-6 I/O reaches the real floppy path and reports no selected medium");
 
@@ -285,7 +532,7 @@ int main(int argc, char **argv)
     }
     expect_apple_rom(cpld, 0xC800);
     access(cpld, 0xC006, false);
-    expect_rom(cpld, 0xC7FF, 0x070FF, bytes[0x070FF], 1);
+    expect_rom(cpld, 0xC7FF, 0x070FF, bytes[0x070FF], 0);
     expect_apple_rom(cpld, 0xFFFC);
     expect_apple_rom(cpld, 0xFFFD);
 
@@ -323,11 +570,14 @@ int main(int argc, char **argv)
     expect_apple_rom(cpld, 0xD123);
 
     check(rom_backing_oob_count() == 0, "all RTL-generated ROM reads in bounds");
-    // An invalid address is injected here since MEM_ADDR_OUT is only 17 bits.
+    // A physical address outside the 128 KiB flash image is injected to check
+    // the backing's bound handling; normal CPU ROM output keeps A18..A17 low.
     cpld.MMU.mem_address = 0x20000;
     check(memory_controller_access(&cpld, 0xD123, true, 0) == 0 &&
           last_trace.phys_addr == 0x20000 && last_trace.out_of_bounds && rom_backing_oob_count() == 1,
           "memory controller exposes an out-of-bounds ROM read");
+
+    test_auxiliary_memory(cpld);
 
     failures += run_slot7_firmware_tests(&cpld, argv[2], argv[3]);
     failures += run_iomem_hdd_tests(&cpld, argv[2]);

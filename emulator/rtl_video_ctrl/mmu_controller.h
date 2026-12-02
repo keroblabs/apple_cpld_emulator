@@ -7,6 +7,10 @@
 
 //////////////////////////////////////////////////////////////////////////////////////
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 //////////////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////////////
@@ -15,11 +19,16 @@ uint16_t mmu_controller_read_16( uint32_t address );
 
 void mmu_controller_set_io_handler( uint8_t page, io_addr_t io_read, io_addr_t io_write );
 
-void mmu_controller_access( uint16_t address, uint8_t data_in, bool_t is_read );
+void mmu_controller_access( uint16_t address, uint8_t data_in, bool_t is_read,
+                            uint32_t physical_address );
 
 void mmu_controller_init( void );
 
 uint8_t mmu_controller_read_sw_switch( uint16_t index );
+
+#ifdef __cplusplus
+}
+#endif
 
 //////////////////////////////////////////////////////////////////////////////////////
 

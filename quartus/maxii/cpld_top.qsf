@@ -1,6 +1,6 @@
 # CPLD-BLD-0002: single physical MAX II device.
-# The device part and optional FULL_MMU_ADDR macro are set by configure.tcl
-# in the isolated remote build. There are intentionally NO pin assignments.
+# The device part is set by configure.tcl in the isolated remote build.
+# There are intentionally NO pin assignments.
 set_global_assignment -name FAMILY "MAX II"
 set_global_assignment -name TOP_LEVEL_ENTITY cpld_top
 set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files

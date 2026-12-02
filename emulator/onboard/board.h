@@ -21,7 +21,7 @@ extern "C" {
 #define MEM_KEY_REGION_ADDR         0x50000
 #define RAM_GS_MEGA2_ADDR           0
 
-#define RAM_MEMORY_SIZE             0x020000  // 2 * 64 * 1024
+#define RAM_MEMORY_SIZE             0x080000  // 8 * 64 KiB: MAIN + seven AUX banks
 
 #define ENABLE_VIDEO
 

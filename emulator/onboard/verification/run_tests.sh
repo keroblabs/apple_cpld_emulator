@@ -111,6 +111,6 @@ cp --reflink=auto -- "$original_image" "$fixture_root/harddrive/hdd_01.bin"
     "$cpld/rtl_model.cpp" "$cpld/rtl_interface.cpp" "$cpld/rtl_cpu_bus.cpp" \
     "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
 
-printf 'Consolidated default five-bit cpld_top integration\n'
+printf 'Consolidated single-interface cpld_top integration (MEM_ADDR_OUT A18..A8)\n'
 "$build_dir/cpld_top/Vcpld_top" "$build_dir/bus-default.bin" "$fixture_root" "$original_image"
 verify_image "$build_dir/bus-default.bin"

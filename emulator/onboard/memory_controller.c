@@ -10,12 +10,6 @@ static uint8_t ram_memory[ RAM_MEMORY_SIZE ];
 
 //////////////////////////////////////////////////////////////////////////////////////
 
-static bool_t flash_selected( const cpld_data_t *cpld )
-{
-    return !cpld->MMU.rom_en_n || !cpld->MMU.IOSEL_N ||
-           !cpld->MMU.IOSTB_N || !cpld->IOU.iosel_6_n;
-}
-
 static bool_t board_read_memory( cpld_data_t *cpld, uint32_t cpu_address,
                                  uint8_t *data_out )
 {
@@ -25,10 +19,10 @@ static bool_t board_read_memory( cpld_data_t *cpld, uint32_t cpu_address,
         return TRUE;
     }
 
-    if( !cpld->MMU.bus_rd_n && flash_selected( cpld ) )
+    if( !cpld->MMU.bus_rd_n && !cpld->MMU.rom_en_n )
     {
-        // The MMU supplies an address for Apple ROM and every flash-owned
-        // card-ROM path, including the dedicated slot-6 selection.
+        // ROM_EN_N is the sole physical flash CE for Apple and integrated
+        // slot ROM reads. Legacy card strobes never select this backing.
         *data_out = rom_backing_read_traced( cpu_address,
                                              cpld->MMU.mem_address,
                                              cpld->MMU.rom_en_n );
@@ -43,14 +37,6 @@ static bool_t board_write_memory( cpld_data_t *cpld, uint8_t data_xfer )
     if( !cpld->MMU.bus_wr_n && !cpld->MMU.ram_en_n )
     {
         ram_memory[ cpld->MMU.mem_address ] = data_xfer;
-        return TRUE;
-    }
-
-    if( !cpld->MMU.bus_wr_n && flash_selected( cpld ) )
-    {
-        // No authorised flash-program selection or mutable NOR command model
-        // exists yet. RTL keeps BUS_WR_N inactive for flash until that route
-        // is separately reviewed; ordinary ROM writes never reach this path.
         return TRUE;
     }
 

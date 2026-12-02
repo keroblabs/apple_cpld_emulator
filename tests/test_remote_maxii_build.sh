@@ -50,9 +50,7 @@ case "${1:-}" in
         [[ ${2:-} == configure.tcl ]] || exit 50
         [[ ${MOCK_CONFIG_FAIL:-0} == 0 ]] || { echo "mock config failed" >&2; exit 51; }
         printf 'set_global_assignment -name DEVICE %s\n' "$3" >> cpld_top.qsf
-        if [[ $4 == full ]]; then
-            printf 'set_global_assignment -name VERILOG_MACRO FULL_MMU_ADDR=1\n' >> cpld_top.qsf
-        fi
+        echo 'mock configuration passed'
         exit 0 ;;
     --flow)
         [[ ${2:-} == compile && ${3:-} == cpld_top ]] || exit 52
@@ -60,6 +58,7 @@ case "${1:-}" in
         mkdir -p output_files
         if [[ ${MOCK_COMPILER_FAIL:-0} != 0 ]]; then
             echo 'mock fitter failed' > output_files/cpld_top.fit.rpt
+            echo 'mock compile failed' >&2
             exit 54
         fi
         echo 'mock fitter passed' > output_files/cpld_top.fit.rpt
@@ -67,6 +66,7 @@ case "${1:-}" in
         if [[ ${MOCK_MISSING_POF:-0} == 0 ]]; then
             echo 'mock MAX II POF' > output_files/cpld_top.pof
         fi
+        echo 'mock compile passed'
         exit 0 ;;
 esac
 exit 55
@@ -80,47 +80,51 @@ SH
 done
 chmod +x "$tmp/bin/"*
 
-run() { (cd "$tmp/repo" && bash scripts/build-maxii.sh "$@") >"$tmp/last.log" 2>&1; }
+run() {
+    if ! (cd "$tmp/repo" && bash scripts/build-maxii.sh "$@") >"$tmp/last.log" 2>&1; then
+        cat "$tmp/last.log" >&2
+        return 1
+    fi
+}
 expect_fail() {
     if run "$@"; then echo "Expected failure: $*" >&2; cat "$tmp/last.log"; exit 1; fi
 }
 check() { echo "PASS: $1"; }
 
-run epm240
-out="$tmp/repo/build/rtl-maxii/EPM240T100C5_compact_20261122_231500"
+run epm570
+out="$tmp/repo/build/rtl-maxii/EPM570T100C5_20261122_231500"
 [[ -s "$out/cpld_top.pof" && -s "$out/compile.log" && -s "$out/configure.log" ]]
-grep -q 'DEVICE EPM240T100C5' "$out/cpld_top.qsf"
+grep -q 'DEVICE EPM570T100C5' "$out/cpld_top.qsf"
 [[ ! -e "$out/old.pof" && ! -e "$out/old.edif" ]]
 [[ -s "$out/sources.sha256" && -s "$out/toolchain.txt" ]]
-check 'EPM240 compact, correct QSF and filtered sources, artifacts returned'
+grep -q 'output \[18:8\].*MEM_ADDR_OUT' "$tmp/repo/rtl_single/cpld_top.v"
+! grep -q 'VERILOG_MACRO' "$out/cpld_top.qsf"
+check 'EPM570 single 11-bit interface, correct QSF and filtered sources, artifacts returned'
 
-run epm240 full
-out_full="$tmp/repo/build/rtl-maxii/EPM240T100C5_full_20261122_231500"
-grep -q 'FULL_MMU_ADDR=1' "$out_full/cpld_top.qsf"
-[[ -s "$out_full/cpld_top.pof" ]]
-check 'EPM240 full address define applied in isolated project'
-
-run epm570t144 full
-out_570="$tmp/repo/build/rtl-maxii/EPM570T144C5_full_20261122_231500"
+run epm570t144
+out_570="$tmp/repo/build/rtl-maxii/EPM570T144C5_20261122_231500"
 grep -q 'DEVICE EPM570T144C5' "$out_570/cpld_top.qsf"
-check 'EPM570T144 fallback part selected'
+check 'EPM570T144 fallback part selected with the same interface'
 
 run epm240
-[[ -s "$tmp/repo/build/rtl-maxii/EPM240T100C5_compact_20261122_231500_01/cpld_top.pof" ]]
+out_240="$tmp/repo/build/rtl-maxii/EPM240T100C5_20261122_231500"
+grep -q 'DEVICE EPM240T100C5' "$out_240/cpld_top.qsf"
+run epm240
+[[ -s "$tmp/repo/build/rtl-maxii/EPM240T100C5_20261122_231500_01/cpld_top.pof" ]]
 check 'timestamp collisions never overwrite existing output'
 
 expect_fail invalid
 expect_fail epm240 unexpected
 RTL_BUILD_HOST='host;bad' expect_fail epm240
-check 'invalid targets/variants/host rejected'
+check 'invalid targets/arguments/host rejected'
 
 MOCK_COMPILER_FAIL=1 expect_fail epm570
-failed="$tmp/repo/build/rtl-maxii/EPM570T100C5_compact_20261122_231500"
+failed="$tmp/repo/build/rtl-maxii/EPM570T100C5_20261122_231500_01"
 [[ -s "$failed/compile.log" && -s "$failed/cpld_top.fit.rpt" && ! -e "$failed/cpld_top.pof" ]]
 check 'failed fitter returns nonzero with diagnostic report, no stale POF'
 
 MOCK_CONFIG_FAIL=1 expect_fail epm570
-[[ -s "$tmp/repo/build/rtl-maxii/EPM570T100C5_compact_20261122_231500_01/configure.log" ]]
+[[ -s "$tmp/repo/build/rtl-maxii/EPM570T100C5_20261122_231500_02/configure.log" ]]
 check 'configuration failure retains log'
 
 MOCK_MISSING_POF=1 expect_fail epm570

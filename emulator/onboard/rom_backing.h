@@ -30,8 +30,8 @@ int rom_backing_write_image( const char *path );
 // return zero and set out_of_bounds when the caller supplies it.
 uint8_t rom_backing_read( uint32_t phys_addr, int *out_of_bounds );
 
-// Trace hook for internal and slot ROM reads. ROM_EN_N is the sampled pin
-// level (0 when asserted). Slot strobes can select a read with ROM_EN_N high.
+// Trace hook for internal and integrated-slot ROM reads. ROM_EN_N is the
+// sampled sole flash-select pin (0 when asserted).
 typedef void (*rom_backing_trace_fn)( uint32_t cpu_addr,
                                       uint32_t phys_addr,
                                       int rom_en_n,
