@@ -1,0 +1,8 @@
+Approved baseline 361a11841b07bedc50cc2abac9a62bc363a92e54
+rom_backing: 45 checks, 0 failures
+131072 /tmp/cpld-hw-0008-work/rom-parity.G7p95L/baseline.bin
+338e268b322b6bc0253587dbfde74401dc7db53ceeaaa1a45625163244a9e184  /tmp/cpld-hw-0008-work/rom-parity.G7p95L/baseline.bin
+rom_backing: 45 checks, 0 failures
+131072 /tmp/cpld-hw-0008-work/rom-parity.G7p95L/updated.bin
+338e268b322b6bc0253587dbfde74401dc7db53ceeaaa1a45625163244a9e184  /tmp/cpld-hw-0008-work/rom-parity.G7p95L/updated.bin
+PASS byte-identical checked 128 KiB fixture export

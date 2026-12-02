@@ -1,0 +1,56 @@
+cb3ccad63359443cbe9fba8ac56f15409d8c442c
+923d369a6f636a13500aaae44ddb0167c3b29d37
+c2415991d949e5620d8727c3939a05ff299de78a
+Quartus input hashes checked against the implementation commit
+rtl_single/TTL_ls138.v: OK
+rtl_single/TTL_ls138_2.v: OK
+rtl_single/TTL_ls251.v: OK
+rtl_single/TTL_ls251_2.v: OK
+rtl_single/TTL_ls259.v: OK
+rtl_single/clock_block.v: OK
+rtl_single/cpld_top.v: OK
+rtl_single/ff_toggle_d.v: OK
+rtl_single/ff_toggle_jk.v: OK
+rtl_single/io_common.v: OK
+rtl_single/iomem_block.v: OK
+rtl_single/mem_exp16.v: OK
+rtl_single/memory_map.v: OK
+rtl_single/memory_select.v: OK
+rtl_single/mmu_addr.v: OK
+rtl_single/mmu_addr16.v: OK
+rtl_single/paddle_block.v: OK
+rtl_single/slot_control.v: OK
+rtl_single/spi_iface.v: OK
+quartus/maxii/cpld_top.qpf: OK
+quartus/maxii/cpld_top.qsf: OK
+quartus/maxii/cpld_top.sdc: OK
+quartus/maxii/configure.tcl: OK
+MEM_ADDR_OUT[16]             : 28        : output : 3.3-V LVTTL       :         : 1         : N              
+MEM_ADDR_OUT[18]             : 29        : output : 3.3-V LVTTL       :         : 1         : N              
+MEM_ADDR_OUT[17]             : 30        : output : 3.3-V LVTTL       :         : 1         : N              
+BUS_WR_N                     : 33        : output : 3.3-V LVTTL       :         : 1         : N              
+MODE_SEL                     : 35        : input  : 3.3-V LVTTL       :         : 1         : N              
+DEVSEL_N                     : 38        : output : 3.3-V LVTTL       :         : 1         : N              
+BUS_RD_N                     : 40        : output : 3.3-V LVTTL       :         : 1         : N              
+C0BX_N                       : 47        : output : 3.3-V LVTTL       :         : 1         : N              
+MEM_ADDR_OUT[8]              : 51        : output : 3.3-V LVTTL       :         : 1         : N              
+IOSEL_N                      : 52        : output : 3.3-V LVTTL       :         : 2         : N              
+IOSTB_N                      : 53        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[9]              : 54        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[11]             : 58        : output : 3.3-V LVTTL       :         : 2         : N              
+RAM_EN_N                     : 61        : output : 3.3-V LVTTL       :         : 2         : N              
+ROM_EN_N                     : 68        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[13]             : 69        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[12]             : 72        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[14]             : 74        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[10]             : 77        : output : 3.3-V LVTTL       :         : 2         : N              
+MEM_ADDR_OUT[15]             : 78        : output : 3.3-V LVTTL       :         : 2         : N              
+DATA_EN_N                    : 82        : output : 3.3-V LVTTL       :         : 2         : N              
+PASS reclaimed pins and obsolete port names are absent from the pin report
+c72077e9dc6ce53192b52569c2a4da4f7e1f3d963d53c8102910e82664d4bd95  build/rtl-maxii/EPM570T100C5_20261202_234013/cpld_top.pof
+## maxii-desktop-work...origin/maxii-desktop-work [ahead 1]
+ M docs/remote-maxii-build.md
+?? docs/sdl_module_code_review_2026-03-14.md
+?? rtl_uart/
+430e096513740a82382082af8216dd3e67369a550e3d555200317b92ebb943b4  images/harddrive/hdd_01.bin
+f5795b63863f8b20be3bd24267d63ff0d22d712043f293d5c8a64e5a4c5015c4  images/discs/solo-flight.dsk

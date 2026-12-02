@@ -6,7 +6,7 @@ This is the tracked Quartus flow for the active consolidated `rtl_single/cpld_to
 
 | Command | Device | Use |
 | --- | --- | --- |
-| `bash scripts/build-maxii.sh epm570` | `EPM570T100C5` | Required HW-0007 fit target |
+| `bash scripts/build-maxii.sh epm570` | `EPM570T100C5` | Required HW-0007 and HW-0008 fit target |
 | `bash scripts/build-maxii.sh epm240` | `EPM240T100C5` | Smaller-device feasibility comparison |
 | `bash scripts/build-maxii.sh epm570t144` | `EPM570T144C5` | Higher-pin-count comparison |
 
@@ -28,11 +28,15 @@ The mock test validates target selection, source transfer, configuration, failur
 
 ## Report review limits
 
-For HW-0007, retain the exact `sources.sha256`, Quartus versions, compile log, map and fit reports, pin report, and timing report. Confirm the three high SRAM address outputs are implemented as functional pins, the flash address outputs for A18..A17 remain tied low for all ROM reads, and the physical SRAM address reaches `$7FFFF`. Inspect the fitted address and shared strobe paths for settle time before write termination.
+Retain the exact `sources.sha256`, Quartus versions, compile log, map and fit reports, pin report, and timing report. Confirm the three high SRAM address outputs are functional, flash reads drive the SRAM bank field low, and the physical SRAM address reaches `$7FFFF`. Check the four active peripheral selects against the [ownership interface](peripheral-ownership.md).
 
 The tracked SDC describes nominal clocks only. It has no board-specific input/output delay, pin, voltage, reset, or PCB timing data. A successful fit and timing report therefore show implementation feasibility, not PCB timing closure, electrical compatibility, or hardware validation.
 
-## Current HW-0007 result
+## HW-0008 result
+
+See the [current verification report](verification/CPLD-HW-0008/README.md) for the EPM570T100C5 fit, Quartus pin map, and timing margins.
+
+## Initial HW-0007 result
 
 The EPM570T100C5 full Quartus flow completed on `devel-rtl` on 2026-12-02. The exact retrieved reports and effective inputs are in [`docs/verification/CPLD-HW-0007/maxii-fit-20261202/`](verification/CPLD-HW-0007/maxii-fit-20261202/).
 

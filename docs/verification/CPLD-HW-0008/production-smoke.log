@@ -1,0 +1,27 @@
+Verified source cb3ccad63359443cbe9fba8ac56f15409d8c442c Implement CPLD-HW-0008 peripheral ownership modes
+Launching production integrated with disposable media
+SDL: allocate instance
+Asm65: Pass 1 firmware/harddrive/slot7_hdd.asm
+Asm65: Pass 2
+Wrote ROM image 'integrated.bin' (131072 bytes)
+Exit 124 (124 is the intentional emulator runtime limit)
+5fd973147f31456b8ca034398d71a915a4b4fe0fdbc9146c3833c8611ebb0562  integrated.bin
+Launching production desktop with disposable media
+SDL: allocate instance
+Asm65: Pass 1 firmware/harddrive/slot7_hdd.asm
+Asm65: Pass 2
+Wrote ROM image 'desktop.bin' (131072 bytes)
+Exit 124 (124 is the intentional emulator runtime limit)
+5fd973147f31456b8ca034398d71a915a4b4fe0fdbc9146c3833c8611ebb0562  desktop.bin
+Launching production desktop-disk-ii with disposable media
+SDL: allocate instance
+Asm65: Pass 1 firmware/harddrive/slot7_hdd.asm
+Asm65: Pass 2
+Wrote ROM image 'desktop-disk-ii.bin' (131072 bytes)
+Disc head moved to track 1
+Disc head moved to track 2
+Exit 124 (124 is the intentional emulator runtime limit)
+5fd973147f31456b8ca034398d71a915a4b4fe0fdbc9146c3833c8611ebb0562  desktop-disk-ii.bin
+PASS identical 128 KiB production exports
+--disk-ii requires --desktop
+PASS --disk-ii alone is rejected
