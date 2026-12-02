@@ -2,6 +2,7 @@ module io_common (
     input           RESET,
     input           PHI_0,
     input           CPU_RW,
+    input           DMA_N,
     input           C0XX_N,
     input [7:0]     ADDR,
 
@@ -78,7 +79,7 @@ wire        C08X, C09X, C0AX, C0BX, C0CX, C0DX, C0EX, C0FX;
 
 wire        DHIRES_state_wire = C07X | ~(ADDR[3] & ADDR[2] & ADDR[1] & ADDR[0]);
 wire        C070_ACCESS      = ~C07X & (ADDR[3:0] == 4'h0);
-wire        C073_BANK_WRITE  = ~C07X & (ADDR[3:0] == 4'h3) & ~CPU_RW;
+wire        C073_BANK_WRITE  = RESET & DMA_N & ~C07X & (ADDR[3:0] == 4'h3) & ~CPU_RW;
 wire        PDL_STROBE_wire   = ~(C070_ACCESS | C073_BANK_WRITE);
 
 wire        DEVSEL_N_int      = C09X & C0AX & C0CX & C0DX; //  | C0EX;

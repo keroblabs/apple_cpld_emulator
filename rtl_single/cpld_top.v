@@ -143,6 +143,7 @@ io_common u_io_common (
     .RESET              (RESET),
     .PHI_0              (PHI_0),
     .CPU_RW             (CPU_RW),
+    .DMA_N              (DMA_N),
     .C0XX_N             (C0XX_N),
     .ADDR               (ADDR[7:0]),
 

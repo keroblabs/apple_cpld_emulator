@@ -72,10 +72,10 @@ wire [7:0]  slot_address_15_8 = IOSEL_INT_map
 // participate. The physical bank is applied only to auxiliary memory.
 wire        c073_write = C0XX_INT & (ADDR[7:0] == 8'h73) & ~CPU_RW;
 
-always @(posedge PHI_0) begin
+always @(negedge PHI_0) begin
     if (~RESET) begin
         aux_bank_select_r <= 3'd0;
-    end else if (bus_phase_valid & c073_write) begin
+    end else if (DMA_N & c073_write) begin
         aux_bank_select_r <= C073_BANK_DATA;
     end
 end

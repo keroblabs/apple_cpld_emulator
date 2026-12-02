@@ -4,6 +4,7 @@
 #include "memory_controller.h"
 #include "rom_backing.h"
 #include "mmu_controller.h"
+#include "sw_switch.h"
 #include "rtl_model.h"
 #include "rtl_interface.h"
 #include <fstream>
@@ -147,6 +148,13 @@ static void test_spi_mailbox_and_keyboard(cpld_data_t &cpld)
           "selector 5 reports keyboard pending cleared");
 }
 
+static void reset_test_rtl(cpld_data_t &cpld)
+{
+    rtl_model_reset();
+    rtl_model_state_reset(&cpld);
+    sw_switch_reset();
+}
+
 static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
                                          bool dma_granted)
 {
@@ -159,6 +167,7 @@ static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
     rtl->DATA__en = FALSE;
     rtl->DATA = value;
     rtl->eval();
+    const bool paddle_strobe_inactive = rtl->PDL_STROBE_n != 0;
     rtl->PHI_0 = TRUE;
     rtl->eval();
     const bool write_strobe_inactive = rtl->BUS_WR_N != 0;
@@ -169,7 +178,40 @@ static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
     rtl->CPU_RW = TRUE;
     rtl->DATA__en = TRUE;
     rtl->eval();
-    return write_strobe_inactive;
+    return paddle_strobe_inactive && write_strobe_inactive;
+}
+
+static bool paddle_0_is_active(cpld_data_t &cpld)
+{
+    return (access(cpld, 0xC064) & 0x80) != 0;
+}
+
+static void phase_directed_c073_write(uint8_t early_value, uint8_t valid_value)
+{
+    rtl_model_t *rtl = p_model;
+    rtl->PHI_0 = FALSE;
+    rtl->RESET = TRUE;
+    rtl->DMA_N = TRUE;
+    rtl->ADDR = 0xC073;
+    rtl->CPU_RW = FALSE;
+    rtl->DATA__en = FALSE;
+    rtl->DATA = early_value;
+    rtl->eval();
+    const bool paddle_strobe_asserted = rtl->PDL_STROBE_n == 0;
+
+    // The W65C02 write data is stale before the active edge. The valid byte
+    // arrives after PHI_0 rises and remains present through falling-edge
+    // capture. The next AUX bus cycle observes the selected bank through the
+    // normal registered address path.
+    rtl->PHI_0 = TRUE;
+    rtl->eval();
+    rtl->DATA = valid_value;
+    rtl->eval();
+    rtl->PHI_0 = FALSE;
+    rtl->eval();
+
+    check(paddle_strobe_asserted,
+          "granted C073 write asserts the existing paddle strobe");
 }
 
 static void expect_unselected_iostb(cpld_data_t &cpld, const char *message)
@@ -181,20 +223,72 @@ static void expect_unselected_iostb(cpld_data_t &cpld, const char *message)
 
 static void test_auxiliary_memory(cpld_data_t &cpld)
 {
+    reset_test_rtl(cpld);
     check(RAM_MEMORY_SIZE == 0x80000u,
           "physical SRAM model spans eight 64 KiB banks");
 
-    // C070 retains the paddle strobe. A C073 read is inert, while a C073
-    // bank write shares the documented paddle strobe without changing its timer.
+    // C070 retains its existing decode and starts the paddle timer.
     (void)access(cpld, 0xC070);
     check(p_model->PDL_STROBE_n == 0,
           "C070 asserts the existing active-low paddle strobe");
+    check(paddle_0_is_active(cpld),
+          "C070 still starts the paddle timer from idle");
+
+    reset_test_rtl(cpld);
+
+    // Reads, reset-owned writes and DMA-owned writes cannot trigger the new
+    // C073 strobe or start the paddle timer from idle.
     (void)access(cpld, 0xC073);
     check(p_model->PDL_STROBE_n != 0,
           "C073 bank-register reads do not trigger the paddle strobe");
-    (void)access(cpld, 0xC073, false, 0xA5);
-    check(p_model->PDL_STROBE_n == 0,
-          "qualified C073 writes trigger the existing paddle strobe");
+    check(!paddle_0_is_active(cpld),
+          "C073 reads leave an idle paddle timer idle");
+
+    const bool dma_strobes_inactive = drive_unqualified_c073_write(2, false, false);
+    check(dma_strobes_inactive,
+          "DMA-owned C073 writes leave paddle and memory write strobes inactive");
+    check(!paddle_0_is_active(cpld),
+          "DMA-owned C073 writes do not start the paddle timer from idle");
+
+    (void)access(cpld, 0xC003, false); // RAMRD -> AUX
+    (void)access(cpld, 0xBFFF);
+    check(cpld.MMU.mem_address == 0x1BFFFu,
+          "DMA-owned C073 write leaves the reset-selected AUX bank unchanged");
+
+    const bool reset_strobes_inactive = drive_unqualified_c073_write(7, true, true);
+    check(reset_strobes_inactive,
+          "reset-owned C073 writes leave paddle and memory write strobes inactive");
+    check(!paddle_0_is_active(cpld),
+          "reset-owned C073 writes do not start the paddle timer from idle");
+
+    (void)access(cpld, 0xC003, false); // Reset clears direction latches.
+    (void)access(cpld, 0xBFFF);
+    check(cpld.MMU.mem_address == 0x1BFFFu,
+          "reset-owned C073 write forces logical bank zero");
+
+    // Exercise a real high-phase data transition. The early byte selects
+    // logical bank 2; the valid late byte selects logical bank 4. Follow with
+    // a second back-to-back write whose high bits alias logical bank 7/AUX0.
+    (void)access(cpld, 0xC003, false); // RAMRD -> AUX
+    (void)access(cpld, 0xBFFF);
+    check(cpld.MMU.mem_address == 0x1BFFFu,
+          "phase-directed C073 test begins in the known old AUX bank");
+    phase_directed_c073_write(2, 4);
+    (void)access(cpld, 0xBFFF);
+    // The former posedge capture would keep stale logical bank 2 here (bank 3
+    // physically), so this assertion is a regression guard for R01.
+    check(cpld.MMU.mem_address == 0x5BFFFu,
+          "next AUX memory cycle uses the valid late data captured on falling PHI_0");
+
+    // Consecutive writes use different early/late bytes; the high bits in the
+    // final late byte are ignored and logical bank 7 aliases AUX0.
+    phase_directed_c073_write(6, 1);
+    phase_directed_c073_write(6, 0xF7);
+    (void)access(cpld, 0xBFFF);
+    check(cpld.MMU.mem_address == 0x1BFFFu,
+          "consecutive C073 writes capture the late low bits and alias logical bank 7 to AUX0");
+    check(paddle_0_is_active(cpld),
+          "granted C073 write starts the paddle timer from idle");
 
     // The hardware register consumes only bits 2..0. Sweep every possible
     // byte value and prove the resulting auxiliary physical bank and boundary
