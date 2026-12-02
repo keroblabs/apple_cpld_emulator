@@ -1,0 +1,165 @@
+#include <cstdio>
+
+#include "rtl_interface.h"
+
+namespace {
+enum Select {
+    NoSelect = 0,
+    Device = 1,
+    A2VGA = 2,
+    Slot = 4,
+    Expansion = 8
+};
+
+struct PinTests {
+    cpld_mode_t mode;
+    unsigned checks = 0;
+    unsigned failures = 0;
+
+    const char *name() const { return mode == CPLD_MODE_INTEGRATED ? "Integrated" : "Desktop"; }
+
+    unsigned selects() const
+    {
+        return (!p_model->DEVSEL_N ? Device : 0) | (!p_model->C0BX_N ? A2VGA : 0) |
+               (!p_model->IOSEL_N ? Slot : 0) | (!p_model->IOSTB_N ? Expansion : 0);
+    }
+
+    void cycle(uint16_t address, bool read, unsigned expected_select = NoSelect,
+               bool flash = false, bool reset_n = true, bool dma_n = true)
+    {
+        p_model->RESET = reset_n;
+        p_model->DMA_N = dma_n;
+        p_model->PHI_0 = 0;
+        p_model->ADDR = address;
+        p_model->CPU_RW = read;
+        p_model->DATA__en = read;
+        p_model->DATA = 0xFF;
+        p_model->eval();
+        const bool low_ok = selects() == NoSelect && !p_model->PHIO_0 &&
+                            p_model->BUS_RD_N && p_model->BUS_WR_N;
+
+        p_model->PHI_0 = 1;
+        p_model->eval();
+        const unsigned actual_select = selects();
+        const bool actual_flash = !p_model->ROM_EN_N;
+        const bool read_strobe = !p_model->BUS_RD_N;
+        const bool high_ok = actual_select == expected_select && actual_flash == flash &&
+                             read_strobe == (flash && reset_n && dma_n) && p_model->BUS_WR_N &&
+                             p_model->RAM_EN_N && p_model->PHIO_0 == dma_n;
+
+        p_model->PHI_0 = 0;
+        p_model->eval();
+        const bool release_ok = selects() == NoSelect && !p_model->PHIO_0 &&
+                                p_model->BUS_RD_N && p_model->BUS_WR_N;
+        ++checks;
+        if (!(low_ok && high_ok && release_ok)) {
+            ++failures;
+            std::printf("FAIL %s cycle %u $%04X %s reset_n=%u dma_n=%u selects=%u/%u flash=%u/%u "
+                        "rd=%u low/active/release=%u/%u/%u\n",
+                        name(), checks, address, read ? "read" : "write", reset_n, dma_n,
+                        actual_select, expected_select, actual_flash, flash, read_strobe,
+                        low_ok, high_ok, release_ok);
+        }
+    }
+
+    void report(const char *group) const
+    {
+        std::printf("%s %s: %u checks, %u failures\n", name(), group, checks, failures);
+    }
+};
+}
+
+int run_peripheral_pin_tests(cpld_mode_t mode)
+{
+    const bool integrated = mode == CPLD_MODE_INTEGRATED;
+    const unsigned device = integrated ? NoSelect : Device;
+    const unsigned slot = integrated ? NoSelect : Slot;
+    const unsigned expansion = integrated ? NoSelect : Expansion;
+    cpld_data_t cpld;
+
+    rtl_model_reset(&cpld, mode);
+    PinTests io{mode};
+    for (uint16_t address = 0xC000; address < 0xC100; ++address) {
+        const unsigned select = (address & 0xFFF0) == 0xC0B0 ? A2VGA :
+                                address >= 0xC090 ? device : NoSelect;
+        for (bool read : {false, true}) io.cycle(address, read, select);
+    }
+    io.report("M03 raw DEVSEL/C0BX");
+
+    rtl_model_reset(&cpld, mode);
+    PinTests slot_rom{mode};
+    for (bool cx_internal : {false, true}) {
+        for (bool c3_card : {false, true}) {
+            slot_rom.cycle(cx_internal ? 0xC007 : 0xC006, false);
+            slot_rom.cycle(c3_card ? 0xC00B : 0xC00A, false);
+            for (uint16_t address = 0xC100; address < 0xC800; ++address) {
+                const bool slot3 = (address & 0xFF00) == 0xC300;
+                const bool apple = cx_internal || (slot3 && !c3_card);
+                const unsigned select = apple || slot3 ? NoSelect : slot;
+                slot_rom.cycle(address, false, select);
+                slot_rom.cycle(address, true, select, apple || integrated);
+            }
+        }
+    }
+    slot_rom.report("M04 raw IOSEL");
+
+    rtl_model_reset(&cpld, mode);
+    PinTests c8{mode};
+    // The existing C00x TTL latch retains its mapping until written. Set the
+    // two switches explicitly after the preceding exhaustive override sweep.
+    c8.cycle(0xC006, false);
+    c8.cycle(0xC00A, false);
+    c8.cycle(0xC800, true, expansion);                    // No owner after reset.
+    c8.cycle(0xC007, false, NoSelect, false, true, false); // Denied INTCXROM write.
+    c8.cycle(0xC800, true, expansion);
+    c8.cycle(0xC300, true, NoSelect, true, true, false);  // Denied C3 cannot acquire C8.
+    c8.cycle(0xC800, true, expansion);
+    c8.cycle(0xC300, false);                             // Writes also latch C3.
+    c8.cycle(0xC800, true, NoSelect, true);
+    c8.cycle(0xC00B, false, NoSelect, false, true, false); // Denied SLOTC3ROM write.
+    c8.cycle(0xC800, true, NoSelect, true);
+    c8.cycle(0xCFFF, false, NoSelect, false, true, false); // Denied CFFF cannot release it.
+    c8.cycle(0xCFFE, true, NoSelect, true);
+    c8.cycle(0xC00B, false);
+    c8.cycle(0xC800, true, expansion, integrated);        // Last slot still 3.
+    c8.cycle(0xC00A, false);
+    c8.cycle(0xCFFF, true, NoSelect, true);                // Last Apple byte, then release.
+    c8.cycle(0xC800, true, expansion);
+    c8.cycle(0xC00B, false);
+    c8.cycle(0xC300, true, NoSelect, integrated);          // Reserved slot in desktop.
+    c8.cycle(0xC800, true, expansion, integrated);
+    c8.cycle(0xCFFF, false, expansion);
+    c8.cycle(0xC800, true, expansion);
+    c8.cycle(0xC600, true, slot, integrated);
+    c8.cycle(0xC800, true, expansion, integrated);
+    c8.cycle(0xC007, false);                              // Internal override retains owner.
+    c8.cycle(0xC800, false);
+    c8.cycle(0xC800, true, NoSelect, true);
+    c8.cycle(0xC006, false);
+    c8.cycle(0xCFFF, true, expansion, integrated);
+    c8.cycle(0xC800, true, expansion);
+    c8.cycle(0xC700, false, slot);
+    c8.cycle(0xC007, false);
+    c8.cycle(0xCFFF, false);                              // Release even under override.
+    c8.cycle(0xC800, true, NoSelect, true);
+    c8.cycle(0xC006, false);
+    c8.cycle(0xC800, true, expansion);
+    c8.cycle(0xC400, true, slot, integrated);
+    c8.cycle(0xC800, true, NoSelect, integrated, false);  // Reset with an owner.
+    c8.cycle(0xC800, true, expansion);
+    c8.report("M05 raw C800/CFFF");
+
+    rtl_model_reset(&cpld, mode);
+    PinTests grant{mode};
+    for (uint16_t address : {0xC09F, 0xC0B0, 0xC0EC, 0xC0F1, 0xC0F2, 0xC0F3,
+                             0xC400, 0xC600, 0xC800, 0xCFFF}) {
+        const bool slot_page = address >= 0xC100 && address < 0xC800;
+        for (bool read : {false, true}) {
+            const bool flash = read && integrated && slot_page;
+            grant.cycle(address, read, NoSelect, flash, false);
+            grant.cycle(address, read, NoSelect, flash, true, false);
+        }
+    }
+    grant.report("M06 raw reset/DMA");
+    return io.failures + slot_rom.failures + c8.failures + grant.failures;
+}

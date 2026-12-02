@@ -42,13 +42,32 @@ static void video_thread_handler( void )
 int main( int argc, char **argv )
 {
     const char *rom_output_path = NULL;
-    if( argc == 3 && strcmp( argv[1], "-w" ) == 0 && argv[2][0] != '\0' )
+    cpld_mode_t mode = CPLD_MODE_INTEGRATED;
+    bool_t disk_ii = FALSE;
+    for( int arg = 1; arg < argc; ++arg )
     {
-        rom_output_path = argv[2];
+        if( strcmp( argv[arg], "--desktop" ) == 0 )
+        {
+            mode = CPLD_MODE_DESKTOP;
+        }
+        else if( strcmp( argv[arg], "--disk-ii" ) == 0 )
+        {
+            disk_ii = TRUE;
+        }
+        else if( strcmp( argv[arg], "-w" ) == 0 && !rom_output_path &&
+                 arg + 1 < argc && argv[arg + 1][0] != '\0' )
+        {
+            rom_output_path = argv[++arg];
+        }
+        else
+        {
+            fprintf( stderr, "Usage: %s [--desktop [--disk-ii]] [-w IMAGEFILE]\n", argv[0] );
+            return EXIT_FAILURE;
+        }
     }
-    else if( argc != 1 )
+    if( disk_ii && mode != CPLD_MODE_DESKTOP )
     {
-        fprintf( stderr, "Usage: %s [-w IMAGEFILE]\n", argv[0] );
+        fprintf( stderr, "--disk-ii requires --desktop\n" );
         return EXIT_FAILURE;
     }
 
@@ -63,9 +82,9 @@ int main( int argc, char **argv )
 
     // initialize board
     input_drv_init();
-    if (!board_startup())
+    if (!board_startup(mode, disk_ii))
     {
-        fprintf(stderr, "Board startup failed; no ROM image exported and no CPU execution started.\n");
+        fprintf(stderr, "Board startup failed before ROM export and CPU execution.\n");
         lcd_driver_deinit();
         heap_mngr_deinit();
         return EXIT_FAILURE;

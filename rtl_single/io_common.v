@@ -3,17 +3,17 @@ module io_common (
     input           PHI_0,
     input           CPU_RW,
     input           DMA_N,
+    input           MODE_SEL,
     input           C0XX_N,
     input [7:0]     ADDR,
 
     output          DHIRES_state_n,
     output          PDL_STROBE_n,
     output          KBDSEL_n,
-    output          DEVSEL_n,
+    output          DEVSEL_N,
     output          C01X_N,
     output          C06X_N,
     output          C0BX_N,
-    output          C0EX_N,
     output          C0FX_N,
 
     output          D7_c01x,
@@ -58,13 +58,14 @@ assign      DHIRES_state_n   = DHIRES_state_wire;
 assign      PDL_STROBE_n     = PDL_STROBE_wire;
 
 assign      KBDSEL_n         = C00X | ~CPU_RW;
-assign      DEVSEL_n         = DEVSEL_N_int;
 
 assign      C01X_N           = C01X;
 assign      C06X_N           = C06X | ~CPU_RW;
-assign      C0BX_N           = C0BX;
-assign      C0EX_N           = C0EX;
-assign      C0FX_N           = C0FX;
+assign      C0BX_N           = ~(expansion_phase & ~C0BX);
+assign      DEVSEL_N         = ~(expansion_phase & ~MODE_SEL & ~external_io_n);
+// The mailbox captures at CPU clock edges. Keep its decode valid at both
+// edges while qualifying the address with the board strap and bus grant.
+assign      C0FX_N           = C0FX | ~MODE_SEL | ~RESET | ~DMA_N;
 
 assign      D7_c01x          = D7_c01x_int;
 assign      D7_c06x          = D7_c06x_int;
@@ -81,8 +82,10 @@ wire        DHIRES_state_wire = C07X | ~(ADDR[3] & ADDR[2] & ADDR[1] & ADDR[0]);
 wire        C070_ACCESS      = ~C07X & (ADDR[3:0] == 4'h0);
 wire        C073_BANK_WRITE  = RESET & DMA_N & ~C07X & (ADDR[3:0] == 4'h3) & ~CPU_RW;
 wire        PDL_STROBE_wire   = ~(C070_ACCESS | C073_BANK_WRITE);
+wire        CXROM_SWITCH     = (ADDR[3:1] == 3'd3) | (ADDR[3:1] == 3'd5);
 
-wire        DEVSEL_N_int      = C09X & C0AX & C0CX & C0DX; //  | C0EX;
+wire        expansion_phase  = RESET & DMA_N & PHI_0;
+wire        external_io_n    = C09X & C0AX & C0CX & C0DX & C0EX & C0FX;
 
 wire        casout_internal;
 wire        spk_internal;
@@ -112,7 +115,7 @@ ff_toggle_d spk_toggle (
 
 TTL_ls259 my_ls259_c00x (
     .C_N   (RESET),
-    .E_N   (C00X | CPU_RW | PHI_0),
+    .E_N   (C00X | CPU_RW | PHI_0 | (CXROM_SWITCH & ~DMA_N)),
     .D     (ADDR[0]),
     .ADDR  (ADDR[3:1]),
 

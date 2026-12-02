@@ -1,5 +1,6 @@
 module spi_iface (
     input           reset,
+    input           integrated_mode,
     input           spi_cs,
     input           spi_clk,
     input           spi_mosi,
@@ -52,10 +53,10 @@ always @(*) begin
     reg_rd_pending_set = 1'b1;
     reg_kbd_pending_set = 1'b1;
 
-    if (~spi_cs && (bit_count_r == 4'd13)) begin
+    if (reset && ~spi_cs && (bit_count_r == 4'd13)) begin
         case (rx_shifter_r[12:8])
-            5'd0: reg_wr_pending_clr  = 1'b0;
-            5'd1: reg_rd_pending_set = 1'b0;
+            5'd0: reg_wr_pending_clr  = ~integrated_mode;
+            5'd1: reg_rd_pending_set = ~integrated_mode;
             5'd2: reg_kbd_pending_set = 1'b0;
             default: begin
             end
@@ -77,9 +78,9 @@ always @(*) begin
         bit_count_x = bit_count_r + 1'b1;
 
         // Five selector bits arrive before the payload. Only selector zero
-        // returns the Apple->controller mailbox byte on MISO.
+        // returns the Apple->controller mailbox byte on MISO in integrated mode.
         if (bit_count_x == 4'd5) begin
-            if (rx_shifter_x[4:0] == 5'd0)
+            if (integrated_mode && rx_shifter_x[4:0] == 5'd0)
                 tx_shifter_x = reg_wr_data;
             else
                 tx_shifter_x = 8'hFF;
@@ -121,7 +122,7 @@ always @(posedge spi_clk) begin
 
             if (bit_count_x == 4'd13) begin
                 case (rx_shifter_x[12:8])
-                    5'd1: reg_rd_data_int <= rx_shifter_x[7:0];
+                    5'd1: if (integrated_mode) reg_rd_data_int <= rx_shifter_x[7:0];
                     5'd2: reg_kbd_data_int <= rx_shifter_x[6:0];
                     5'd3: reg_paddle_0_int <= rx_shifter_x[7:0];
                     5'd4: reg_paddle_1_int <= rx_shifter_x[7:0];

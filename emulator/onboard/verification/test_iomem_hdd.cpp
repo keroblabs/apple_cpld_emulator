@@ -427,9 +427,7 @@ static bool coordinated_emulator_restart(cpld_data_t &cpld)
     // This is the same co-simulation and controller initialization sequence
     // used by board_startup, factored through its production transport setup.
     memory_controller_init();
-    rtl_model_reset();
-    std::memset(&cpld, 0, sizeof(cpld));
-    rtl_model_state_reset(&cpld);
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
     return onboard_transport_startup(&cpld) != FALSE;
 }
 
@@ -717,9 +715,7 @@ int run_iomem_hdd_tests(cpld_data_t *cpld, const char *fixture_root)
     failures = 0;
 
     memory_controller_init();
-    rtl_model_reset();
-    std::memset(cpld, 0, sizeof(*cpld));
-    rtl_model_state_reset(cpld);
+    rtl_model_reset(cpld, CPLD_MODE_INTEGRATED);
     check(onboard_transport_startup(cpld) != FALSE,
           "production transport startup registers HDD commands after resetting the default RTL");
 

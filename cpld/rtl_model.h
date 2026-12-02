@@ -55,6 +55,8 @@ typedef struct cpld_model_MMU_t_
     bool_t ram_en_n;
     bool_t bus_rd_n;
     bool_t bus_wr_n;
+    bool_t reset_n;
+    bool_t cpu_bus_valid;
 
     uint32_t cpu_address; // original 16-bit address from the CPU
     uint32_t mem_address; // physical MMU address after translation
@@ -74,6 +76,7 @@ typedef struct cpld_model_IOU_t_
     bool_t C0XX_N;
 
     uint8_t data_bus;
+    bool_t data_en_n;
     uint16_t address_in;
 
     bool_t spk;
@@ -84,9 +87,7 @@ typedef struct cpld_model_IOU_t_
     //bool_t pdl_strobe;
     //bool_t pdl_strobe_prev;
 
-    bool_t devsel_3_n;
-    bool_t devsel_6_n;
-    bool_t iosel_6_n;
+    bool_t c0bx_n;
 
     bool_t   spi_pending;
     uint16_t spi_data_send;
@@ -105,8 +106,15 @@ typedef struct cpld_model_IOU_t_
 
 } cpld_model_IOU_t;
 
+typedef enum
+{
+    CPLD_MODE_DESKTOP = 0,
+    CPLD_MODE_INTEGRATED = 1
+} cpld_mode_t;
+
 typedef struct cpld_data_t_
 {
+    cpld_mode_t      mode;
     cpld_model_MMU_t MMU;
     cpld_model_IOU_t IOU;
 
@@ -130,8 +138,8 @@ typedef enum
 
 void rtl_model_init( void );
 
-void rtl_model_reset( void );
-void rtl_model_state_reset( cpld_data_t *cpld_data );
+// Board startup selects the strap before the first reset clock edge.
+void rtl_model_reset( cpld_data_t *cpld_data, cpld_mode_t mode );
 // Complete one CPU bus request. Returns TRUE only after a completed cycle
 // with reset inactive and CPU bus ownership granted by raw RESET/DMA_N pins.
 bool_t rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in,

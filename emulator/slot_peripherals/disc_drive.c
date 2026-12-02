@@ -707,3 +707,24 @@ void disc_drive_init( void )
 
 	timer_Stop( &disc_led_timer );
 }
+
+static bool_t disk_ii_access(void *context, const slot_bus_cycle_t *cycle, uint8_t *data_out)
+{
+    (void)context;
+    if (!cycle->valid) return FALSE;
+
+    // The card decodes its wired slot number from the original CPU address.
+    if (!cycle->devsel_n && (cycle->address & 0x00F0) == 0x00E0) {
+        const uint8_t data = disc_io_access((uint8_t)cycle->address, cycle->data,
+                                            !cycle->is_read);
+        if (cycle->is_read) *data_out = data;
+        return cycle->is_read;
+    }
+    if (!cycle->iosel_n && (cycle->address & 0x0700) == 0x0600 && cycle->is_read) {
+        *data_out = disc_rom_access((uint8_t)cycle->address);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+const slot_bus_device_t disk_ii_slot = {NULL, disk_ii_access, disc_process};

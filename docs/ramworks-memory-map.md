@@ -20,7 +20,7 @@ The physical wiring is:
 | Flash `A7..A0` | CPU address `A7..A0` directly |
 | Flash `A16` | Tied low on the board; no CPLD bank output reaches it |
 
-Apple ROM remains at its CPU-relative physical offsets. Slot IOSEL uses `slot * 0x1000 + A7..A0`; IOSTB uses `slot * 0x1000 + A11..A0`. During flash reads, translation holds `MEM_ADDR_OUT[18:16]` low, so the reserved upper 64 KiB of the exported 128 KiB image is inaccessible. `ROM_EN_N` is the flash chip enable; the shared `BUS_RD_N` is its read strobe. IOSEL, IOSTB and C6XX remain exposed for the external bus interface and do not select the flash model.
+Apple ROM remains at its CPU-relative physical offsets. In integrated mode, slot IOSEL uses `slot * 0x1000 + A7..A0` and IOSTB uses `slot * 0x1000 + A11..A0`. During flash reads, translation holds `MEM_ADDR_OUT[18:16]` low, so the reserved upper 64 KiB of the exported 128 KiB image is inaccessible. `ROM_EN_N` is the flash chip enable and `BUS_RD_N` is its shared read strobe. Desktop `IOSEL_N`, `IOSTB_N`, and `DEVSEL_N` select external cards using raw CPU address lines. [Peripheral ownership](peripheral-ownership.md)
 
 ## 512 KiB SRAM and `$C073`
 
@@ -42,8 +42,8 @@ Existing Apple IIe selection remains in force. `RAMRD` controls AUX reads, `RAMW
 
 Applied Engineering's [RamWorks III and RamWorks basic User's Manual v1.41](https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Apple%20IIe/AE%20RamWorks/Manuals/AE%20RamWorks%20III%20and%20RamWorks%20basic%20-%20User's%20Manual%20v1.41.pdf), chapter 7, describes the write-only bank register at `$C073`. Its memory-discovery routine writes candidate bank identifiers and their complements, then reads them back to discard aliases. The consolidated regression reproduces that pattern across candidates `$00..$7F`; it derives the seven unique AUX banks from readback instead of embedding expected candidate IDs. A MAIN zero-page sentinel verifies that the scan leaves MAIN untouched.
 
-The manual also states that writing the bank register triggers the paddle strobe and recommends waiting at least 3 ms before reading paddles. RTL asserts the existing active-low `PDL_STROBE_N` on writes to `$C073`. `$C070` continues to assert it on the existing address access, while reads of `$C073` do not strobe. Both paths use the existing paddle block and timing constants; no paddle timer change is part of this ticket.
+The manual also states that writing the bank register triggers the paddle strobe and recommends waiting at least 3 ms before reading paddles. Qualified writes to `$C073` and accesses to `$C070` assert the internal active-low paddle strobe. Read paddle status at `$C064–$C067`.
 
 ## Video observation
 
-The C video mirror observes physical MAIN (bank 0) and standard AUX0 (bank 1) only. CPU writes to AUX banks 1–6 remain in SRAM and do not change the display mirror. This preserves text/hires observation while extended memory is selected. FPGA video and future A2VGA observation remain outside this ticket.
+The C video mirror observes the original CPU bus and maintains its own soft switches and `$C073` selector. It shadows MAIN and AUX0 writes, including the logical AUX0 alias, in both modes. The CPLD handles physical SRAM translation independently.

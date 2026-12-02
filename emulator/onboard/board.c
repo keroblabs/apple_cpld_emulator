@@ -10,6 +10,7 @@
 #include "rom_firmware.h"
 #include "iomem_controller.h"
 #include "onboard_transport.h"
+#include "disc_drive.h"
 
 #include "rtl_model.h"
 #include "input_drv.h"
@@ -54,6 +55,7 @@ static timer_data_t benchmark_ms;
 static rtl_access_t rtl_context;
 
 static cpld_data_t cpld_model;
+static const slot_bus_device_t *external_device;
 
 //////////////////////////////////////////////////////////////////////////////////////
 
@@ -96,15 +98,19 @@ static void board_speaker_control( cpld_data_t * cpld )
 }
 #endif
 
-bool_t board_startup( void )
+bool_t board_startup( cpld_mode_t mode, bool_t disk_ii )
 {
+    if (disk_ii && mode != CPLD_MODE_DESKTOP) return FALSE;
     if (!rom_firmware_init()) return FALSE;
 
     memory_controller_init();
 
-    rtl_model_reset();
-    memset( &cpld_model, 0x00, sizeof( cpld_model ) );
-    rtl_model_state_reset( &cpld_model );
+    rtl_model_reset( &cpld_model, mode );
+    external_device = NULL;
+    if (disk_ii) {
+        disc_drive_init();
+        external_device = &disk_ii_slot;
+    }
 
     // connect the RTL co-simulation
     rtl_init_65816( &rtl_context );
@@ -134,6 +140,6 @@ void board_execute( void )
 
     for( int i = 0; i < 5; i++ )
     {
-        board_service_cpu_cycle( &rtl_context, &cpld_model );
+        board_service_cpu_cycle( &rtl_context, &cpld_model, external_device );
     }
 }

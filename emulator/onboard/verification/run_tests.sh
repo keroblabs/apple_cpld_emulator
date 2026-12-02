@@ -9,6 +9,9 @@ build_dir="$(mktemp -d)"
 original_image="$repo_dir/images/harddrive/hdd_01.bin"
 original_hash="$(sha256sum -- "$original_image" | awk '{print $1}')"
 echo "Original HDD image SHA-256 before tests: $original_hash"
+original_disk="$repo_dir/images/discs/solo-flight.dsk"
+disk_hash=""
+disk_root=-
 
 cleanup() {
     local status=$?
@@ -22,6 +25,15 @@ cleanup() {
     if [[ -n "$(git -C "$repo_dir" status --porcelain -- images/harddrive/hdd_01.bin)" ]]; then
         echo "FAIL: original HDD image has a Git worktree or index change" >&2
         status=1
+    fi
+    if [[ -n "$disk_hash" ]]; then
+        local final_disk_hash
+        final_disk_hash="$(sha256sum -- "$original_disk" | awk '{print $1}')"
+        echo "Original Disk II image SHA-256 after tests:  $final_disk_hash"
+        if [[ "$final_disk_hash" != "$disk_hash" ]]; then
+            echo "FAIL: original Disk II image changed during verification" >&2
+            status=1
+        fi
     fi
     rm -rf -- "$build_dir"
     exit "$status"
@@ -101,16 +113,35 @@ done
 fixture_root="$build_dir/hdd-images"
 mkdir -p "$fixture_root/harddrive"
 cp --reflink=auto -- "$original_image" "$fixture_root/harddrive/hdd_01.bin"
+if [[ -r "$original_disk" ]]; then
+    disk_hash="$(sha256sum -- "$original_disk" | awk '{print $1}')"
+    echo "Original Disk II image SHA-256 before tests: $disk_hash"
+    disk_root="$build_dir/disk-ii"
+    mkdir -p "$disk_root/discs"
+    cp --reflink=auto -- "$original_disk" "$disk_root/discs/solo-flight.dsk"
+fi
 
 "$verilator" --cc --exe --build -j 2 -Wall -Wno-UNUSEDPARAM --pins-inout-enables \
     -D_DEBUG_GPIO -DEXTERNAL_CPU -DVERILATOR_RUN -DEXTERNAL_MEMORY \
     --top-module cpld_top --Mdir "$build_dir/cpld_top" "-I$rtl_single" \
     -CFLAGS "${headers[*]} -DFILESYS_DRV_TEST -DIOMEM_CONTROLLER_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000" \
     -LDFLAGS "$build_dir/memory_controller.o $build_dir/mmu_controller.o $build_dir/sw_switch.o $build_dir/rom_backing.o $build_dir/rom_firmware.o $build_dir/iomem_controller.o $build_dir/spi_controller.o $build_dir/harddrive_controller.o $build_dir/keyboard_controller.o $build_dir/board_service.o $build_dir/onboard_transport.o $build_dir/filesys_drv.o $build_dir/disc_drive.o $build_dir/rtl_cpu_65816.o $build_dir/disasm_816.o ${xa_objects[*]}" \
-    "${rtl_files[@]}" "$tests_dir/test_input_driver.cpp" "$tests_dir/test_rom_bus.cpp" "$tests_dir/test_iomem_hdd.cpp" "$tests_dir/test_slot7_firmware.cpp" \
+    "${rtl_files[@]}" "$tests_dir/test_input_driver.cpp" "$tests_dir/test_rom_bus.cpp" \
+    "$tests_dir/test_external_peripherals.cpp" \
+    "$tests_dir/test_peripheral_pins.cpp" "$tests_dir/test_iomem_hdd.cpp" "$tests_dir/test_slot7_firmware.cpp" \
     "$cpld/rtl_model.cpp" "$cpld/rtl_interface.cpp" "$cpld/rtl_cpu_bus.cpp" \
     "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
 
 printf 'Consolidated single-interface cpld_top integration (MEM_ADDR_OUT A18..A8)\n'
-"$build_dir/cpld_top/Vcpld_top" "$build_dir/bus-default.bin" "$fixture_root" "$original_image"
+status=0
+"$build_dir/cpld_top/Vcpld_top" "$build_dir/bus-default.bin" || status=1
+"$build_dir/cpld_top/Vcpld_top" --integrated-cpu "$fixture_root" "$original_image" || status=1
+"$build_dir/cpld_top/Vcpld_top" --desktop-cpu basic || status=1
+"$build_dir/cpld_top/Vcpld_top" --desktop-cpu card || status=1
+if [[ "$disk_root" == - ]]; then
+    echo "Desktop Disk II bootstrap/read NOT TESTED (no local disk image)"
+else
+    "$build_dir/cpld_top/Vcpld_top" --desktop-cpu "$disk_root" || status=1
+fi
 verify_image "$build_dir/bus-default.bin"
+exit "$status"

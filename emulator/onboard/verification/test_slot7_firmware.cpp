@@ -11,6 +11,8 @@
 #include <sys/stat.h>
 #include <vector>
 
+#include "disc_drive.h"
+#include "external_card_fixture.h"
 #include "filesys_drv.h"
 #include "iomem_controller.h"
 #include "keyboard_controller.h"
@@ -222,9 +224,11 @@ static size_t find_prompt_row(const std::vector<std::string> &rows)
     return rows.size();
 }
 
-static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld);
+static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld,
+                     const slot_bus_device_t *external = nullptr);
 
-static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry)
+static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry,
+                     cpld_mode_t mode = CPLD_MODE_INTEGRATED)
 {
     test_keyboard_type(nullptr);
     test_cpu_c0f1_writes = 0;
@@ -235,12 +239,10 @@ static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry)
     test_cpu_fault_cycle = 0;
     test_cpu_fault_mode = CPU_FAULT_NONE;
     test_cpu_fault_active = false;
-    rtl_model_reset();
     std::memset(&cpu, 0, sizeof(cpu));
-    std::memset(&cpld, 0, sizeof(cpld));
-    rtl_model_state_reset(&cpld);
+    rtl_model_reset(&cpld, mode);
     if (!onboard_transport_startup(&cpld)) {
-        check(false, "production SPI/IOMEM/HDD startup succeeds before CPU execution");
+        check(false, "production controller startup completes before CPU execution");
     }
     mmu_controller_init();
 
@@ -256,17 +258,18 @@ static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry)
     cpu.regs.pc = entry;
 }
 
-static void cpu_init_reset(rtl_access_t &cpu, cpld_data_t &cpld)
+static void cpu_init_reset(rtl_access_t &cpu, cpld_data_t &cpld,
+                           cpld_mode_t mode = CPLD_MODE_INTEGRATED)
 {
     // Use the production CPU reset microsequence and the Apple ROM reset
     // vector instead of jumping directly into a peripheral entry point.
-    cpu_init(cpu, cpld, 0x0000);
+    cpu_init(cpu, cpld, 0x0000, mode);
     cpu.exec_state = Exec_State_Reset;
 }
 
-static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld)
+static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld, const slot_bus_device_t *external)
 {
-    board_service_cpu_cycle(&cpu, &cpld);
+    board_service_cpu_cycle(&cpu, &cpld, external);
     const bool c0f1_write = cpld.MMU.cpu_address == 0xC0F1 && !cpld.MMU.cpu_rw;
     const bool c0f2_read = cpld.MMU.cpu_address == 0xC0F2 && cpld.MMU.cpu_rw;
     if (c0f1_write && !test_last_c0f1_write) {
@@ -301,6 +304,39 @@ static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld)
         keyboard_controller_process();
     }
     return cpu.cpu_halt == CPU_HALT_NONE;
+}
+
+static bool open_basic_from_prodos_selector(rtl_access_t &cpu, cpld_data_t &cpld)
+{
+    // The supplied volume lists PRODOS first and BASIC second. Use the
+    // selector's ordinary Down and Return keys to enter the BASIC directory.
+    test_keyboard_type("\x0A\r");
+    bool opened_directory = false;
+    for (unsigned step = 0; step < 1000000 && cpu_step(cpu, cpld); ++step) {
+        if ((step & 0x7F) != 0 || test_keyboard_pending()) continue;
+        const auto rows = screen_rows();
+        if (rows_contain_text(rows, "/HDD/BASIC/") && rows_contain_text(rows, "BASIC.SYSTEM")) {
+            opened_directory = true;
+            break;
+        }
+    }
+    check(opened_directory, "ProDOS selector opens /HDD/BASIC/ using Down and Return");
+    if (opened_directory) {
+        test_keyboard_type("\r"); // BASIC.SYSTEM is the first runnable file.
+        for (unsigned step = 0; step < 5000000 && cpu_step(cpu, cpld); ++step) {
+            if ((step & 0x7F) == 0 && !test_keyboard_pending()) {
+                const auto rows = screen_rows();
+                if (find_prompt_row(rows) < rows.size()) return true;
+            }
+        }
+    }
+    const auto rows = screen_rows();
+    for (size_t row = 0; row < rows.size(); ++row) {
+        if (rows[row].find_first_not_of(' ') != std::string::npos) {
+            std::printf("ProDOS BASIC selection row %02zu [%s]\n", row, rows[row].c_str());
+        }
+    }
+    return false;
 }
 
 static void cpu_select_entry(rtl_access_t &cpu, uint16_t entry)
@@ -546,9 +582,7 @@ static bool run_xa_file_output_tests(const std::string &fixture_root,
 
 static bool reset_mailbox_without_transport_recovery(cpld_data_t &cpld)
 {
-    rtl_model_reset();
-    std::memset(&cpld, 0, sizeof(cpld));
-    rtl_model_state_reset(&cpld);
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
     spi_controller_init();
     return iomem_controller_is_faulted() != FALSE;
 }
@@ -928,11 +962,8 @@ static void verify_cpu_driver_diagnostic(rtl_access_t &cpu, cpld_data_t &cpld,
           "controlled write leaves the adjacent block unchanged");
 }
 
-int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
-                             const char *fixture_root,
-                             const char *original_image)
+int run_slot7_firmware_tests(const char *fixture_root, const char *original_image)
 {
-    (void)shared_cpld;
     checks = 0;
     failures = 0;
     if (fixture_root == nullptr || original_image == nullptr) return 1;
@@ -1333,6 +1364,10 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
             }
             if (!cpu_step(cpu, cpld)) break;
         }
+        if (cold_start_selector_ready) {
+            prodos_prompt = open_basic_from_prodos_selector(cpu, cpld);
+            check(prodos_prompt, "BASIC.SYSTEM launched from the supplied ProDOS selector");
+        }
         if (prodos_prefix_prompt && !prodos_prompt) {
             // This source image keeps BASIC.SYSTEM under /BASIC. Select that
             // prefix through the Apple keyboard data/strobe registers.
@@ -1421,7 +1456,11 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
                   "CATALOG produced a changed post-command BASIC.SYSTEM directory row");
             check(fresh_prompt_after_directory,
                   "the ProDOS prompt execution loop resumed after the fresh directory result");
-            if (!catalog_readback) {
+            if (catalog_readback) {
+                std::printf("Integrated CATALOG /HDD/BASIC read %zu keys, listed [%s], and returned to the prompt\n",
+                            test_input_driver_read_count(),
+                            final_catalog_screen[final_directory_row].c_str());
+            } else {
                 std::printf("CATALOG screen detail: echo=%u entry=%u prompt=%u keys_read=%llu pending=%u PC=$%04X\n",
                             command_echo ? 1u : 0u, fresh_directory_entry ? 1u : 0u,
                             fresh_prompt_after_directory ? 1u : 0u,
@@ -1439,12 +1478,6 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
 
     check(cold_start_selector_ready || prodos_prefix_prompt || prodos_prompt,
           "fresh Apple reset reaches a ProDOS startup selector or interactive prompt without Monitor intervention");
-    if (cold_start_selector_ready) {
-        const auto rows = screen_rows();
-        check(rows_contain_text(rows, "/HDD/") &&
-              rows_contain_text(rows, "RETURN: Select"),
-              "fresh slot-7 boot presents the hard-drive's configured ProDOS startup selector");
-    }
     check(prodos_prefix_prompt || cold_start_selector_ready,
           "actual ProDOS startup presents its image-configured prefix prompt or cold-start selector");
     if (prodos_prefix_prompt || prodos_prompt) {
@@ -1497,7 +1530,9 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
     }
     if (catalog_readback) {
         check(pr7_block_matches,
-              "normal monitor PR#7 boot transfers the complete block 0 from the disposable image");
+              "typed BASIC PR#7 transfers the complete block 0 from the disposable image");
+        std::printf("Integrated typed PR#7 slot entry=%u block-0 match=%u X=$%02X\n",
+                    pr7_entered_slot, pr7_block_matches, cpu.regs.x.b);
     }
 
     if (pr7_booted_sector) {
@@ -1630,5 +1665,212 @@ int run_slot7_firmware_tests(cpld_data_t *shared_cpld,
           "warm PR#7 after a faulted cold start keeps the lock without another opcode");
 
     std::printf("Slot 7 firmware CPU/RTL: %u checks, %u failures\n", checks, failures);
+    return static_cast<int>(failures);
+}
+
+static bool boot_desktop_basic(rtl_access_t &cpu, cpld_data_t &cpld,
+                               const slot_bus_device_t &external, bool &spi_idle)
+{
+    memory_controller_init();
+    cpu_init_reset(cpu, cpld, CPLD_MODE_DESKTOP);
+    spi_idle = true;
+    for (unsigned step = 0; step < 500000; ++step) {
+        if (!cpu_step(cpu, cpld, &external)) break;
+        spi_idle = spi_idle && !cpld.IOU.spi_pending &&
+                   cpld.IOU.spi_slave_state == SPI_SLAVE_STATE_IDLE;
+        if ((step & 0x7F) == 0) {
+            const auto rows = screen_rows();
+            if (find_prompt_row(rows) < rows.size()) return true;
+        }
+    }
+    std::printf("Desktop BASIC boot stopped at PC=$%04X after %llu cycles\n",
+                cpu.regs.pc, (unsigned long long)cpu.cpu_cycles);
+    return false;
+}
+
+static bool rtl_80_columns(cpld_data_t &cpld)
+{
+    rtl_model_iterate(0xC01F, TRUE, 0, &cpld.MMU, &cpld.IOU);
+    return (cpld.IOU.data_bus & 0x80) != 0;
+}
+
+static void test_desktop_basic(rtl_access_t &cpu, cpld_data_t &cpld)
+{
+    ExternalCardBusFixture a2vga{};
+    const auto device = a2vga.device();
+    bool spi_idle;
+    const bool basic = boot_desktop_basic(cpu, cpld, device, spi_idle);
+    check(basic, "desktop Apple reset reaches ROM BASIC with no general-purpose cards installed");
+    check(spi_idle, "desktop board boot never queues an IOMEM poll or mailbox SPI frame");
+    check(!rtl_80_columns(cpld) && !mmu_controller_read_sw_switch(SW_80COL),
+          "Apple BASIC starts with 40 columns in the IOU and independent video observer");
+
+    const char print[] = "PRINT 6*7\r";
+    test_keyboard_type(print);
+    bool printed = false;
+    for (unsigned step = 0; step < 500000 && cpu_step(cpu, cpld, &device); ++step) {
+        if ((step & 0x7F) != 0 || test_keyboard_pending()) continue;
+        const auto rows = screen_rows();
+        const auto prompt = find_prompt_row(rows);
+        for (size_t row = 1; row < prompt && prompt < rows.size(); ++row) {
+            if (rows[row - 1].find("]PRINT 6*7") != std::string::npos &&
+                rows[row].find("42") != std::string::npos) {
+                printed = true;
+                break;
+            }
+        }
+        if (printed) break;
+    }
+    check(printed && test_input_driver_read_count() == sizeof(print) - 1,
+          "typed PRINT 6*7 renders 42 and a new prompt through the real keyboard path");
+    if (!printed) {
+        const auto rows = screen_rows();
+        for (size_t row = 0; row < rows.size(); ++row) {
+            if (rows[row].find_first_not_of(' ') != std::string::npos) {
+                std::printf("Desktop PRINT row %02zu [%s]\n", row, rows[row].c_str());
+            }
+        }
+    }
+
+    const char pr3[] = "PR#3\r";
+    test_keyboard_type(pr3);
+    bool apple_c3 = false;
+    bool apple_c8 = false;
+    for (unsigned step = 0; step < 500000 && cpu_step(cpu, cpld, &device); ++step) {
+        const auto &bus = cpld.MMU;
+        if (bus.bus_rd_n == 0 && bus.rom_en_n == 0 && bus.mem_address == bus.cpu_address) {
+            apple_c3 |= bus.cpu_address >= 0xC300 && bus.cpu_address <= 0xC3FF;
+            apple_c8 |= bus.cpu_address >= 0xC800 && bus.cpu_address <= 0xCFFF;
+        }
+        if (apple_c3 && apple_c8 && mmu_controller_read_sw_switch(SW_80COL) &&
+            !test_keyboard_pending()) break;
+    }
+    const bool eighty = rtl_80_columns(cpld) && mmu_controller_read_sw_switch(SW_80COL);
+    check(apple_c3 && apple_c8 && eighty && test_input_driver_read_count() == sizeof(pr3) - 1,
+          "typed PR#3 executes the internal C3/C8 firmware and enables 80-column mode");
+    std::printf("Desktop BASIC %s, PRINT 6*7 %s, PR#3 C3=%u C8=%u 80COL=%u\n",
+                basic ? "prompt reached" : "prompt missing", printed ? "returned 42" : "missing result",
+                apple_c3, apple_c8, eighty);
+}
+
+static void test_desktop_card_diagnostic(rtl_access_t &cpu, cpld_data_t &cpld)
+{
+    ExternalCardBusFixture bus{4};
+    const auto device = bus.device();
+    auto &card = bus.card(4);
+    const uint8_t entry[] = {
+        0xA9, 0xA5,        // LDA #$A5
+        0x8D, 0xC5, 0xC0,  // STA $C0C5 (slot 4 DEVSEL)
+        0xAD, 0xC5, 0xC0,  // LDA $C0C5
+        0x8D, 0x00, 0x60,  // STA $6000
+        0x4C, 0x00, 0xC8   // JMP $C800 (slot 4 IOSTB)
+    };
+    const uint8_t expansion[] = {
+        0xA9, 0x5A,        // LDA #$5A
+        0x8D, 0x01, 0x60,  // STA $6001
+        0x60               // RTS to BASIC
+    };
+    std::copy(std::begin(entry), std::end(entry), card.slot_rom.begin());
+    std::copy(std::begin(expansion), std::end(expansion), card.expansion_rom.begin());
+    bool spi_idle;
+    const bool basic = boot_desktop_basic(cpu, cpld, device, spi_idle);
+    check(basic && rom_backing_read(0x4000, nullptr) != entry[0],
+          "diagnostic starts in BASIC with a slot-4 ROM independent of onboard flash");
+
+    const unsigned entries_before = card.slot_entries;
+    const unsigned expansion_before = card.expansion_reads;
+    const char call[] = "CALL -15360\r"; // $C400
+    test_keyboard_type(call);
+    bool returned = false;
+    for (unsigned step = 0; step < 500000 && cpu_step(cpu, cpld, &device); ++step) {
+        if ((step & 0x7F) != 0 || test_keyboard_pending() || ram_read(0x6001) != 0x5A) continue;
+        const auto rows = screen_rows();
+        if (find_prompt_row(rows) < rows.size()) {
+            returned = true;
+            break;
+        }
+    }
+    check(returned && test_input_driver_read_count() == sizeof(call) - 1,
+          "typed BASIC CALL executes card ROM and returns to BASIC");
+    check(ram_read(0x6000) == 0xA5 && ram_read(0x6001) == 0x5A && card.io.bytes[5] == 0xA5,
+          "external register readback and expansion program produce the two RAM sentinels");
+    check(card.slot_entries > entries_before && card.expansion_reads > expansion_before &&
+          card.io.reads == 1 && card.io.writes == 1,
+          "CPU diagnostic has card-local IOSEL and IOSTB fetches and one DEVSEL read/write pair");
+    std::printf("Desktop slot 4 CALL ROM fetches=%u IOSTB reads=%u DEVSEL reads=%u writes=%u RAM=%02X/%02X\n",
+                card.slot_entries - entries_before, card.expansion_reads - expansion_before,
+                card.io.reads, card.io.writes, ram_read(0x6000), ram_read(0x6001));
+}
+
+static void test_desktop_disk_ii(rtl_access_t &cpu, cpld_data_t &cpld, const char *disk_root)
+{
+    std::array<uint8_t, 256> boot_sector;
+    const std::string path = std::string(disk_root) + "/discs/solo-flight.dsk";
+    const bool media_ready = read_bytes(path, 0, boot_sector.data(), boot_sector.size()) &&
+                             filesys_drv_test_set_root(disk_root);
+    check(media_ready, "desktop Disk II fixture uses an isolated media copy");
+    if (!media_ready) return;
+
+    memory_controller_init();
+    disc_drive_init();
+    cpu_init_reset(cpu, cpld, CPLD_MODE_DESKTOP);
+    struct DiskReads {
+        unsigned rom = 0;
+        unsigned track = 0;
+    } reads;
+    const slot_bus_device_t device{
+        &reads,
+        [](void *context, const slot_bus_cycle_t *cycle, uint8_t *data_out) -> bool_t {
+            auto &reads = *static_cast<DiskReads *>(context);
+            const bool_t drives = disk_ii_slot.access(disk_ii_slot.context, cycle, data_out);
+            if (drives && !cycle->iosel_n) ++reads.rom;
+            if (drives && !cycle->devsel_n && cycle->address == 0xC0EC) ++reads.track;
+            return drives;
+        },
+        disk_ii_slot.tick
+    };
+    bool entered_slot6 = false;
+    bool booted = false;
+    for (unsigned step = 0; step < 8000000; ++step) {
+        if (cpu.exec_state == Exec_State_Fetch) {
+            entered_slot6 |= cpu.regs.pc == 0xC600;
+            if (cpu.regs.pc == 0x0801) {
+                booted = true;
+                break;
+            }
+        }
+        if (!cpu_step(cpu, cpld, &device)) break;
+    }
+    bool matches = booted;
+    for (unsigned offset = 0; offset < boot_sector.size() && matches; ++offset) {
+        matches = ram_read(0x0800 + offset) == boot_sector[offset];
+    }
+    check(entered_slot6 && booted && cpu.regs.x.b == 0x60 && reads.rom != 0 && reads.track != 0,
+          "desktop cold boot enters the real Disk II card ROM and reads through slot-6 DEVSEL");
+    check(matches, "external Disk II loads all 256 original sector bytes before entering $0801");
+    std::printf("Desktop Disk II C600=%u 0801=%u ROM reads=%u track reads=%u sector=%s X=$%02X last PC=$%04X\n",
+                entered_slot6, booted, reads.rom, reads.track, matches ? "match" : "mismatch",
+                cpu.regs.x.b, cpu.regs.pc);
+}
+
+int run_desktop_cpu_test(const char *scenario)
+{
+    checks = 0;
+    failures = 0;
+    cpld_data_t cpld{};
+    rtl_access_t cpu{};
+    const bool firmware = rom_firmware_init() != FALSE;
+    check(firmware, "desktop verification loads the normal onboard ROM image");
+    if (firmware) {
+        if (std::strcmp(scenario, "basic") == 0) {
+            test_desktop_basic(cpu, cpld);
+        } else if (std::strcmp(scenario, "card") == 0) {
+            test_desktop_card_diagnostic(cpu, cpld);
+        } else {
+            test_desktop_disk_ii(cpu, cpld, scenario);
+        }
+    }
+    std::printf("Desktop M07 %s CPU: %u checks, %u failures\n",
+                scenario[0] == '/' ? "Disk II" : scenario, checks, failures);
     return static_cast<int>(failures);
 }

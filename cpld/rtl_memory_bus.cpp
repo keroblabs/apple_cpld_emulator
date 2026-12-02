@@ -89,6 +89,8 @@ void memory_bus_reset( cpld_model_t *context )
     mmu->IOSEL_N = TRUE;
     mmu->IOSTB_N = TRUE;
     mmu->DEVSEL_N = TRUE;
+    context->iou->c0bx_n = TRUE;
+    context->iou->data_en_n = TRUE;
     mmu->rom_en_n = TRUE;
     mmu->ram_en_n = TRUE;
     mmu->bus_rd_n = TRUE;

@@ -10,9 +10,11 @@ bool_t onboard_transport_startup(cpld_data_t *cpld)
     if (cpld == NULL) return FALSE;
 
     spi_controller_init();
+    // Discard the previous transport state. Only integrated mode registers
+    // HDD commands and advances the IOMEM service loop.
     iomem_controller_init();
     keyboard_controller_init();
-    if (!harddrive_controller_init()) return FALSE;
+    if (cpld->mode == CPLD_MODE_INTEGRATED && !harddrive_controller_init()) return FALSE;
 
     // Match the reset pins and mailbox state established by board_startup.
     cpld->IOU.C0XX_N = TRUE;

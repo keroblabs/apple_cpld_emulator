@@ -20,7 +20,6 @@ void cpu_bus_process( cpld_model_t *context )
 
     rtl->ADDR = mmu->cpu_address;
     rtl->CPU_RW = mmu->cpu_rw;
-    rtl->MODE_SEL = TRUE;
 
     // Verilator splits the bidirectional DATA net into input, output and
     // enable signals. Preserve the established bus-direction convention.

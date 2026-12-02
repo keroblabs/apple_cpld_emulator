@@ -1,0 +1,35 @@
+# Integrated and desktop peripheral ownership
+
+Set `MODE_SEL` before reset and keep the board strap stable during operation. High selects integrated mode. Low selects desktop mode. The same CPLD image, SRAM map, and 128 KiB ROM export support both configurations.
+
+| Address | Integrated | Desktop |
+| --- | --- | --- |
+| `$C000–C08F`, `$0000–BFFF`, `$D000–FFFF` | Core Apple IIe IOU, memory and firmware | Core Apple IIe IOU, memory and firmware |
+| `$C090–C0AF`, `$C0C0–C0EF` | Expansion I/O idle | Generic `DEVSEL_N` for slots 1, 2, 4, 5, and 6 |
+| `$C0B0–C0BF` | Dedicated `C0BX_N` for A2VGA | Dedicated `C0BX_N` for A2VGA |
+| `$C0F0–C0FF` | IOMEM mailbox | Generic `DEVSEL_N` for slot 7 |
+| `$C100–C7FF` with Apple ROM mapped | Apple flash reads | Apple flash reads |
+| `$C100–C2FF`, `$C400–C7FF` with card ROM mapped | Onboard slot flash reads | Generic `IOSEL_N` |
+| `$C300–C3FF` with card ROM mapped | Onboard slot-3 flash reads | Reserved slot with no logical responder |
+| `$C800–CFFF` with Apple ROM mapped | Apple flash reads | Apple flash reads |
+| `$C800–CFFF` with card ROM mapped | Onboard slot flash reads while a slot owns the window | Generic `IOSTB_N`, including cycles with no card owner |
+
+The active expansion outputs are `DEVSEL_N`, `IOSEL_N`, `IOSTB_N`, and `C0BX_N`. `C0EX_N`, `C6XX_N`, and the external paddle-strobe output were reclaimed. `PDL_STROBE_n` is internal. `DATA_EN_N`, `RAM_EN_N`, `ROM_EN_N`, `BUS_RD_N`, `BUS_WR_N`, and `MEM_ADDR_OUT[18:8]` remain package signals. CPU `A7..A0` wire directly to memory. The independent video observer receives the original CPU bus and observes `$C073` itself.
+
+External selects assert during high `PHI_0` with `RESET` released (high) and `DMA_N` granted (high). The CPU presents address and R/W before the rising edge and holds the transfer through the falling edge. Cards identify their slot from raw `A6..A4` on `DEVSEL_N` or `A10..A8` on `IOSEL_N`. Both reads and writes can assert a select. External cards use raw CPU R/W and `PHIO_0`, while `BUS_RD_N` and `BUS_WR_N` qualify onboard memory only. Memory chip enables can remain address-decoded outside the transfer phase. Flash accepts CPU reads only. Board-level setup, hold, and select skew require measurement with the actual parts and layout.
+
+## C800 ownership and Apple ROM
+
+`INTCXROM` (`$C006/$C007`) maps Apple ROM over both Cx windows with priority over peripheral mapping. With `INTCXROM` off and `SLOTC3ROM` off (`$C00A`), a C3 access maps Apple ROM at C3 and makes C3 the current slot for C800. Both CPU directions select the mapping. The two ROM switches require a CPU-granted write. Internal mapping suppresses external Cx selects even on writes.
+
+The CPLD retains the accepted HW-0007 rule that the last granted Cnxx access determines the slot index, even during an internal override. A later Cnxx access replaces it. `SLOTC3ROM` changes the C800 mapping immediately if the last slot was 3. CFFF uses the current mapping for the transfer and clears the index at the falling edge. Reset clears the index and a denied DMA cycle leaves it alone. The legacy C00x soft-switch latches can retain their values on a raw reset. Apple firmware and directed tests set them through the ordinary soft-switch addresses. The Cnxx/CFFF sequence follows the legacy rule shown in figure 8-1. [Inside the Apple //e, chapter 8](https://vintageapple.org/apple_ii/pdf/Inside_The_Apple_IIe_1985.pdf#page=293)
+
+Desktop cards latch expansion ownership from their own `IOSEL_N` transaction. `IOSTB_N` qualifies the expansion access, and only a locally enabled card drives the read. Each card observes raw `$CFFF` for release after the transfer, including when Apple ROM owns CFFF, and observes reset for release. Software must use CFFF before selecting a new expansion owner. Generic selects cannot arbitrate simultaneous owners. A peripheral C3 access cannot create a card latch.
+
+## Emulator startup
+
+From the repository root, run `./cmake/build/apple_cpld` for integrated HDD, or `./cmake/build/apple_cpld --desktop` for Apple ROM BASIC with the A2VGA video observer. Add `--disk-ii` to `--desktop` to mount the existing slot-6 Disk II model with `images/discs/solo-flight.dsk`. The card supplies its local Disk II boot ROM and uses the generic selects. `-w IMAGEFILE` exports the same raw ROM image in either mode.
+
+Desktop startup clears transport state and services keyboard and system SPI. CPU `$C0Fx` aliases have no mailbox effects. SPI selectors 0 and 1 return an inert `$FF` payload and leave both mailbox pending bits clear. Selector 5 retains the keyboard status bit. Integrated startup registers and polls the existing HDD transport. Integrated Disk II glue is deferred.
+
+The model tracks logical driver validity for external cycles. Physical `DATA` is still driven by the CPLD on CPU reads. Pin placement, external electrical connection, arbitration, and CDC qualification remain hardware work. Keep external physical cards disconnected until the bus-drive work is complete.

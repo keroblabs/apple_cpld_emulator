@@ -2,6 +2,7 @@
 // soft switches and memory controller used by the board.
 #include <fstream>
 #include <vector>
+#include <cstring>
 
 #include "apple2rom.h"
 #include "memory_controller.h"
@@ -14,6 +15,7 @@
 #endif
 #include "rtl_model.h"
 #include "rtl_interface.h"
+#include "Vcpld_top___024root.h"
 
 static unsigned checks;
 static unsigned failures;
@@ -30,8 +32,10 @@ struct Trace {
 static Trace last_trace;
 
 int run_iomem_hdd_tests(cpld_data_t *cpld, const char *fixture_root);
-int run_slot7_firmware_tests(cpld_data_t *cpld, const char *fixture_root,
-                             const char *original_image);
+int run_slot7_firmware_tests(const char *fixture_root, const char *original_image);
+int run_desktop_cpu_test(const char *scenario);
+int run_peripheral_pin_tests(cpld_mode_t mode);
+int run_external_peripheral_tests();
 
 static void trace_rom(uint32_t cpu_addr, uint32_t phys_addr, int rom_en_n,
                       uint8_t data, int out_of_bounds)
@@ -130,7 +134,7 @@ static void test_mmu_peripheral_outputs(cpld_data_t &cpld)
     }
 }
 
-static void test_spi_mailbox_and_keyboard(cpld_data_t &cpld)
+static void test_spi_mailbox(cpld_data_t &cpld)
 {
     access(cpld, 0xC0F1, false, 0xB6);
     check(access(cpld, 0xC0F1) == 0x80,
@@ -148,10 +152,14 @@ static void test_spi_mailbox_and_keyboard(cpld_data_t &cpld)
           "Apple $C0F2 reads the byte posted by SPI selector 1");
     check(access(cpld, 0xC0F3) == 0,
           "Apple $C0F2 read clears the read-pending bit");
+}
 
+static void test_system_spi(cpld_data_t &cpld)
+{
     spi_exchange(cpld, 2, 0x55, true);
     check(access(cpld, 0xC000) == 0xD5,
           "SPI selector 2 publishes the seven-bit keyboard value and pending flag");
+    check(access(cpld, 0xC010) == 0x80, "C010 exposes the pending keyboard strobe bit");
     const uint16_t status = spi_exchange(cpld, 5, 0);
     check((((status >> 8) & 0x1F) & (1 << 2)) != 0,
           "selector 5 reports the keyboard pending status bit");
@@ -161,14 +169,108 @@ static void test_spi_mailbox_and_keyboard(cpld_data_t &cpld)
     const uint16_t cleared = spi_exchange(cpld, 5, 0);
     check((((cleared >> 8) & 0x1F) & (1 << 2)) == 0,
           "selector 5 reports keyboard pending cleared");
+
+    for (uint8_t buttons : {0x05, 0x02}) {
+        spi_exchange(cpld, 8, buttons);
+        for (unsigned bit = 0; bit < 3; ++bit) {
+            check(access(cpld, 0xC061 + bit) == ((buttons & (1 << bit)) ? 0x80 : 0),
+                  "controller buttons appear at C061–C063");
+        }
+    }
+    p_model->CAS_IN = 1;
+    check(access(cpld, 0xC060) == 0x80, "cassette input reaches C060");
+    p_model->CAS_IN = 0;
+    check(access(cpld, 0xC060) == 0, "cassette input low clears C060 status");
+
+    spi_exchange(cpld, 3, 2);
+    spi_exchange(cpld, 4, 6);
+    spi_exchange(cpld, 6, 15);
+    spi_exchange(cpld, 7, 45);
+    access(cpld, 0xC070);
+    auto paddle_mask = [&]() {
+        unsigned mask = 0;
+        for (unsigned i = 0; i < 4; ++i) {
+            if (access(cpld, 0xC064 + i) & 0x80) mask |= 1 << i;
+        }
+        return mask;
+    };
+    check(paddle_mask() == 15, "C070 starts all four paddle timers");
+    const unsigned waits[] = {35, 65, 150, 400};
+    for (unsigned i = 0; i < 4; ++i) {
+        for (unsigned cycle = 0; cycle < waits[i]; ++cycle) access(cpld, 0x0200);
+        check(paddle_mask() == (15u & (15u << (i + 1))),
+              "each paddle expires at its independently configured interval");
+    }
 }
 
 static void reset_test_rtl(cpld_data_t &cpld)
 {
-    rtl_model_reset();
-    rtl_model_state_reset(&cpld);
+    rtl_model_reset(&cpld, cpld.mode);
     // Match the board-startup reset lifecycle; video memory is not cleared.
     sw_switch_reset();
+}
+
+static bool mailbox_registers_are_clear()
+{
+    // Observe the Verilated storage directly so disabled readback cannot hide a write.
+    const auto &rtl = *p_model->rootp;
+    return rtl.cpld_top__DOT__iomem_instance__DOT__reg_out_r == 0 &&
+           rtl.cpld_top__DOT__u_spi_iface__DOT__reg_rd_data_int == 0 &&
+           rtl.cpld_top__DOT__iomem_instance__DOT__ff_toggle_wr__DOT__pending_r == 0 &&
+           rtl.cpld_top__DOT__iomem_instance__DOT__ff_toggle_rd__DOT__pending_r == 0;
+}
+
+static void test_mailbox_isolation(cpld_data_t &cpld)
+{
+    const unsigned checks_before = checks;
+    const unsigned failures_before = failures;
+    reset_test_rtl(cpld);
+    if (cpld.mode == CPLD_MODE_DESKTOP) {
+        check(spi_exchange(cpld, 1, 0xFF) == 0xFF && mailbox_registers_are_clear(),
+              "desktop selector 1 has an inert payload and no pending flags");
+        for (uint16_t addr = 0xC0F0; addr <= 0xC0FF; ++addr) {
+            access(cpld, addr, false, 0xFF);
+            check(cpld.IOU.data_en_n && !cpld.MMU.DEVSEL_N && mailbox_registers_are_clear(),
+                  "desktop C0Fx write reaches the external pin only");
+            access(cpld, addr);
+            check(cpld.IOU.data_en_n && !cpld.MMU.DEVSEL_N && mailbox_registers_are_clear(),
+                  "desktop C0Fx read leaves the logical IOU driver idle");
+        }
+        check(spi_exchange(cpld, 5, 0) == 0xFF,
+              "desktop status has no mailbox flags after selector 1 and CPU C0Fx cycles");
+        check(spi_exchange(cpld, 0, 0) == 0xFF && mailbox_registers_are_clear(),
+              "desktop selector 0 returns inert FF without consuming a mailbox byte");
+        check(spi_exchange(cpld, 5, 0) == 0xFF,
+              "desktop status still has no mailbox flags after selector 0");
+    } else {
+        access(cpld, 0xC0F1, false, 0x00);
+        check(spi_exchange(cpld, 0, 0) == 0x100, "integrated mailbox consumes seeded zero");
+        spi_exchange(cpld, 1, 0xA6);
+        p_model->DMA_N = 0;
+        for (uint16_t base : {0xC0F0, 0xC0F4, 0xC0F8, 0xC0FC}) {
+            access(cpld, base + 1, false, 0xFF);
+            check(cpld.IOU.data_en_n, "DMA denial disables integrated mailbox writes including aliases");
+            access(cpld, base + 2);
+            check(cpld.IOU.data_en_n, "DMA denial disables integrated reply reads including aliases");
+            access(cpld, base + 3);
+            check(cpld.IOU.data_en_n, "DMA denial disables integrated status reads including aliases");
+        }
+        p_model->DMA_N = 1;
+        check(spi_exchange(cpld, 0, 0) == 0x200,
+              "denied writes leave the previous zero byte and Apple-write pending clear");
+        check(access(cpld, 0xC0F3) == 0x80 && access(cpld, 0xC0F2) == 0xA6,
+              "denied reads do not consume the pending reply");
+        access(cpld, 0xC0F1, false, 0xFF);
+        spi_exchange(cpld, 1, 0xFF);
+        reset_test_rtl(cpld);
+        check(spi_exchange(cpld, 5, 0) == 0xFF && mailbox_registers_are_clear(),
+              "reset clears both pending flags after integrated traffic");
+        check(spi_exchange(cpld, 0, 0) == 0 && access(cpld, 0xC0F2) == 0,
+              "reset clears both mailbox data registers");
+    }
+    std::printf("%s M06 mailbox isolation: %u checks, %u failures\n",
+                cpld.mode == CPLD_MODE_DESKTOP ? "Desktop" : "Integrated",
+                checks - checks_before, failures - failures_before);
 }
 
 static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
@@ -185,7 +287,6 @@ static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
     rtl->DATA__en = FALSE;
     rtl->DATA = value;
     rtl->eval();
-    const bool paddle_strobe_inactive = rtl->PDL_STROBE_n != 0;
     rtl->PHI_0 = TRUE;
     rtl->eval();
     const bool write_strobe_inactive = rtl->BUS_WR_N != 0;
@@ -196,7 +297,7 @@ static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
     rtl->CPU_RW = TRUE;
     rtl->DATA__en = TRUE;
     rtl->eval();
-    return paddle_strobe_inactive && write_strobe_inactive;
+    return write_strobe_inactive;
 }
 
 static bool paddle_0_is_active(cpld_data_t &cpld)
@@ -215,7 +316,6 @@ static void phase_directed_c073_write(uint8_t early_value, uint8_t valid_value)
     rtl->DATA__en = FALSE;
     rtl->DATA = early_value;
     rtl->eval();
-    const bool paddle_strobe_asserted = rtl->PDL_STROBE_n == 0;
 
     // The W65C02 write data is stale before the active edge. The valid byte
     // arrives after PHI_0 rises and remains present through falling-edge
@@ -231,9 +331,6 @@ static void phase_directed_c073_write(uint8_t early_value, uint8_t valid_value)
     // This helper drives RTL directly for the late-data phase test, then
     // submits the same completed CPU write to the independent observer.
     mmu_controller_access(0xC073, valid_value, FALSE);
-
-    check(paddle_strobe_asserted,
-          "granted C073 write asserts the existing paddle strobe");
 }
 
 static void expect_unselected_iostb(cpld_data_t &cpld, const char *message)
@@ -251,8 +348,6 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
 
     // C070 retains its existing decode and starts the paddle timer.
     (void)access(cpld, 0xC070);
-    check(p_model->PDL_STROBE_n == 0,
-          "C070 asserts the existing active-low paddle strobe");
     check(paddle_0_is_active(cpld),
           "C070 still starts the paddle timer from idle");
 
@@ -261,14 +356,12 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
     // Reads, reset-owned writes and DMA-owned writes cannot trigger the new
     // C073 strobe or start the paddle timer from idle.
     (void)access(cpld, 0xC073);
-    check(p_model->PDL_STROBE_n != 0,
-          "C073 bank-register reads do not trigger the paddle strobe");
     check(!paddle_0_is_active(cpld),
           "C073 reads leave an idle paddle timer idle");
 
     const bool dma_strobes_inactive = drive_unqualified_c073_write(2, false, false);
     check(dma_strobes_inactive,
-          "DMA-owned C073 writes leave paddle and memory write strobes inactive");
+          "DMA-owned C073 writes leave the memory write strobe inactive");
     check(!paddle_0_is_active(cpld),
           "DMA-owned C073 writes do not start the paddle timer from idle");
 
@@ -279,7 +372,7 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
 
     const bool reset_strobes_inactive = drive_unqualified_c073_write(7, true, true);
     check(reset_strobes_inactive,
-          "reset-owned C073 writes leave paddle and memory write strobes inactive");
+          "reset-owned C073 writes leave the memory write strobe inactive");
     check(!paddle_0_is_active(cpld),
           "reset-owned C073 writes do not start the paddle timer from idle");
 
@@ -495,8 +588,7 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
                              0xC058, 0xC05A, 0xC05C, 0xC05E}) {
         (void)access(cpld, address, false);
     }
-    rtl_model_reset();
-    rtl_model_state_reset(&cpld);
+    rtl_model_reset(&cpld, cpld.mode);
     mmu_controller_init();
     memory_controller_init();
 }
@@ -791,7 +883,7 @@ static void test_board_service_video_observer(cpld_data_t &cpld)
     cpu.regs.sp.w = 0x01FF;
     cpu.regs.pc = code_base;
     for (unsigned cycle = 0; cycle < 512; ++cycle) {
-        board_service_cpu_cycle(&cpu, &cpld);
+        board_service_cpu_cycle(&cpu, &cpld, nullptr);
     }
 
     (void)access(cpld, 0xC002, false); // Read the recorded values from MAIN.
@@ -865,88 +957,16 @@ static bool read_export(const char *path, uint8_t *bytes)
     return true;
 }
 
-int main(int argc, char **argv)
+static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t *bytes)
 {
-    if (argc != 4) {
-        fprintf(stderr, "Expected a temporary ROM export path, disposable HDD fixture root, and source HDD image\n");
-        return 1;
-    }
-
-    cpld_data_t cpld{};
-    rtl_model_init();
-    rtl_model_reset();
-    rtl_model_state_reset(&cpld);
-    // Load distinct runtime firmware bytes before the physical ROM is populated.
-    const unsigned offsets[] = {0x000, 0x0FF, 0x100, 0x7FF, 0x800, 0xFFE, 0xFFF};
-    for (unsigned slot : compiled_slots) {
-        uint8_t *buffer = rom_backing_slot_buffer(slot);
-        if (!buffer) {
-            fprintf(stderr, "Missing runtime ROM buffer for slot %u\n", slot);
-            return 1;
-        }
-        for (unsigned i = 0; i < sizeof(offsets) / sizeof(offsets[0]); ++i) {
-            buffer[offsets[i]] = 0x10 * (i + 1) + slot;
-        }
-    }
+    const unsigned checks_before = checks;
+    const unsigned failures_before = failures;
+    rtl_model_reset(&cpld, mode);
     memory_controller_init();
     mmu_controller_init();
-    rom_backing_set_trace(trace_rom);
-
-    static uint8_t bytes[ROM_BACKING_SIZE];
-    if (!read_export(argv[1], bytes)) {
-        return 1;
-    }
+    check(p_model->MODE_SEL == mode, "requested strap is applied at reset");
     test_mmu_peripheral_outputs(cpld);
-    test_spi_mailbox_and_keyboard(cpld);
-    expect_unselected_iostb(cpld,
-                            "ROM_EN_N stays inactive for IOSTB after reset with no owner");
-
-    // Internal slot-3 ROM remains available from the Apple image.
-    expect_apple_rom(cpld, 0xC300);
-    expect_apple_rom(cpld, 0xC800);
-    expect_apple_rom(cpld, 0xCFFF);
-    expect_unselected_iostb(cpld,
-                            "CFFF release disables flash CE for an unowned expansion window");
-    access(cpld, 0xC00B, false);
-    expect_rom(cpld, 0xC300, 0x03000, 0, 0);
-    expect_rom(cpld, 0xC3FF, 0x030FF, 0, 0);
-    expect_rom(cpld, 0xC800, 0x03800, 0, 0);
-    expect_rom(cpld, 0xCFFF, 0x03FFF, 0, 0);
-    expect_unselected_iostb(cpld,
-                            "slot-3 CFFF release disables flash CE for the next C800 cycle");
-
-    // Probe every reachable byte of the six runtime slot fixtures.
-    for (unsigned slot : compiled_slots) {
-        const uint16_t cpu_entry = 0xC000 + slot * 0x100;
-        const uint32_t base = slot * 0x1000;
-        for (uint16_t offset = 0; offset < 0x100; ++offset) {
-            expect_rom(cpld, cpu_entry + offset, base + offset, bytes[base + offset], 0);
-        }
-        for (uint16_t offset = 0; offset < 0x800; ++offset) {
-            const uint32_t phys = base + 0x800 + offset;
-            expect_rom(cpld, 0xC800 + offset, phys, bytes[phys], 0);
-        }
-        expect_unselected_iostb(cpld,
-                                "each slot's CFFF release disables unowned IOSTB flash CE");
-    }
-
-    expect_rom(cpld, 0xC6FF, 0x060FF, bytes[0x060FF], 0);
-    check(!cpld.IOU.iosel_6_n && cpld.MMU.IOSEL_N, "slot 6 uses the dedicated decode");
-    expect_rom(cpld, 0xC800, 0x06800, bytes[0x06800], 0);
-    expect_rom(cpld, 0xC700, 0x07000, bytes[0x07000], 0);
-    expect_rom(cpld, 0xC800, 0x07800, bytes[0x07800], 0);
-    const unsigned before_write = traces;
-    access(cpld, 0xCFFF, false, 0xFF);
-    check(traces == before_write && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
-          "CFFF write releases without a ROM read or memory write strobe");
-    const unsigned before_rom_write = traces;
-    access(cpld, 0xD123, false, 0x55);
-    check(traces == before_rom_write && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
-          "ordinary system-ROM write does not reach flash");
-    expect_unselected_iostb(cpld,
-                            "CFFF write release leaves flash CE inactive without an owner");
-    check(access(cpld, 0xC0EC) == 0xFF && !cpld.IOU.devsel_6_n,
-          "slot-6 I/O reaches the real floppy path and reports no selected medium");
+    test_system_spi(cpld);
 
     // Check the Apple runtime ROM bytes against the same exported file.
     access(cpld, 0xC007, false);
@@ -955,7 +975,6 @@ int main(int argc, char **argv)
     }
     expect_apple_rom(cpld, 0xC800);
     access(cpld, 0xC006, false);
-    expect_rom(cpld, 0xC7FF, 0x070FF, bytes[0x070FF], 0);
     expect_apple_rom(cpld, 0xFFFC);
     expect_apple_rom(cpld, 0xFFFD);
 
@@ -1003,10 +1022,116 @@ int main(int argc, char **argv)
     test_video_observer(cpld);
     test_board_service_video_observer(cpld);
     test_auxiliary_memory(cpld);
+    check(p_model->MODE_SEL == mode, "strap survives CPU, SPI and repeated reset cycles");
+    std::printf("%s M01/M02 strap and common core: %u checks, %u failures\n",
+                mode == CPLD_MODE_DESKTOP ? "Desktop" : "Integrated",
+                checks - checks_before, failures - failures_before);
+}
 
-    failures += run_slot7_firmware_tests(&cpld, argv[2], argv[3]);
-    failures += run_iomem_hdd_tests(&cpld, argv[2]);
+int main(int argc, char **argv)
+{
+    if (argc == 4 && std::strcmp(argv[1], "--integrated-cpu") == 0) {
+        rtl_model_init();
+        cpld_data_t cpld{};
+        const int cpu_failures = run_slot7_firmware_tests(argv[2], argv[3]);
+        return (cpu_failures + run_iomem_hdd_tests(&cpld, argv[2])) != 0;
+    }
+    if (argc == 3 && std::strcmp(argv[1], "--desktop-cpu") == 0) {
+        rtl_model_init();
+        return run_desktop_cpu_test(argv[2]) != 0;
+    }
+    if (argc != 2) {
+        fprintf(stderr, "Expected a temporary ROM export path or a CPU fixture invocation\n");
+        return 1;
+    }
 
-    printf("ROM bus: %u checks, %u failures\n", checks, failures);
+    cpld_data_t cpld{};
+    rtl_model_init();
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    // Load distinct runtime firmware bytes before the physical ROM is populated.
+    const unsigned offsets[] = {0x000, 0x0FF, 0x100, 0x7FF, 0x800, 0xFFE, 0xFFF};
+    for (unsigned slot : compiled_slots) {
+        uint8_t *buffer = rom_backing_slot_buffer(slot);
+        if (!buffer) {
+            fprintf(stderr, "Missing runtime ROM buffer for slot %u\n", slot);
+            return 1;
+        }
+        for (unsigned i = 0; i < sizeof(offsets) / sizeof(offsets[0]); ++i) {
+            buffer[offsets[i]] = 0x10 * (i + 1) + slot;
+        }
+    }
+    memory_controller_init();
+    mmu_controller_init();
+    rom_backing_set_trace(trace_rom);
+
+    static uint8_t bytes[ROM_BACKING_SIZE];
+    if (!read_export(argv[1], bytes)) {
+        return 1;
+    }
+    test_spi_mailbox(cpld);
+    expect_unselected_iostb(cpld,
+                            "ROM_EN_N stays inactive for IOSTB after reset with no owner");
+
+    // Internal slot-3 ROM remains available from the Apple image.
+    expect_apple_rom(cpld, 0xC300);
+    expect_apple_rom(cpld, 0xC800);
+    expect_apple_rom(cpld, 0xCFFF);
+    expect_unselected_iostb(cpld,
+                            "CFFF release disables flash CE for an unowned expansion window");
+    access(cpld, 0xC00B, false);
+    expect_rom(cpld, 0xC300, 0x03000, 0, 0);
+    expect_rom(cpld, 0xC3FF, 0x030FF, 0, 0);
+    expect_rom(cpld, 0xC800, 0x03800, 0, 0);
+    expect_rom(cpld, 0xCFFF, 0x03FFF, 0, 0);
+    expect_unselected_iostb(cpld,
+                            "slot-3 CFFF release disables flash CE for the next C800 cycle");
+
+    // Probe every reachable byte of the six runtime slot fixtures.
+    for (unsigned slot : compiled_slots) {
+        const uint16_t cpu_entry = 0xC000 + slot * 0x100;
+        const uint32_t base = slot * 0x1000;
+        for (uint16_t offset = 0; offset < 0x100; ++offset) {
+            expect_rom(cpld, cpu_entry + offset, base + offset, bytes[base + offset], 0);
+        }
+        for (uint16_t offset = 0; offset < 0x800; ++offset) {
+            const uint32_t phys = base + 0x800 + offset;
+            expect_rom(cpld, 0xC800 + offset, phys, bytes[phys], 0);
+        }
+        expect_unselected_iostb(cpld,
+                                "each slot's CFFF release disables unowned IOSTB flash CE");
+    }
+
+    expect_rom(cpld, 0xC6FF, 0x060FF, bytes[0x060FF], 0);
+    check(cpld.MMU.IOSEL_N, "integrated slot 6 keeps the generic IOSEL inactive");
+    expect_rom(cpld, 0xC800, 0x06800, bytes[0x06800], 0);
+    expect_rom(cpld, 0xC700, 0x07000, bytes[0x07000], 0);
+    expect_rom(cpld, 0xC800, 0x07800, bytes[0x07800], 0);
+    const unsigned before_write = traces;
+    access(cpld, 0xCFFF, false, 0xFF);
+    check(traces == before_write && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
+          "CFFF write releases without a ROM read or memory write strobe");
+    const unsigned before_rom_write = traces;
+    access(cpld, 0xD123, false, 0x55);
+    check(traces == before_rom_write && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
+          "ordinary system-ROM write does not reach flash");
+    expect_unselected_iostb(cpld,
+                            "CFFF write release leaves flash CE inactive without an owner");
+    access(cpld, 0xC0EC);
+    check(cpld.MMU.DEVSEL_N && cpld.IOU.c0bx_n && p_model->DATA_EN_N,
+          "integrated slot-6 I/O has no external select or onboard I/O responder");
+
+    expect_rom(cpld, 0xC7FF, 0x070FF, bytes[0x070FF], 0);
+    std::printf("Integrated legacy ROM and mailbox: %u checks, %u failures\n", checks, failures);
+    test_common_core(cpld, CPLD_MODE_INTEGRATED, bytes);
+    test_mailbox_isolation(cpld);
+    test_common_core(cpld, CPLD_MODE_DESKTOP, bytes);
+    test_mailbox_isolation(cpld);
+
+    failures += run_peripheral_pin_tests(CPLD_MODE_INTEGRATED);
+    failures += run_peripheral_pin_tests(CPLD_MODE_DESKTOP);
+    failures += run_external_peripheral_tests();
+
+    printf("ROM bus and shared core: %u checks; %u failures including the separate pin/fixture suites\n",
+           checks, failures);
     return failures != 0;
 }

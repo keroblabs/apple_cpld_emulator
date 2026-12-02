@@ -11,6 +11,8 @@ Build the tracked rtl_single/cpld_top.v for a MAX II device on devel-rtl.
 The single interface exports physical address bits A18..A8 and uses CPU
 A7..A0 directly. No board pin assignments are made. These builds establish
 logic feasibility, not PCB timing closure or programming approval.
+MODE_SEL selects integrated or desktop ownership. The peripheral outputs
+are DEVSEL_N, IOSEL_N, IOSTB_N, and the dedicated A2VGA select C0BX_N.
 
 Environment:
   RTL_BUILD_HOST   SSH host alias (default devel-rtl)

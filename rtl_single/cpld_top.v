@@ -29,12 +29,9 @@ module cpld_top(
     output          BUS_RD_N,
     output          BUS_WR_N,
 
-    output          DEVSEL_n,
-    output          PDL_STROBE_n,
+    output          DEVSEL_N,
     output          C0BX_N,
-    output          C0EX_N,
-    output          IOSEL_OUT_N,
-    output          C6XX_N,
+    output          IOSEL_N,
     output          IOSTB_N,
 
     output          CAS_OUT,
@@ -78,6 +75,7 @@ wire            KBDSEL_n;
 wire            C01X_N;
 wire            C06X_N;
 wire            C0FX_N;
+wire            PDL_STROBE_n;
 
 wire            PDL0;
 wire            PDL1;
@@ -144,17 +142,17 @@ io_common u_io_common (
     .PHI_0              (PHI_0),
     .CPU_RW             (CPU_RW),
     .DMA_N              (DMA_N),
+    .MODE_SEL           (MODE_SEL),
     .C0XX_N             (C0XX_N),
     .ADDR               (ADDR[7:0]),
 
     .DHIRES_state_n     (DHIRES_state_n),
     .PDL_STROBE_n       (PDL_STROBE_n),
     .KBDSEL_n           (KBDSEL_n),
-    .DEVSEL_n           (DEVSEL_n),
+    .DEVSEL_N           (DEVSEL_N),
     .C01X_N             (C01X_N),
     .C06X_N             (C06X_N),
     .C0BX_N             (C0BX_N),
-    .C0EX_N             (C0EX_N),
     .C0FX_N             (C0FX_N),
 
     .D7_c01x            (D7_c01x),
@@ -233,6 +231,7 @@ iomem_block iomem_instance (
 
 spi_iface u_spi_iface (
     .reset                  (RESET),
+    .integrated_mode        (MODE_SEL),
     .spi_cs                 (spi_cs),
     .spi_clk                (spi_clk),
     .spi_mosi               (spi_mosi),
@@ -287,10 +286,9 @@ mmu_addr u_MMU_addr (
     .BUS_RD_N        (BUS_RD_N),
     .BUS_WR_N        (BUS_WR_N),
 
-    .IOSEL_N         (IOSEL_OUT_N),
+    .IOSEL_N         (IOSEL_N),
     .IOSTB_N         (IOSTB_N),
     .C0XX_N          (C0XX_N),
-    .C6XX_N          (C6XX_N),
 
     .MEM_ADDR_OUT    (MEM_ADDR_OUT)
 );
