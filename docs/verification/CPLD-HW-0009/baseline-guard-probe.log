@@ -1,0 +1,15 @@
+Invalid onboard chip select or strobe at $C123 (RAM_EN_N=0 ROM_EN_N=0 BUS_RD_N=1 BUS_WR_N=1 DATA_EN_N=1 CPU_RW=1)
+Invalid onboard chip select or strobe at $C123 (RAM_EN_N=0 ROM_EN_N=1 BUS_RD_N=1 BUS_WR_N=1 DATA_EN_N=0 CPU_RW=1)
+Invalid onboard chip select or strobe at $C123 (RAM_EN_N=1 ROM_EN_N=0 BUS_RD_N=1 BUS_WR_N=1 DATA_EN_N=0 CPU_RW=1)
+Invalid onboard chip select or strobe at $C123 (RAM_EN_N=1 ROM_EN_N=1 BUS_RD_N=0 BUS_WR_N=1 DATA_EN_N=1 CPU_RW=1)
+Invalid onboard chip select or strobe at $C123 (RAM_EN_N=1 ROM_EN_N=1 BUS_RD_N=1 BUS_WR_N=0 DATA_EN_N=1 CPU_RW=1)
+Invalid onboard chip select or strobe at $C123 (RAM_EN_N=0 ROM_EN_N=1 BUS_RD_N=0 BUS_WR_N=0 DATA_EN_N=1 CPU_RW=1)
+Invalid onboard chip select or strobe at $C123 (RAM_EN_N=1 ROM_EN_N=0 BUS_RD_N=1 BUS_WR_N=0 DATA_EN_N=1 CPU_RW=1)
+PASS guard RAM+ROM fails fast with SIGABRT
+PASS guard RAM+IOU fails fast with SIGABRT
+PASS guard ROM+IOU fails fast with SIGABRT
+PASS guard orphan-RD fails fast with SIGABRT
+PASS guard orphan-WR fails fast with SIGABRT
+PASS guard RD+WR fails fast with SIGABRT
+PASS guard flash-WE fails fast with SIGABRT
+PASS valid selected zero-byte IOU driver remains distinguishable by DATA_EN_N

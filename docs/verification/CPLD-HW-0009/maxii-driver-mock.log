@@ -1,0 +1,57 @@
+PASS: EPM570 single 11-bit interface, correct QSF and filtered sources, artifacts returned
+PASS: EPM570T144 fallback part selected with the same interface
+PASS: timestamp collisions never overwrite existing output
+Usage: ./scripts/build-maxii.sh {epm240|epm570|epm570t144}
+
+Build the tracked rtl_single/cpld_top.v for a MAX II device on devel-rtl.
+The single interface exports physical address bits A18..A8 and uses CPU
+A7..A0 directly. No board pin assignments are made. These builds establish
+logic feasibility, not PCB timing closure or programming approval.
+MODE_SEL selects integrated or desktop ownership. The peripheral outputs
+are DEVSEL_N, IOSEL_N, IOSTB_N, and the dedicated A2VGA select C0BX_N.
+
+Environment:
+  RTL_BUILD_HOST   SSH host alias (default devel-rtl)
+
+Results are kept in ignored build/rtl-maxii/PART_YYYYMMDD_HHMMSS/
+with collision-safe _01, _02 ... suffixes.
+
+Examples:
+  ./scripts/build-maxii.sh epm570
+  ./scripts/build-maxii.sh epm570t144
+Usage: ./scripts/build-maxii.sh {epm240|epm570|epm570t144}
+
+Build the tracked rtl_single/cpld_top.v for a MAX II device on devel-rtl.
+The single interface exports physical address bits A18..A8 and uses CPU
+A7..A0 directly. No board pin assignments are made. These builds establish
+logic feasibility, not PCB timing closure or programming approval.
+MODE_SEL selects integrated or desktop ownership. The peripheral outputs
+are DEVSEL_N, IOSEL_N, IOSTB_N, and the dedicated A2VGA select C0BX_N.
+
+Environment:
+  RTL_BUILD_HOST   SSH host alias (default devel-rtl)
+
+Results are kept in ignored build/rtl-maxii/PART_YYYYMMDD_HHMMSS/
+with collision-safe _01, _02 ... suffixes.
+
+Examples:
+  ./scripts/build-maxii.sh epm570
+  ./scripts/build-maxii.sh epm570t144
+Invalid RTL_BUILD_HOST: host;bad
+PASS: invalid targets/arguments/host rejected
+Quartus compilation failed (compile.log and available *.rpt)
+MAX II build failed (exit 1); retrieving diagnostics
+Failed build artifacts: /tmp/tmp.SYOWW1kx03/repo/build/rtl-maxii/EPM570T100C5_20261122_231500_01
+PASS: failed fitter returns nonzero with diagnostic report, no stale POF
+Quartus project configuration failed (configure.log)
+MAX II build failed (exit 1); retrieving diagnostics
+Failed build artifacts: /tmp/tmp.SYOWW1kx03/repo/build/rtl-maxii/EPM570T100C5_20261122_231500_02
+PASS: configuration failure retains log
+Quartus completed without expected nonempty MAX II POF
+MAX II build failed (exit 1); retrieving diagnostics
+Failed build artifacts: /tmp/tmp.SYOWW1kx03/repo/build/rtl-maxii/EPM570T100C5_20261122_231500_03
+PASS: no false successful fit when POF missing
+PASS: SSH failure returns nonzero
+Missing Quartus RTL dependency: rtl_single/slot_control.v
+PASS: missing RTL helper rejected before transfer
+All mock MAX II build checks passed. No real Quartus compile was performed.

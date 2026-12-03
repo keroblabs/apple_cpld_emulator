@@ -1,0 +1,26 @@
+CPLD-HW-0009 source and ticket pinning
+
+Source repository: keroblabs/apple_cpld_emulator
+Working branch: maxii-bus-work
+Approved source baseline before edits: a05aeadcf3b22cfb07aa7ae8d3f25f005ec8d795
+Implementation commit tested by final consolidated regression: 9bf07b4b68af5d432317ddfc3c6b3aa33ff88047
+
+Ticket repository: keroblabs/ai-workforce
+Ticket branch: factory-m1-apple-cpld
+Approved ticket revision verified before work and after implementation: dbbd7695c9c274556ea9e2f1ee7df2177c57d863
+Ticket repository source files were not modified.
+
+Pre-implementation baseline command: bash emulator/onboard/verification/run_tests.sh
+Final exact-source command: bash emulator/onboard/verification/run_tests.sh
+Final consolidated result: PASS; 47,004 common-core/pin/fixture checks with zero failures; CPU and media scenarios are reported separately in final-regression.log.
+
+Final Quartus target: EPM570T100C5 on devel-rtl, Quartus Prime Lite 25.1std.0 Build 1129.
+Quartus input hashes: 23 checked, 23 match the source tree for implementation commit 9bf07b4b68af5d432317ddfc3c6b3aa33ff88047.
+POF SHA-256: 6dcff7b0b3869f8bbb3394f2f5ddca27641b2a40c406ea709d88c9feb4eac682
+
+Baseline and final original HDD image SHA-256: 430e096513740a82382082af8216dd3e67369a550e3d555200317b92ebb943b4
+Baseline and final Disk II image SHA-256: f5795b63863f8b20be3bd24267d63ff0d22d712043f293d5c8a64e5a4c5015c4
+Baseline and final consolidated ROM fixture SHA-256: 742e9129a878e01e2e99ff4519d494e6e54ba2d261327e43b5d16e46698f9210
+Separate 128 KiB baseline/current export parity: PASS byte-for-byte, SHA-256 338e268b322b6bc0253587dbfde74401dc7db53ceeaaa1a45625163244a9e184
+
+The source checkout contained unrelated pre-existing untracked docs/sdl_module_code_review_2026-03-14.md and rtl_uart/. Both were left untouched and excluded from commits. The ticket checkout's pre-existing ../ai-workforce.code-workspace was also left untouched.

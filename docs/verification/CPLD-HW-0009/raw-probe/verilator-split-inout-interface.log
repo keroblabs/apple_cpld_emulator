@@ -1,0 +1,8 @@
+Verilator 5.045 devel rev v5.044-96-g30e6cd909
+d55e6b154889eb8e77a18a171fe3202ddfbb14de130a8fb66243d0caf4b26ef2  rtl_single/cpld_top.v
+42:    VL_IN8(&DATA,7,0);
+60:    VL_OUT8(&DATA__out,7,0);
+61:    VL_OUT8(&DATA__en,7,0);
+645:    vlSelfRef.DATA__en = ((IData)(vlSelfRef.cpld_top__DOT__iou_data_drive)
+647:    vlSelfRef.DATA__out = (((IData)(vlSelfRef.cpld_top__DOT__iou_data_drive)
+860:    vlSelfRef.DATA__out = (((IData)(vlSelfRef.cpld_top__DOT__iou_data_drive)
