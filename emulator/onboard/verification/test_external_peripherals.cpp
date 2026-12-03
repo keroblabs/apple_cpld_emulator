@@ -320,7 +320,7 @@ static bool invalid_write_does_not_mutate_sram(void)
     return memory_controller_access(&bus, bus.MMU.cpu_address, 0) == 0xA5;
 }
 
-static bool denied_memory_strobe_aborts_before_sram_mutation(void)
+static bool denied_memory_strobe_aborts_before_access(bool write_strobe)
 {
     memory_controller_init();
     invalid_write_probe_bus = fresh_bus();
@@ -337,8 +337,8 @@ static bool denied_memory_strobe_aborts_before_sram_mutation(void)
     bus.MMU.dma_n = FALSE;
     bus.MMU.cpu_bus_valid = FALSE;
     bus.MMU.cpu_driver_valid = FALSE;
-    bus.MMU.bus_rd_n = TRUE;
-    bus.MMU.bus_wr_n = FALSE;
+    bus.MMU.bus_rd_n = write_strobe ? TRUE : FALSE;
+    bus.MMU.bus_wr_n = write_strobe ? FALSE : TRUE;
 
     struct sigaction action{};
     struct sigaction previous{};
@@ -349,9 +349,9 @@ static bool denied_memory_strobe_aborts_before_sram_mutation(void)
     bool aborted = false;
     if (sigsetjmp(invalid_bus_abort_return, 1) == 0) {
         board_service_validate_data_bus(&bus);
-        // This is what the board cycle would otherwise do next. Reaching it
-        // writes 0x5A despite the absent CPU driver, so the sentinel check
-        // below proves validation aborted before the physical memory access.
+        // This is what the board cycle would otherwise do next. An SRAM write
+        // reaches WE without a CPU driver; either denied strobe must be caught
+        // before the physical memory model handles the transaction.
         (void)memory_controller_access(&bus, bus.MMU.cpu_address, 0x5A);
     } else {
         aborted = true;
@@ -668,12 +668,16 @@ static unsigned test_memory_conflict_guards(void)
     } else {
         std::puts("B02 invalid simultaneous-CE write aborted before SRAM mutation");
     }
-    ++checks;
-    if (!denied_memory_strobe_aborts_before_sram_mutation()) {
-        ++failures;
-        std::puts("FAIL R02 denied memory strobe mutated SRAM or was not rejected");
-    } else {
-        std::puts("R02 denied memory strobe aborted before SRAM mutation");
+    for (bool write_strobe : {true, false}) {
+        ++checks;
+        if (!denied_memory_strobe_aborts_before_access(write_strobe)) {
+            ++failures;
+            std::printf("FAIL R02 denied memory %s strobe was not rejected before access\n",
+                        write_strobe ? "write" : "read");
+        } else {
+            std::printf("R02 denied memory %s strobe aborted before access; SRAM sentinel unchanged\n",
+                        write_strobe ? "write" : "read");
+        }
     }
     std::printf("B02/R02 memory select/strobe guards: %u checks, %u failures\n",
                 checks, failures);
