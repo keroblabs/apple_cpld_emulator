@@ -101,14 +101,14 @@ wire        SW_MIXED;
 
 ff_toggle_d casout_toggle (
     .PHI_0  (PHI_0),
-    .CS     (C02X & RESET & DMA_N),
+    .CS     (C02X & ~RESET & ~DMA_N),
     .RESET  (RESET), 
     .Q      (casout_internal)
 );
 
 ff_toggle_d spk_toggle (
     .PHI_0  (PHI_0),
-    .CS     (C03X & RESET & DMA_N),
+    .CS     (C03X & ~RESET & ~DMA_N),
     .RESET  (RESET), 
     .Q      (spk_internal)
 );
