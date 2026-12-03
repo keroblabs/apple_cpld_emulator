@@ -1,0 +1,5 @@
+RAM and ROM drive Conflicting onboard bus pins at $1234 (RAM_EN_N=0 ROM_EN_N=0 BUS_RD_N=0 BUS_WR_N=1 DATA_EN_N=1 CPU_RW=1)
+RAM and IOU drive Conflicting onboard bus pins at $1234 (RAM_EN_N=0 ROM_EN_N=1 BUS_RD_N=0 BUS_WR_N=1 DATA_EN_N=0 CPU_RW=1)
+both memory strobes Conflicting onboard bus pins at $1234 (RAM_EN_N=0 ROM_EN_N=1 BUS_RD_N=0 BUS_WR_N=0 DATA_EN_N=1 CPU_RW=1)
+flash CE during write Conflicting onboard bus pins at $1234 (RAM_EN_N=1 ROM_EN_N=0 BUS_RD_N=1 BUS_WR_N=0 DATA_EN_N=1 CPU_RW=0)
+Injected logical conflict cases passed 4 of 4

@@ -1,0 +1,10 @@
+Baseline c2eddecb0e61c9059eed9d1c9dc11130176a76c8 with the captured working-tree patch
+d4af279e8b937fce8fbc84842a86bbd65fa4ec39a1ce57e44fd655e91261c9fa  /tmp/cpld-hw-0008-bus.M5Kj0K/owner.patch
+430e096513740a82382082af8216dd3e67369a550e3d555200317b92ebb943b4  images/harddrive/hdd_01.bin
+Starting the production emulator with the isolated HDD image
+SDL: allocate instance
+Asm65: Pass 1 firmware/harddrive/slot7_hdd.asm
+Asm65: Pass 2
+Wrote ROM image '/tmp/cpld-hw-0008-bus.M5Kj0K/repro-rom.bin' (131072 bytes)
+IOMEM transport fault (service-cycle timeout); reset the Apple/RTL mailbox and controller before retrying.
+Process exit 124

@@ -1,0 +1,31 @@
+Verilator 5.045 devel rev v5.044-96-g30e6cd909
+cmake version 3.31.6
+cc (GCC) 15.2.1 20260123 (Red Hat 15.2.1-7)
+- V e r i l a t i o n   R e p o r t: Verilator 5.045 devel rev v5.044-96-g30e6cd909
+- Verilator: Built from 0.729 MB sources in 20 modules, into 0.170 MB in 3 C++ files needing 0.000 MB
+- Verilator: Walltime 0.031 s (elab=0.004, cvt=0.020, bld=0.000); cpu 0.029 s on 1 threads; allocated 21.305 MB
+rtl_single/TTL_ls138.v: OK
+rtl_single/TTL_ls138_2.v: OK
+rtl_single/TTL_ls251.v: OK
+rtl_single/TTL_ls251_2.v: OK
+rtl_single/TTL_ls259.v: OK
+rtl_single/clock_block.v: OK
+rtl_single/cpld_top.v: OK
+rtl_single/ff_toggle_d.v: OK
+rtl_single/ff_toggle_jk.v: OK
+rtl_single/io_common.v: OK
+rtl_single/iomem_block.v: OK
+rtl_single/mem_exp16.v: OK
+rtl_single/memory_map.v: OK
+rtl_single/memory_select.v: OK
+rtl_single/mmu_addr.v: OK
+rtl_single/mmu_addr16.v: OK
+rtl_single/paddle_block.v: OK
+rtl_single/slot_control.v: OK
+rtl_single/spi_iface.v: OK
+quartus/maxii/cpld_top.qpf: OK
+quartus/maxii/cpld_top.qsf: OK
+quartus/maxii/cpld_top.sdc: OK
+quartus/maxii/configure.tcl: OK
+923d369a6f636a13500aaae44ddb0167c3b29d37
+c2415991d949e5620d8727c3939a05ff299de78a
