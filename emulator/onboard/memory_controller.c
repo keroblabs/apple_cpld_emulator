@@ -21,34 +21,41 @@ uint8_t memory_controller_access( void *p_cpld, uint32_t cpu_address, uint8_t da
 {
     const cpld_data_t *cpld = p_cpld;
     const cpld_model_MMU_t *mmu = &cpld->MMU;
+    const bool_t ram_selected = !mmu->ram_en_n;
+    const bool_t rom_selected = !mmu->rom_en_n;
+    const bool_t iou_selected = !cpld->IOU.data_en_n;
     const bool_t memory_read = !mmu->bus_rd_n;
     const bool_t memory_write = !mmu->bus_wr_n;
-    const bool_t ram_read = memory_read && !mmu->ram_en_n;
-    const bool_t rom_read = memory_read && !mmu->rom_en_n;
     // BUS_RD_N wires to SRAM/flash OE. The IOU uses DATA_EN_N and CPU R/W.
-    const bool_t iou_read = mmu->cpu_rw && !cpld->IOU.data_en_n;
+    const bool_t iou_read = mmu->cpu_rw && iou_selected;
 
-    if( ram_read + rom_read + iou_read > 1 ||
-        ( memory_write && ( memory_read || !mmu->rom_en_n || iou_read ) ) )
+    // A single chip select may remain active with both memory strobes idle.
+    if( ram_selected + rom_selected + iou_selected > 1 ||
+        ( memory_read && !ram_selected && !rom_selected ) ||
+        ( memory_write && ( !ram_selected || memory_read ) ) )
     {
-        fprintf( stderr, "Conflicting onboard bus pins at $%04X (RAM_EN_N=%u ROM_EN_N=%u "
+        fprintf( stderr, "Invalid onboard chip select or strobe at $%04X (RAM_EN_N=%u ROM_EN_N=%u "
                  "BUS_RD_N=%u BUS_WR_N=%u DATA_EN_N=%u CPU_RW=%u)\n",
                  (unsigned)cpu_address, mmu->ram_en_n, mmu->rom_en_n, mmu->bus_rd_n,
                  mmu->bus_wr_n, cpld->IOU.data_en_n, mmu->cpu_rw );
         abort();
     }
 
-    if( memory_write && !mmu->ram_en_n )
+    uint8_t data_out = 0;
+
+    if( memory_write )
     {
         ram_memory[ mmu->mem_address ] = data_in;
     }
-    if( ram_read )
+    if( memory_read && ram_selected )
     {
-        return ram_memory[ mmu->mem_address ];
+        data_out |= ram_memory[ mmu->mem_address ];
     }
-    if( rom_read )
+    if( memory_read && rom_selected )
     {
-        return rom_backing_read_traced( cpu_address, mmu->mem_address, mmu->rom_en_n );
+        data_out |= rom_backing_read_traced( cpu_address, mmu->mem_address, mmu->rom_en_n );
     }
-    return iou_read ? cpld->IOU.data_bus : 0;
+    data_out |= iou_read ? cpld->IOU.data_bus : 0;
+
+    return data_out;
 }
