@@ -3,7 +3,9 @@ CPLD-HW-0009 source and ticket pinning
 Source repository: keroblabs/apple_cpld_emulator
 Working branch: maxii-bus-work
 Approved source baseline before edits: a05aeadcf3b22cfb07aa7ae8d3f25f005ec8d795
-Implementation commit tested by final consolidated regression: 9bf07b4b68af5d432317ddfc3c6b3aa33ff88047
+Initial implementation commit tested by the original final consolidated regression: 9bf07b4b68af5d432317ddfc3c6b3aa33ff88047
+Review follow-up source commit tested by the refreshed full regression: 4c3191f069ec4798af8aae3beaed73a29a38c071
+Speaker/cassette grant-polarity correction immediately preceding the follow-up: 365a25c
 
 Ticket repository: keroblabs/ai-workforce
 Ticket branch: factory-m1-apple-cpld
@@ -11,11 +13,13 @@ Approved ticket revision verified before work and after implementation: dbbd7695
 Ticket repository source files were not modified.
 
 Pre-implementation baseline command: bash emulator/onboard/verification/run_tests.sh
-Final exact-source command: bash emulator/onboard/verification/run_tests.sh
-Final consolidated result: PASS; 47,004 common-core/pin/fixture checks with zero failures; CPU and media scenarios are reported separately in final-regression.log.
+Original exact-source command: bash emulator/onboard/verification/run_tests.sh
+Original consolidated result: PASS; 47,004 common-core/pin/fixture checks with zero failures; CPU and media scenarios are reported separately in final-regression.log.
+Review follow-up exact-source command: bash emulator/onboard/verification/run_tests.sh
+Review follow-up result: PASS; 47,004 common-core/pin/fixture checks, including R02 (10 select/strobe checks) and R03 (21 expected aborts plus 20 byte-relation checks), all with zero failures. See review-followup-regression.log.
 
 Final Quartus target: EPM570T100C5 on devel-rtl, Quartus Prime Lite 25.1std.0 Build 1129.
-Quartus input hashes: 23 checked, 23 match the source tree for implementation commit 9bf07b4b68af5d432317ddfc3c6b3aa33ff88047.
+Quartus input hashes: the original 23 checked, 23 matched implementation commit 9bf07b4b68af5d432317ddfc3c6b3aa33ff88047; review follow-up recheck: 23 checked, 23 still match the current RTL/project tree. See epm570-fit/review-followup-quartus-input-check.log.
 POF SHA-256: 6dcff7b0b3869f8bbb3394f2f5ddca27641b2a40c406ea709d88c9feb4eac682
 
 Baseline and final original HDD image SHA-256: 430e096513740a82382082af8216dd3e67369a550e3d555200317b92ebb943b4
