@@ -6,7 +6,7 @@
 
 - Source branch: `maxii-bus-work`, created from approved source baseline `a05aeadcf3b22cfb07aa7ae8d3f25f005ec8d795`.
 - Implementation commit and exact source tested: [`9bf07b4b68af5d432317ddfc3c6b3aa33ff88047`](https://github.com/keroblabs/apple_cpld_emulator/commit/9bf07b4b68af5d432317ddfc3c6b3aa33ff88047).
-- Review follow-up source commits: `365a25c` restores the granted RESET/DMA qualification for speaker and cassette toggles; [`8469908`](https://github.com/keroblabs/apple_cpld_emulator/commit/8469908) adds the denied-strobe guard and corrected conflict stimuli; `4c3191f` extends R02 coverage to both RD and WE. The review follow-up regression passed on the exact tree at `4c3191f`.
+- Review follow-up source commits: [`8469908`](https://github.com/keroblabs/apple_cpld_emulator/commit/8469908) adds the denied-strobe guard and corrected conflict stimuli; `4c3191f` extends R02 coverage to both RD and WE; [`38e5054`](https://github.com/keroblabs/apple_cpld_emulator/commit/38e5054) applies the active-low toggle qualification and checks denied C030/C020 accesses separately. The refreshed regression and fit passed on the exact source tree at `38e5054`.
 - Ticket repository branch: `factory-m1-apple-cpld`; approved ticket revision: `dbbd7695c9c274556ea9e2f1ee7df2177c57d863`.
 - The ticket repository was left unchanged. The exact baseline regression completed before implementation; the final consolidated regression was repeated after the implementation commit.
 
@@ -34,10 +34,10 @@ The RTL also qualifies CPU-side I/O effects during DMA denial and reset where th
 | B02 physical memory | **PASS** | Existing MAIN/AUX, all seven AUX banks and alias, language-card, ROM, strobes, and address coverage passed. Seven injected select/strobe faults abort, including simultaneous CE with idle strobes, orphan RD/WR, both strobes, flash WE, and SRAM/flash plus IOU. Out-of-range SRAM read/write and flash read abort before indexing/return. An invalid simultaneous-CE write and R02 DMA-denied SRAM RD and WE both abort before access; the sentinel remains unchanged. Guarded OR and the three-argument API remain. |
 | B03 actual driver exclusivity | **PASS** | 21 fail-fast abort checks: nine physical-driver pairs with same-byte and different-byte cases, two external-card collisions, and the old unconditional-output-enable collision with SRAM while DATA_EN_N is inactive. R03 separately checks all 20 input relations (18 pair cases plus two card collisions); each different-byte case now injects unequal values. Flash cases use the observed physical byte at `$0D123` (`41`), and SRAM cases initialize memory to the asserted value. Diagnostics include CPU and physical addresses, mode, phase, RESET/DMA, CE/strobes, DATA_EN_N, raw OE, owner IDs, validity flags, and values. Valid zero-byte external drivers, empty slots, unowned IOSTB, and sole-driver bytes are also covered. |
 | B04 phase and turnaround | **PASS for settled digital cycles** | Raw low/high/release OE checks plus back-to-back SRAM read → CPU write → SRAM read, flash → IOU → flash, IOU read → write → read, external → onboard → external, C073 write → AUX read, and Cnxx/C800/CFFF release sequences passed. Late C073 write data, repeated cycles, reset/DMA-denied phases, and existing independent video observer behavior passed. Nanosecond setup/hold and electrical turnaround are **NOT TESTED**. |
-| B05 denied-cycle side effects | **PASS for directed reset/DMA cases** | 20 core checks cover keyboard and aliases, mapping/Cx switches, annunciators, PAGE2/HIRES, speaker/cassette, language card, C073, paddle trigger, RAM writes and flash reads. Per-mode external fixtures add 32 reset/DMA-denied transactions. Denied RAM writes preserve a known byte; denied flash reads do not call the ROM reader. Intentional reset initialization is tested separately. No external DMA master or asynchronous reset scheduler was added. |
-| B06 mode, peripheral, and CPU regression | **PASS in emulator** | Review follow-up run: 47,004 common-core/pin/fixture checks with zero failures; integrated slot-7 firmware 136; IOMEM HDD 354; desktop BASIC 6; desktop slot-4 card 5; desktop Disk II boot 4. ProDOS reached the prompt, typed `CATALOG /HDD/BASIC` and `PR#7` completed; desktop BASIC `PRINT 6*7` returned 42 and `PR#3` selected C3/C8 and 80-column mode; the separate slot-4 diagnostic and Disk II boot-sector comparison passed. External cards were simulation fixtures, not electrically attached hardware. |
+| B05 denied-cycle side effects | **PASS for directed reset/DMA cases** | 21 core checks cover keyboard and aliases, mapping/Cx switches, annunciators, PAGE2/HIRES, speaker/cassette, language card, C073, paddle trigger, RAM writes and flash reads. The denied speaker and cassette accesses are checked separately after each access. Per-mode external fixtures add 32 reset/DMA-denied transactions. Denied RAM writes preserve a known byte; denied flash reads do not call the ROM reader. Intentional reset initialization is tested separately. No external DMA master or asynchronous reset scheduler was added. |
+| B06 mode, peripheral, and CPU regression | **PASS in emulator** | Review follow-up run: 47,005 common-core/pin/fixture checks with zero failures; integrated slot-7 firmware 136; IOMEM HDD 354; desktop BASIC 6; desktop slot-4 card 5; desktop Disk II boot 4. ProDOS reached the prompt, typed `CATALOG /HDD/BASIC` and `PR#7` completed; desktop BASIC `PRINT 6*7` returned 42 and `PR#3` selected C3/C8 and 80-column mode; the separate slot-4 diagnostic and Disk II boot-sector comparison passed. External cards were simulation fixtures, not electrically attached hardware. |
 | B07 mutation and negative proof | **PASS** | A disposable RTL copy restoring the old unconditional `CPU_RW ? dbus_out : Z` drive fails the raw test on seven reads, including an unowned read with DATA_EN_N high. The board check independently aborts on the injected CPLD+SRAM same-byte collision with DATA_EN_N high. Clean RTL passes; no production test switch or mutation remains. |
-| B08 fit and repeatability | **FIT PASS; TIMING FAILURES REMAIN** | Clean CMake and Verilator production builds/lint, clock test, full regression, media hashes, byte-identical ROM export, 23/23 Quartus input hashes, final EPM570T100C5 fit, STA, and pin report are retained. A follow-up hash check confirms all 23 fitted Quartus inputs still match the current RTL tree. Setup fails on SPI_CLK and PHI_0; hold fails on PHI_0. I/O timing and physical hardware are **NOT TESTED**. |
+| B08 fit and repeatability | **FIT PASS; TIMING FAILURES REMAIN** | Clean CMake and Verilator production builds/lint, clock test, full regression, media hashes, byte-identical ROM export, 23/23 Quartus input hashes, refreshed EPM570T100C5 fit, STA, and pin report are retained. Setup fails on SPI_CLK and PHI_0; hold fails on PHI_0. I/O timing and physical hardware are **NOT TESTED**. |
 
 The final suite reported zero failures. The Disk II image was present, so its test was run rather than skipped. [Final consolidated regression](final-regression.log) · [ROM export parity](rom-export-parity.log).
 
@@ -47,9 +47,9 @@ R02 adds a board-level assertion for active-low memory RD/WR strobes when `cpu_b
 
 R03 gives CPU, CPLD, and external drivers separate injected bytes, initializes SRAM with the value claimed for its driver, and reads the flash byte from the same physical address used by validation. The log prints and verifies all 20 same/different relations; in particular, it records non-equal pairs such as `BE/41` and the external-card case `35/CA`. All 21 expected contention aborts still occur.
 
-The first rerun also exposed that local commit `64e9c40` inverted RESET/DMA qualification for the cassette and speaker toggles, causing 12 existing regression failures. Commit `365a25c` restores their established granted-transfer polarity (`RESET & DMA_N`); the subsequent full regression passes with zero failures. This correction preserves the existing peripherals and adds no peripheral development.
+The first rerun exposed an inverted RESET/DMA qualification at local commit `64e9c40`, causing 12 existing regression failures. An intermediate correction then used an active-high expression with the active-low `CS` pin; the combined denied C030/C020 test could let two erroneous toggles cancel. The final RTL uses the requested active-low qualification (`C02X | ~RESET | ~DMA_N` and `C03X | ~RESET | ~DMA_N`), and B05 now checks the outputs after each denied access separately. The refreshed regression passes with zero failures.
 
-See [review follow-up regression](review-followup-regression.log) and the [current Quartus input hash check](epm570-fit/review-followup-quartus-input-check.log).
+See [review follow-up regression](review-followup-regression.log) and the [current Quartus input hash check](review-followup-quartus-input-check.log).
 
 ## Physical signal contract and current wiring intent
 
@@ -73,15 +73,15 @@ The digital cycle contract presents CPU address/RW before the rising `PHI_0` edg
 
 ## EPM570T100C5 fit, pins, and timing
 
-Quartus Prime Lite **25.1std.0 Build 1129** completed the full compile, fit, POF generation, and final timing-model analysis on `devel-rtl` on 2026-12-03. The fitter used **340/570 logic elements (60%)**, **63/76 user pins (83%)**, **0 virtual pins**, and **0/1 UFM**. This is one fewer LE than the HW-0008 341-LE fit, with the same 63 used pins and 13 spare user pins. All 11 address outputs, four active peripheral selects, DATA_EN_N, and eight bidirectional DATA pins are in the fitted top. The fitter auto-placed pins; these package numbers are not an approved board pin map. The Quartus input manifest has **23/23 hashes matching** the exact implementation tree.
+Quartus Prime Lite **25.1std.0 Build 1129** completed the refreshed full compile, fit, POF generation, and final timing-model analysis on `devel-rtl` on 2026-12-03. The fitter used **344/570 logic elements (60%)**, **63/76 user pins (83%)**, **0 virtual pins**, and **0/1 UFM**, leaving 13 user pins unused. All 11 address outputs, four active peripheral selects, DATA_EN_N, and eight bidirectional DATA pins are in the fitted top. The fitter auto-placed pins; these package numbers are not an approved board pin map. The updated Quartus input manifest has **23/23 hashes matching** the exact implementation tree.
 
-The POF was generated but is not included as a programming artifact. SHA-256: `6dcff7b0b3869f8bbb3394f2f5ddca27641b2a40c406ea709d88c9feb4eac682`.
+The POF was generated but is not included as a programming artifact. SHA-256: `777211f78fa77311bb89fba4aff7fb9c44d32de4cbba4e99c4761b47ea5cdf17`.
 
 | Clock check | Setup slack | Hold slack | Minimum pulse-width slack |
 | --- | ---: | ---: | ---: |
-| `SPI_CLK` | **−7.664 ns** | +1.684 ns | +3999.734 ns |
-| `PHI_0` | **−3.882 ns** | **−2.569 ns** | +488.621 ns |
-| `CLK_14M` | +66.536 ns | +1.704 ns | +34.654 ns |
+| `SPI_CLK` | **−7.671 ns** | +1.678 ns | +3999.734 ns |
+| `PHI_0` | **−4.558 ns** | **−2.467 ns** | +488.621 ns |
+| `CLK_14M` | +66.963 ns | +1.698 ns | +34.654 ns |
 
 The worst SPI setup path is a PHI_0-domain IOMEM pending/data register into the SPI transmit shifter. The worst PHI_0 setup paths run from SPI receive shifter/bit-count state into IOMEM read/write state. The worst hold path runs from SPI keyboard data into the PHI_0-domain IOU data output register. Existing toggle/pending handshakes and transaction data stability pass the digital co-simulation tests, but the negative timing paths mean that simulation is not proof of CDC safety or metastability margin. No false paths or clock slowdowns were used to hide them.
 
@@ -96,7 +96,7 @@ Original media were not modified. The HDD image remained `430e096513740a82382082
 | Check | Result and evidence |
 | --- | --- |
 | Exact baseline regression | PASS before edits on `a05aead`; [raw log](baseline-regression.log) and [negative guard probe](baseline-guard-probe.log). |
-| Final regression | PASS on review follow-up source commit `4c3191f`; `bash emulator/onboard/verification/run_tests.sh`. [Initial final log](final-regression.log) · [R02/R03 follow-up log](review-followup-regression.log). |
+| Final regression | PASS on review follow-up source commit `38e5054`; `bash emulator/onboard/verification/run_tests.sh`. [Initial final log](final-regression.log) · [R02/R03 follow-up log](review-followup-regression.log). |
 | Clean production CMake build | PASS with CMake 3.31.6 and GCC/G++ 15.2.1. [Configure](cmake-configure.log) · [Build](cmake-build.log). |
 | Hardware-top lint and production Verilator model | PASS with Verilator 5.045 devel `v5.044-96-g30e6cd909`. [Lint](verilator-hardware-lint.log) · [Model](verilator-production-build.log). |
 | Clock and MAX II build-driver checks | PASS. [Clock](clock-block.log) · [Mock driver](maxii-driver-mock.log). The mock is not Quartus evidence. |

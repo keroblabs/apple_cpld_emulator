@@ -4,8 +4,8 @@ Source repository: keroblabs/apple_cpld_emulator
 Working branch: maxii-bus-work
 Approved source baseline before edits: a05aeadcf3b22cfb07aa7ae8d3f25f005ec8d795
 Initial implementation commit tested by the original final consolidated regression: 9bf07b4b68af5d432317ddfc3c6b3aa33ff88047
-Review follow-up source commit tested by the refreshed full regression: 4c3191f069ec4798af8aae3beaed73a29a38c071
-Speaker/cassette grant-polarity correction immediately preceding the follow-up: 365a25c
+Review follow-up source commit tested by the refreshed full regression: 38e5054ae4e29df559433635240bc7f8a9740a54
+Active-low C02X/C03X RESET/DMA qualification: C02X | ~RESET | ~DMA_N; C03X | ~RESET | ~DMA_N
 
 Ticket repository: keroblabs/ai-workforce
 Ticket branch: factory-m1-apple-cpld
@@ -16,11 +16,12 @@ Pre-implementation baseline command: bash emulator/onboard/verification/run_test
 Original exact-source command: bash emulator/onboard/verification/run_tests.sh
 Original consolidated result: PASS; 47,004 common-core/pin/fixture checks with zero failures; CPU and media scenarios are reported separately in final-regression.log.
 Review follow-up exact-source command: bash emulator/onboard/verification/run_tests.sh
-Review follow-up result: PASS; 47,004 common-core/pin/fixture checks, including R02 (10 select/strobe checks) and R03 (21 expected aborts plus 20 byte-relation checks), all with zero failures. See review-followup-regression.log.
+Review follow-up result: PASS; 47,005 common-core/pin/fixture checks, including R02 (10 select/strobe checks), R03 (21 expected aborts plus 20 byte-relation checks), and B05 per-access DMA-denied C030/C020 checks, all with zero failures. See review-followup-regression.log.
 
 Final Quartus target: EPM570T100C5 on devel-rtl, Quartus Prime Lite 25.1std.0 Build 1129.
-Quartus input hashes: the original 23 checked, 23 matched implementation commit 9bf07b4b68af5d432317ddfc3c6b3aa33ff88047; review follow-up recheck: 23 checked, 23 still match the current RTL/project tree. See epm570-fit/review-followup-quartus-input-check.log.
-POF SHA-256: 6dcff7b0b3869f8bbb3394f2f5ddca27641b2a40c406ea709d88c9feb4eac682
+Quartus input hashes: 23 checked and 23 match review follow-up RTL/project commit 38e5054ae4e29df559433635240bc7f8a9740a54. See epm570-fit/source-identity-check.log.
+Fit: 344/570 logic elements, 63/76 user pins; SPI_CLK setup -7.671 ns, PHI_0 setup -4.558 ns, PHI_0 hold -2.467 ns.
+POF SHA-256: 777211f78fa77311bb89fba4aff7fb9c44d32de4cbba4e99c4761b47ea5cdf17
 
 Baseline and final original HDD image SHA-256: 430e096513740a82382082af8216dd3e67369a550e3d555200317b92ebb943b4
 Baseline and final Disk II image SHA-256: f5795b63863f8b20be3bd24267d63ff0d22d712043f293d5c8a64e5a4c5015c4

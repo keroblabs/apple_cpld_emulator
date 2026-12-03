@@ -1,5 +1,5 @@
 Analysis & Synthesis report for cpld_top
-Thu Dec  3 13:24:42 2026
+Thu Dec  3 14:36:02 2026
 Quartus Prime Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
 
 
@@ -48,12 +48,12 @@ on the Quartus Prime software download page.
 +-------------------------------------------------------------------------------+
 ; Analysis & Synthesis Summary                                                  ;
 +-----------------------------+-------------------------------------------------+
-; Analysis & Synthesis Status ; Successful - Thu Dec  3 13:24:42 2026           ;
+; Analysis & Synthesis Status ; Successful - Thu Dec  3 14:36:02 2026           ;
 ; Quartus Prime Version       ; 25.1std.0 Build 1129 10/21/2025 SC Lite Edition ;
 ; Revision Name               ; cpld_top                                        ;
 ; Top-level Entity Name       ; cpld_top                                        ;
 ; Family                      ; MAX II                                          ;
-; Total logic elements        ; 401                                             ;
+; Total logic elements        ; 405                                             ;
 ; Total pins                  ; 63                                              ;
 ; Total virtual pins          ; 0                                               ;
 ; UFM blocks                  ; 0 / 1 ( 0 % )                                   ;
@@ -152,24 +152,24 @@ on the Quartus Prime software download page.
 +----------------------------------+-----------------+------------------------+-------------------------------------------------------------------------------------+---------+
 ; File Name with User-Entered Path ; Used in Netlist ; File Type              ; File Name with Absolute Path                                                        ; Library ;
 +----------------------------------+-----------------+------------------------+-------------------------------------------------------------------------------------+---------+
-; ../../rtl_single/cpld_top.v      ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/cpld_top.v      ;         ;
-; ../../rtl_single/io_common.v     ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/io_common.v     ;         ;
-; ../../rtl_single/iomem_block.v   ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/iomem_block.v   ;         ;
-; ../../rtl_single/spi_iface.v     ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/spi_iface.v     ;         ;
-; ../../rtl_single/mmu_addr.v      ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mmu_addr.v      ;         ;
-; ../../rtl_single/mmu_addr16.v    ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mmu_addr16.v    ;         ;
-; ../../rtl_single/memory_map.v    ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/memory_map.v    ;         ;
-; ../../rtl_single/memory_select.v ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/memory_select.v ;         ;
-; ../../rtl_single/slot_control.v  ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/slot_control.v  ;         ;
-; ../../rtl_single/mem_exp16.v     ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mem_exp16.v     ;         ;
-; ../../rtl_single/ff_toggle_d.v   ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/ff_toggle_d.v   ;         ;
-; ../../rtl_single/ff_toggle_jk.v  ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/ff_toggle_jk.v  ;         ;
-; ../../rtl_single/TTL_ls138_2.v   ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls138_2.v   ;         ;
-; ../../rtl_single/TTL_ls251.v     ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls251.v     ;         ;
-; ../../rtl_single/TTL_ls251_2.v   ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls251_2.v   ;         ;
-; ../../rtl_single/TTL_ls259.v     ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls259.v     ;         ;
-; ../../rtl_single/paddle_block.v  ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/paddle_block.v  ;         ;
-; ../../rtl_single/clock_block.v   ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/clock_block.v   ;         ;
+; ../../rtl_single/cpld_top.v      ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/cpld_top.v      ;         ;
+; ../../rtl_single/io_common.v     ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/io_common.v     ;         ;
+; ../../rtl_single/iomem_block.v   ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/iomem_block.v   ;         ;
+; ../../rtl_single/spi_iface.v     ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/spi_iface.v     ;         ;
+; ../../rtl_single/mmu_addr.v      ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mmu_addr.v      ;         ;
+; ../../rtl_single/mmu_addr16.v    ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mmu_addr16.v    ;         ;
+; ../../rtl_single/memory_map.v    ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/memory_map.v    ;         ;
+; ../../rtl_single/memory_select.v ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/memory_select.v ;         ;
+; ../../rtl_single/slot_control.v  ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/slot_control.v  ;         ;
+; ../../rtl_single/mem_exp16.v     ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mem_exp16.v     ;         ;
+; ../../rtl_single/ff_toggle_d.v   ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/ff_toggle_d.v   ;         ;
+; ../../rtl_single/ff_toggle_jk.v  ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/ff_toggle_jk.v  ;         ;
+; ../../rtl_single/TTL_ls138_2.v   ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls138_2.v   ;         ;
+; ../../rtl_single/TTL_ls251.v     ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls251.v     ;         ;
+; ../../rtl_single/TTL_ls251_2.v   ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls251_2.v   ;         ;
+; ../../rtl_single/TTL_ls259.v     ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls259.v     ;         ;
+; ../../rtl_single/paddle_block.v  ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/paddle_block.v  ;         ;
+; ../../rtl_single/clock_block.v   ; yes             ; User Verilog HDL File  ; /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/clock_block.v   ;         ;
 +----------------------------------+-----------------+------------------------+-------------------------------------------------------------------------------------+---------+
 
 
@@ -178,20 +178,20 @@ on the Quartus Prime software download page.
 +---------------------------------------------+-------+
 ; Resource                                    ; Usage ;
 +---------------------------------------------+-------+
-; Total logic elements                        ; 401   ;
-;     -- Combinational with no register       ; 246   ;
+; Total logic elements                        ; 405   ;
+;     -- Combinational with no register       ; 250   ;
 ;     -- Register only                        ; 78    ;
 ;     -- Combinational with a register        ; 77    ;
 ;                                             ;       ;
 ; Logic element usage by number of LUT inputs ;       ;
-;     -- 4 input functions                    ; 212   ;
-;     -- 3 input functions                    ; 68    ;
-;     -- 2 input functions                    ; 42    ;
+;     -- 4 input functions                    ; 216   ;
+;     -- 3 input functions                    ; 70    ;
+;     -- 2 input functions                    ; 40    ;
 ;     -- 1 input functions                    ; 1     ;
 ;     -- 0 input functions                    ; 0     ;
 ;                                             ;       ;
 ; Logic elements by mode                      ;       ;
-;     -- normal mode                          ; 394   ;
+;     -- normal mode                          ; 398   ;
 ;     -- arithmetic mode                      ; 7     ;
 ;     -- qfbk mode                            ; 0     ;
 ;     -- register cascade mode                ; 0     ;
@@ -203,8 +203,8 @@ on the Quartus Prime software download page.
 ; I/O pins                                    ; 63    ;
 ; Maximum fan-out node                        ; RESET ;
 ; Maximum fan-out                             ; 102   ;
-; Total fan-out                               ; 1568  ;
-; Average fan-out                             ; 3.38  ;
+; Total fan-out                               ; 1586  ;
+; Average fan-out                             ; 3.39  ;
 +---------------------------------------------+-------+
 
 
@@ -213,24 +213,24 @@ on the Quartus Prime software download page.
 +------------------------------------------+-------------+--------------+------------+------+--------------+--------------+-------------------+------------------+-----------------+------------+------------------------------------------------------------------------------------------+---------------+--------------+
 ; Compilation Hierarchy Node               ; Logic Cells ; LC Registers ; UFM Blocks ; Pins ; Virtual Pins ; LUT-Only LCs ; Register-Only LCs ; LUT/Register LCs ; Carry Chain LCs ; Packed LCs ; Full Hierarchy Name                                                                      ; Entity Name   ; Library Name ;
 +------------------------------------------+-------------+--------------+------------+------+--------------+--------------+-------------------+------------------+-----------------+------------+------------------------------------------------------------------------------------------+---------------+--------------+
-; |cpld_top                                ; 401 (3)     ; 155          ; 0          ; 63   ; 0            ; 246 (3)      ; 78 (0)            ; 77 (0)           ; 8 (0)           ; 0 (0)      ; |cpld_top                                                                                ; cpld_top      ; work         ;
+; |cpld_top                                ; 405 (3)     ; 155          ; 0          ; 63   ; 0            ; 250 (3)      ; 78 (0)            ; 77 (0)           ; 8 (0)           ; 0 (0)      ; |cpld_top                                                                                ; cpld_top      ; work         ;
 ;    |clock_block:u_clock_block|           ; 4 (4)       ; 4            ; 0          ; 0    ; 0            ; 0 (0)        ; 0 (0)             ; 4 (4)            ; 0 (0)           ; 0 (0)      ; |cpld_top|clock_block:u_clock_block                                                      ; clock_block   ; work         ;
-;    |io_common:u_io_common|               ; 69 (21)     ; 22           ; 0          ; 0    ; 0            ; 47 (21)      ; 17 (0)            ; 5 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common                                                          ; io_common     ; work         ;
-;       |TTL_ls138_2:my_ls138_internal_io| ; 2 (2)       ; 0            ; 0          ; 0    ; 0            ; 2 (2)        ; 0 (0)             ; 0 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common|TTL_ls138_2:my_ls138_internal_io                         ; TTL_ls138_2   ; work         ;
+;    |io_common:u_io_common|               ; 73 (25)     ; 22           ; 0          ; 0    ; 0            ; 51 (25)      ; 17 (0)            ; 5 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common                                                          ; io_common     ; work         ;
+;       |TTL_ls138_2:my_ls138_internal_io| ; 1 (1)       ; 0            ; 0          ; 0    ; 0            ; 1 (1)        ; 0 (0)             ; 0 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common|TTL_ls138_2:my_ls138_internal_io                         ; TTL_ls138_2   ; work         ;
 ;       |TTL_ls251:my_ls251_c06x|          ; 4 (4)       ; 0            ; 0          ; 0    ; 0            ; 4 (4)        ; 0 (0)             ; 0 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common|TTL_ls251:my_ls251_c06x                                  ; TTL_ls251     ; work         ;
 ;       |TTL_ls251_2:my_ls251_c01x|        ; 10 (10)     ; 0            ; 0          ; 0    ; 0            ; 10 (10)      ; 0 (0)             ; 0 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common|TTL_ls251_2:my_ls251_c01x                                ; TTL_ls251_2   ; work         ;
-;       |TTL_ls259:my_ls259_c00x|          ; 17 (17)     ; 8            ; 0          ; 0    ; 0            ; 9 (9)        ; 8 (8)             ; 0 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common|TTL_ls259:my_ls259_c00x                                  ; TTL_ls259     ; work         ;
+;       |TTL_ls259:my_ls259_c00x|          ; 18 (18)     ; 8            ; 0          ; 0    ; 0            ; 10 (10)      ; 8 (8)             ; 0 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common|TTL_ls259:my_ls259_c00x                                  ; TTL_ls259     ; work         ;
 ;       |TTL_ls259:my_ls259_c05x|          ; 8 (8)       ; 8            ; 0          ; 0    ; 0            ; 0 (0)        ; 8 (8)             ; 0 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common|TTL_ls259:my_ls259_c05x                                  ; TTL_ls259     ; work         ;
 ;       |ff_toggle_d:casout_toggle|        ; 1 (1)       ; 1            ; 0          ; 0    ; 0            ; 0 (0)        ; 0 (0)             ; 1 (1)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common|ff_toggle_d:casout_toggle                                ; ff_toggle_d   ; work         ;
 ;       |ff_toggle_d:spk_toggle|           ; 1 (1)       ; 1            ; 0          ; 0    ; 0            ; 0 (0)        ; 0 (0)             ; 1 (1)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common|ff_toggle_d:spk_toggle                                   ; ff_toggle_d   ; work         ;
 ;       |mem_exp16:u_io_exp16|             ; 5 (5)       ; 4            ; 0          ; 0    ; 0            ; 1 (1)        ; 1 (1)             ; 3 (3)            ; 0 (0)           ; 0 (0)      ; |cpld_top|io_common:u_io_common|mem_exp16:u_io_exp16                                     ; mem_exp16     ; work         ;
-;    |iomem_block:iomem_instance|          ; 70 (37)     ; 28           ; 0          ; 0    ; 0            ; 42 (21)      ; 6 (3)             ; 22 (13)          ; 0 (0)           ; 0 (0)      ; |cpld_top|iomem_block:iomem_instance                                                     ; iomem_block   ; work         ;
+;    |iomem_block:iomem_instance|          ; 71 (38)     ; 28           ; 0          ; 0    ; 0            ; 43 (22)      ; 6 (3)             ; 22 (13)          ; 0 (0)           ; 0 (0)      ; |cpld_top|iomem_block:iomem_instance                                                     ; iomem_block   ; work         ;
 ;       |ff_toggle_jk:ff_toggle_kbd|       ; 11 (11)     ; 4            ; 0          ; 0    ; 0            ; 7 (7)        ; 1 (1)             ; 3 (3)            ; 0 (0)           ; 0 (0)      ; |cpld_top|iomem_block:iomem_instance|ff_toggle_jk:ff_toggle_kbd                          ; ff_toggle_jk  ; work         ;
 ;       |ff_toggle_jk:ff_toggle_rd|        ; 11 (11)     ; 4            ; 0          ; 0    ; 0            ; 7 (7)        ; 1 (1)             ; 3 (3)            ; 0 (0)           ; 0 (0)      ; |cpld_top|iomem_block:iomem_instance|ff_toggle_jk:ff_toggle_rd                           ; ff_toggle_jk  ; work         ;
 ;       |ff_toggle_jk:ff_toggle_wr|        ; 11 (11)     ; 4            ; 0          ; 0    ; 0            ; 7 (7)        ; 1 (1)             ; 3 (3)            ; 0 (0)           ; 0 (0)      ; |cpld_top|iomem_block:iomem_instance|ff_toggle_jk:ff_toggle_wr                           ; ff_toggle_jk  ; work         ;
-;    |mmu_addr:u_MMU_addr|                 ; 65 (35)     ; 7            ; 0          ; 0    ; 0            ; 58 (32)      ; 3 (3)             ; 4 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|mmu_addr:u_MMU_addr                                                            ; mmu_addr      ; work         ;
-;       |memory_map:u_address_signals|     ; 10 (10)     ; 0            ; 0          ; 0    ; 0            ; 10 (10)      ; 0 (0)             ; 0 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|mmu_addr:u_MMU_addr|memory_map:u_address_signals                               ; memory_map    ; work         ;
-;       |memory_select:u_mmu_mem_select|   ; 12 (3)      ; 3            ; 0          ; 0    ; 0            ; 9 (3)        ; 0 (0)             ; 3 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|mmu_addr:u_MMU_addr|memory_select:u_mmu_mem_select                             ; memory_select ; work         ;
+;    |mmu_addr:u_MMU_addr|                 ; 64 (34)     ; 7            ; 0          ; 0    ; 0            ; 57 (31)      ; 3 (3)             ; 4 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|mmu_addr:u_MMU_addr                                                            ; mmu_addr      ; work         ;
+;       |memory_map:u_address_signals|     ; 9 (9)       ; 0            ; 0          ; 0    ; 0            ; 9 (9)        ; 0 (0)             ; 0 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|mmu_addr:u_MMU_addr|memory_map:u_address_signals                               ; memory_map    ; work         ;
+;       |memory_select:u_mmu_mem_select|   ; 13 (4)      ; 3            ; 0          ; 0    ; 0            ; 10 (4)       ; 0 (0)             ; 3 (0)            ; 0 (0)           ; 0 (0)      ; |cpld_top|mmu_addr:u_MMU_addr|memory_select:u_mmu_mem_select                             ; memory_select ; work         ;
 ;          |slot_control:U_slot_control|   ; 9 (9)       ; 3            ; 0          ; 0    ; 0            ; 6 (6)        ; 0 (0)             ; 3 (3)            ; 0 (0)           ; 0 (0)      ; |cpld_top|mmu_addr:u_MMU_addr|memory_select:u_mmu_mem_select|slot_control:U_slot_control ; slot_control  ; work         ;
 ;       |mmu_addr16:u_mmu_addr16|          ; 8 (8)       ; 1            ; 0          ; 0    ; 0            ; 7 (7)        ; 0 (0)             ; 1 (1)            ; 0 (0)           ; 0 (0)      ; |cpld_top|mmu_addr:u_MMU_addr|mmu_addr16:u_mmu_addr16                                    ; mmu_addr16    ; work         ;
 ;    |paddle_block:u_paddle_block|         ; 60 (60)     ; 19           ; 0          ; 0    ; 0            ; 41 (41)      ; 4 (4)             ; 15 (15)          ; 8 (8)           ; 0 (0)      ; |cpld_top|paddle_block:u_paddle_block                                                    ; paddle_block  ; work         ;
@@ -378,81 +378,81 @@ Encoding Type:  One-Hot
 Info: *******************************************************************
 Info: Running Quartus Prime Analysis & Synthesis
     Info: Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
-    Info: Processing started: Thu Dec  3 13:24:37 2026
+    Info: Processing started: Thu Dec  3 14:35:57 2026
 Info: Command: quartus_map --read_settings_files=on --write_settings_files=off cpld_top -c cpld_top
 Warning (18236): Number of processors has not been specified which may cause overloading on shared machines.  Set the global assignment NUM_PARALLEL_PROCESSORS in your QSF to an appropriate value for best performance.
 Info (20030): Parallel compilation is enabled and will use 8 of the 8 processors detected
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/cpld_top.v
-    Info (12023): Found entity 1: cpld_top File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/cpld_top.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/io_common.v
-    Info (12023): Found entity 1: io_common File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/io_common.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/iomem_block.v
-    Info (12023): Found entity 1: iomem_block File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/iomem_block.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/spi_iface.v
-    Info (12023): Found entity 1: spi_iface File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/spi_iface.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mmu_addr.v
-    Info (12023): Found entity 1: mmu_addr File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mmu_addr.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mmu_addr16.v
-    Info (12023): Found entity 1: mmu_addr16 File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mmu_addr16.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/memory_map.v
-    Info (12023): Found entity 1: memory_map File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/memory_map.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/memory_select.v
-    Info (12023): Found entity 1: memory_select File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/memory_select.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/slot_control.v
-    Info (12023): Found entity 1: slot_control File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/slot_control.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mem_exp16.v
-    Info (12023): Found entity 1: mem_exp16 File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mem_exp16.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/ff_toggle_d.v
-    Info (12023): Found entity 1: ff_toggle_d File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/ff_toggle_d.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/ff_toggle_jk.v
-    Info (12023): Found entity 1: ff_toggle_jk File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/ff_toggle_jk.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls138.v
-    Info (12023): Found entity 1: TTL_ls138 File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls138.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls138_2.v
-    Info (12023): Found entity 1: TTL_ls138_2 File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls138_2.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls251.v
-    Info (12023): Found entity 1: TTL_ls251 File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls251.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls251_2.v
-    Info (12023): Found entity 1: TTL_ls251_2 File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls251_2.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls259.v
-    Info (12023): Found entity 1: TTL_ls259 File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/TTL_ls259.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/paddle_block.v
-    Info (12023): Found entity 1: paddle_block File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/paddle_block.v Line: 1
-Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/clock_block.v
-    Info (12023): Found entity 1: clock_block File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/clock_block.v Line: 5
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/cpld_top.v
+    Info (12023): Found entity 1: cpld_top File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/cpld_top.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/io_common.v
+    Info (12023): Found entity 1: io_common File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/io_common.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/iomem_block.v
+    Info (12023): Found entity 1: iomem_block File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/iomem_block.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/spi_iface.v
+    Info (12023): Found entity 1: spi_iface File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/spi_iface.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mmu_addr.v
+    Info (12023): Found entity 1: mmu_addr File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mmu_addr.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mmu_addr16.v
+    Info (12023): Found entity 1: mmu_addr16 File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mmu_addr16.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/memory_map.v
+    Info (12023): Found entity 1: memory_map File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/memory_map.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/memory_select.v
+    Info (12023): Found entity 1: memory_select File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/memory_select.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/slot_control.v
+    Info (12023): Found entity 1: slot_control File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/slot_control.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mem_exp16.v
+    Info (12023): Found entity 1: mem_exp16 File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mem_exp16.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/ff_toggle_d.v
+    Info (12023): Found entity 1: ff_toggle_d File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/ff_toggle_d.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/ff_toggle_jk.v
+    Info (12023): Found entity 1: ff_toggle_jk File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/ff_toggle_jk.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls138.v
+    Info (12023): Found entity 1: TTL_ls138 File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls138.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls138_2.v
+    Info (12023): Found entity 1: TTL_ls138_2 File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls138_2.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls251.v
+    Info (12023): Found entity 1: TTL_ls251 File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls251.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls251_2.v
+    Info (12023): Found entity 1: TTL_ls251_2 File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls251_2.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls259.v
+    Info (12023): Found entity 1: TTL_ls259 File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/TTL_ls259.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/paddle_block.v
+    Info (12023): Found entity 1: paddle_block File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/paddle_block.v Line: 1
+Info (12021): Found 1 design units, including 1 entities, in source file /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/clock_block.v
+    Info (12023): Found entity 1: clock_block File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/clock_block.v Line: 5
 Info (12127): Elaborating entity "cpld_top" for the top level hierarchy
-Info (12128): Elaborating entity "clock_block" for hierarchy "clock_block:u_clock_block" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/cpld_top.v Line: 64
-Info (12128): Elaborating entity "paddle_block" for hierarchy "paddle_block:u_paddle_block" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/cpld_top.v Line: 142
-Warning (10230): Verilog HDL assignment warning at paddle_block.v(76): truncated value with size 32 to match size of target (8) File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/paddle_block.v Line: 76
-Warning (10230): Verilog HDL assignment warning at paddle_block.v(79): truncated value with size 32 to match size of target (4) File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/paddle_block.v Line: 79
-Info (12128): Elaborating entity "io_common" for hierarchy "io_common:u_io_common" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/cpld_top.v Line: 199
-Info (12128): Elaborating entity "ff_toggle_d" for hierarchy "io_common:u_io_common|ff_toggle_d:casout_toggle" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/io_common.v Line: 107
-Info (12128): Elaborating entity "TTL_ls259" for hierarchy "io_common:u_io_common|TTL_ls259:my_ls259_c00x" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/io_common.v Line: 131
-Info (12128): Elaborating entity "TTL_ls251_2" for hierarchy "io_common:u_io_common|TTL_ls251_2:my_ls251_c01x" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/io_common.v Line: 155
-Info (12128): Elaborating entity "TTL_ls251" for hierarchy "io_common:u_io_common|TTL_ls251:my_ls251_c06x" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/io_common.v Line: 188
-Info (12128): Elaborating entity "mem_exp16" for hierarchy "io_common:u_io_common|mem_exp16:u_io_exp16" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/io_common.v Line: 200
-Warning (10036): Verilog HDL or VHDL warning at mem_exp16.v(20): object "addr_2_unused" assigned a value but never read File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mem_exp16.v Line: 20
-Info (12128): Elaborating entity "TTL_ls138_2" for hierarchy "io_common:u_io_common|TTL_ls138_2:my_ls138_internal_io" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/io_common.v Line: 225
-Info (12128): Elaborating entity "iomem_block" for hierarchy "iomem_block:iomem_instance" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/cpld_top.v Line: 235
-Info (12128): Elaborating entity "ff_toggle_jk" for hierarchy "iomem_block:iomem_instance|ff_toggle_jk:ff_toggle_wr" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/iomem_block.v Line: 71
-Info (12128): Elaborating entity "spi_iface" for hierarchy "spi_iface:u_spi_iface" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/cpld_top.v Line: 265
-Info (12128): Elaborating entity "mmu_addr" for hierarchy "mmu_addr:u_MMU_addr" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/cpld_top.v Line: 299
-Info (12128): Elaborating entity "memory_map" for hierarchy "mmu_addr:u_MMU_addr|memory_map:u_address_signals" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mmu_addr.v Line: 131
-Info (12128): Elaborating entity "mmu_addr16" for hierarchy "mmu_addr:u_MMU_addr|mmu_addr16:u_mmu_addr16" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mmu_addr.v Line: 153
-Info (12128): Elaborating entity "memory_select" for hierarchy "mmu_addr:u_MMU_addr|memory_select:u_mmu_mem_select" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/mmu_addr.v Line: 176
-Warning (10036): Verilog HDL or VHDL warning at memory_select.v(37): object "addr_unused_0" assigned a value but never read File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/memory_select.v Line: 37
-Warning (10036): Verilog HDL or VHDL warning at memory_select.v(38): object "addr_unused_1" assigned a value but never read File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/memory_select.v Line: 38
-Info (12128): Elaborating entity "slot_control" for hierarchy "mmu_addr:u_MMU_addr|memory_select:u_mmu_mem_select|slot_control:U_slot_control" File: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH/input/rtl_single/memory_select.v Line: 35
+Info (12128): Elaborating entity "clock_block" for hierarchy "clock_block:u_clock_block" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/cpld_top.v Line: 64
+Info (12128): Elaborating entity "paddle_block" for hierarchy "paddle_block:u_paddle_block" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/cpld_top.v Line: 142
+Warning (10230): Verilog HDL assignment warning at paddle_block.v(76): truncated value with size 32 to match size of target (8) File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/paddle_block.v Line: 76
+Warning (10230): Verilog HDL assignment warning at paddle_block.v(79): truncated value with size 32 to match size of target (4) File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/paddle_block.v Line: 79
+Info (12128): Elaborating entity "io_common" for hierarchy "io_common:u_io_common" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/cpld_top.v Line: 199
+Info (12128): Elaborating entity "ff_toggle_d" for hierarchy "io_common:u_io_common|ff_toggle_d:casout_toggle" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/io_common.v Line: 107
+Info (12128): Elaborating entity "TTL_ls259" for hierarchy "io_common:u_io_common|TTL_ls259:my_ls259_c00x" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/io_common.v Line: 131
+Info (12128): Elaborating entity "TTL_ls251_2" for hierarchy "io_common:u_io_common|TTL_ls251_2:my_ls251_c01x" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/io_common.v Line: 155
+Info (12128): Elaborating entity "TTL_ls251" for hierarchy "io_common:u_io_common|TTL_ls251:my_ls251_c06x" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/io_common.v Line: 188
+Info (12128): Elaborating entity "mem_exp16" for hierarchy "io_common:u_io_common|mem_exp16:u_io_exp16" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/io_common.v Line: 200
+Warning (10036): Verilog HDL or VHDL warning at mem_exp16.v(20): object "addr_2_unused" assigned a value but never read File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mem_exp16.v Line: 20
+Info (12128): Elaborating entity "TTL_ls138_2" for hierarchy "io_common:u_io_common|TTL_ls138_2:my_ls138_internal_io" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/io_common.v Line: 225
+Info (12128): Elaborating entity "iomem_block" for hierarchy "iomem_block:iomem_instance" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/cpld_top.v Line: 235
+Info (12128): Elaborating entity "ff_toggle_jk" for hierarchy "iomem_block:iomem_instance|ff_toggle_jk:ff_toggle_wr" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/iomem_block.v Line: 71
+Info (12128): Elaborating entity "spi_iface" for hierarchy "spi_iface:u_spi_iface" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/cpld_top.v Line: 265
+Info (12128): Elaborating entity "mmu_addr" for hierarchy "mmu_addr:u_MMU_addr" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/cpld_top.v Line: 299
+Info (12128): Elaborating entity "memory_map" for hierarchy "mmu_addr:u_MMU_addr|memory_map:u_address_signals" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mmu_addr.v Line: 131
+Info (12128): Elaborating entity "mmu_addr16" for hierarchy "mmu_addr:u_MMU_addr|mmu_addr16:u_mmu_addr16" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mmu_addr.v Line: 153
+Info (12128): Elaborating entity "memory_select" for hierarchy "mmu_addr:u_MMU_addr|memory_select:u_mmu_mem_select" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/mmu_addr.v Line: 176
+Warning (10036): Verilog HDL or VHDL warning at memory_select.v(37): object "addr_unused_0" assigned a value but never read File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/memory_select.v Line: 37
+Warning (10036): Verilog HDL or VHDL warning at memory_select.v(38): object "addr_unused_1" assigned a value but never read File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/memory_select.v Line: 38
+Info (12128): Elaborating entity "slot_control" for hierarchy "mmu_addr:u_MMU_addr|memory_select:u_mmu_mem_select|slot_control:U_slot_control" File: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4/input/rtl_single/memory_select.v Line: 35
 Info (17049): 9 registers lost all their fanouts during netlist optimizations.
-Info (21057): Implemented 464 device resources after synthesis - the final resource count might be different
+Info (21057): Implemented 468 device resources after synthesis - the final resource count might be different
     Info (21058): Implemented 26 input pins
     Info (21059): Implemented 29 output pins
     Info (21060): Implemented 8 bidirectional pins
-    Info (21061): Implemented 401 logic cells
+    Info (21061): Implemented 405 logic cells
 Info: Quartus Prime Analysis & Synthesis was successful. 0 errors, 6 warnings
     Info: Peak virtual memory: 327 megabytes
-    Info: Processing ended: Thu Dec  3 13:24:42 2026
+    Info: Processing ended: Thu Dec  3 14:36:02 2026
     Info: Elapsed time: 00:00:05
-    Info: Total CPU time (on all processors): 00:00:11
+    Info: Total CPU time (on all processors): 00:00:12
 
 

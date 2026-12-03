@@ -1,7 +1,7 @@
 Target: EPM570T100C5
 Top: cpld_top
 Host: devel-rtl
-Workdir: /home/marcio/rtl-build/src/maxii.cpld_top.vWuzItDH
+Workdir: /home/marcio/rtl-build/src/maxii.cpld_top.fWYNhtW4
 Quartus Prime Shell
 Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
 Copyright (C) 2025  Altera Corporation. All rights reserved.
