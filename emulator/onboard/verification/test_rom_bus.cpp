@@ -332,10 +332,12 @@ static void test_denied_core_side_effects(void)
     const bool cassette_before = p_model->CAS_OUT;
     p_model->DMA_N = FALSE;
     (void)access(cpld, 0xC030, true);
-    (void)access(cpld, 0xC020, false);
-    p_model->DMA_N = TRUE;
     check(p_model->SPK_OUT == speaker_before && p_model->CAS_OUT == cassette_before,
-          "B05 DMA-denied speaker and cassette accesses do not toggle outputs");
+          "B05 DMA-denied speaker access does not toggle either output");
+    (void)access(cpld, 0xC020, false);
+    check(p_model->SPK_OUT == speaker_before && p_model->CAS_OUT == cassette_before,
+          "B05 DMA-denied cassette access does not toggle either output");
+    p_model->DMA_N = TRUE;
 
     (void)access(cpld, 0xC055, false);
     (void)access(cpld, 0xC057, false);
