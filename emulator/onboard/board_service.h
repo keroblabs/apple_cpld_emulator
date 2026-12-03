@@ -13,8 +13,10 @@ extern "C" {
 // memory path. The optional external device sees the original CPU bus pins.
 void board_service_cpu_cycle(rtl_access_t *cpu, cpld_data_t *cpld,
                              const slot_bus_device_t *external);
-bool_t board_service_external_access(const cpld_data_t *cpld,
+bool_t board_service_external_access(cpld_data_t *cpld,
                                     const slot_bus_device_t *external, uint8_t *data_out);
+void board_service_validate_data_bus(cpld_data_t *cpld);
+uint8_t board_service_resolve_data_bus(cpld_data_t *cpld);
 
 #ifdef __cplusplus
 }

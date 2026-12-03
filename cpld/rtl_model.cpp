@@ -21,7 +21,6 @@ void rtl_model_reset( cpld_data_t *cpld_data, cpld_mode_t mode )
     p_model->ADDR = 0xFFFF;
     p_model->spi_cs = TRUE;
     p_model->CPU_RW = TRUE;
-    p_model->DATA__en = TRUE;
 
     for( int i = 0; i < 2; ++i )
     {

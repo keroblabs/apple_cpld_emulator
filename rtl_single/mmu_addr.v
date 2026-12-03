@@ -82,7 +82,10 @@ end
 wire external_cx = bus_phase_valid & ~MODE_SEL & ~internal_cxrom;
 assign IOSTB_N      = ~(external_cx & IOSTB_INT_map);
 assign IOSEL_N      = ~(external_cx & IOSEL_INT_map & (ADDR[10:8] != 3'd3));
-assign C0XX_N       = ~C0XX_INT;
+// DMA denial suppresses core CPU C0xx accesses. Keep the decoder live during
+// reset so TTL latches can take their reset value on the normal latch edge;
+// stateful peripheral access pins apply RESET qualification at their inputs.
+assign C0XX_N       = ~(C0XX_INT & DMA_N);
 
 assign addr_12      = (DXXX_INT & exp16_ram_en) ? EXP16_BANK : ADDR[12];
 

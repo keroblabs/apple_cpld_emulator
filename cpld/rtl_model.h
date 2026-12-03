@@ -56,7 +56,21 @@ typedef struct cpld_model_MMU_t_
     bool_t bus_rd_n;
     bool_t bus_wr_n;
     bool_t reset_n;
+    bool_t dma_n;
+    bool_t phi_0;
     bool_t cpu_bus_valid;
+    bool_t cpu_driver_valid;
+    bool_t cpld_driver_valid;
+    bool_t ram_driver_valid;
+    bool_t rom_driver_valid;
+    bool_t external_driver_valid;
+    uint8_t cpu_driver_data;
+    uint8_t cpld_driver_data;
+    uint8_t cpld_driver_enable;
+    uint8_t ram_driver_data;
+    uint8_t rom_driver_data;
+    uint8_t external_driver_data;
+    unsigned external_driver_owner;
 
     uint32_t cpu_address; // original 16-bit address from the CPU
     uint32_t mem_address; // physical MMU address after translation

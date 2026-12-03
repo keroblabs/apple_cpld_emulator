@@ -727,4 +727,11 @@ static bool_t disk_ii_access(void *context, const slot_bus_cycle_t *cycle, uint8
     return FALSE;
 }
 
-const slot_bus_device_t disk_ii_slot = {NULL, disk_ii_access, disc_process};
+static unsigned disk_ii_driver_id(void *context)
+{
+    (void)context;
+    return 6;
+}
+
+const slot_bus_device_t disk_ii_slot = {NULL, disk_ii_access, disc_process,
+                                         disk_ii_driver_id};

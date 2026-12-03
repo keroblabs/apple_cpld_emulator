@@ -89,7 +89,7 @@ public:
 
     slot_bus_device_t device()
     {
-        return {this, observe, nullptr};
+        return {this, observe, nullptr, identify_driver};
     }
 
     FixtureRegisters a2vga;
@@ -116,6 +116,11 @@ private:
             *data_out = byte;
         }
         return bus.last_driver != 0;
+    }
+
+    static unsigned identify_driver(void *context)
+    {
+        return static_cast<ExternalCardBusFixture *>(context)->last_driver;
     }
 };
 

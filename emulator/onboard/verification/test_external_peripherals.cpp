@@ -1,4 +1,9 @@
 #include <cstdio>
+#include <csetjmp>
+#include <csignal>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "external_card_fixture.h"
 #include "rtl_interface.h"
@@ -9,6 +14,13 @@
 
 namespace {
 unsigned rom_reads;
+sigjmp_buf invalid_bus_abort_return;
+cpld_data_t invalid_write_probe_bus;
+
+void catch_invalid_bus_abort(int)
+{
+    siglongjmp(invalid_bus_abort_return, 1);
+}
 
 void trace_rom(uint32_t, uint32_t, int, uint8_t, int)
 {
@@ -32,9 +44,13 @@ struct FixtureTests {
                    const slot_bus_device_t *device = nullptr)
     {
         rtl_model_iterate(address, read, data, &cpld.MMU, &cpld.IOU);
-        uint8_t byte;
-        if (device && board_service_external_access(&cpld, device, &byte)) return byte;
-        return memory_controller_access(&cpld, address, data);
+        board_service_validate_data_bus(&cpld);
+        if (device) {
+            uint8_t byte = 0;
+            (void)board_service_external_access(&cpld, device, &byte);
+        }
+        (void)memory_controller_access(&cpld, address, data);
+        return board_service_resolve_data_bus(&cpld);
     }
 
     void check(bool ok, const char *message)
@@ -169,6 +185,14 @@ unsigned test_expansion_rom()
         no_driver(0xC800, "CFFF write releases the selected card");
     }
 
+    test.access(0xC400, false, 0xFF, &device);
+    bus.card(4).expansion_rom[0] = 0x00;
+    const auto zero = test.access(0xC800, true, 0, &device);
+    test.check(bus.last_driver == 4 && test.cpld.MMU.external_driver_valid && zero == 0,
+               "valid external zero-byte driver is distinct from an undriven bus");
+    test.access(0xCFFF, false, 0, &device);
+    bus.card(4).expansion_rom[0] = 0xF4;
+
     test.access(0xC400, true, 0, &device);
     test.access(0xC007, false);
     const auto internal = test.access(0xC800, true, 0, &device);
@@ -181,6 +205,29 @@ unsigned test_expansion_rom()
     test.check(internal_last == apple_rom_bin[0x4FFF] && bus.last_driver == 0 &&
                !bus.card(4).expansion_enabled, "card observes CFFF release even under internal C3 override");
     no_driver(0xC800, "internal CFFF releases both mappings");
+
+    test.access(0xC400, false, 0xFF, &device);
+    const auto external_first = test.access(0xC800, true, 0, &device);
+    const bool external_owner_first = bus.last_driver == 4 &&
+                                      test.cpld.MMU.external_driver_valid &&
+                                      !test.cpld.MMU.rom_driver_valid &&
+                                      !test.cpld.MMU.cpld_driver_valid;
+    test.access(0xC007, false, 0, &device);
+    const auto onboard = test.access(0xC800, true, 0, &device);
+    const bool onboard_owner = bus.last_driver == 0 &&
+                               test.cpld.MMU.rom_driver_valid &&
+                               !test.cpld.MMU.external_driver_valid &&
+                               !test.cpld.MMU.cpld_driver_valid;
+    test.access(0xC006, false, 0, &device);
+    const auto external_again = test.access(0xC800, true, 0, &device);
+    test.check(external_owner_first && external_first == 0xF4 && onboard_owner &&
+               onboard == apple_rom_bin[0x4800] && bus.last_driver == 4 &&
+               test.cpld.MMU.external_driver_valid && !test.cpld.MMU.rom_driver_valid &&
+               !test.cpld.MMU.cpld_driver_valid && external_again == 0xF4,
+               "B04 external-to-onboard-to-external reads transfer exclusive DATA ownership");
+    test.access(0xCFFF, false, 0, &device);
+    no_driver(0xC800, "B04 CFFF release leaves the next expansion read undriven");
+
     test.access(0xC600, true, 0, &device);
     test.access(0xC007, false);
     test.access(0xCFFF, false, 0, &device);
@@ -188,6 +235,308 @@ unsigned test_expansion_rom()
     no_driver(0xC800, "CFFF write clears the card latch even with INTCXROM on");
     test.report("M05 fixture expansion ownership");
     return test.failures;
+}
+
+enum DriverPair {
+    CPU_SRAM,
+    CPU_FLASH,
+    CPU_CPLD,
+    CPU_EXTERNAL,
+    SRAM_FLASH,
+    SRAM_CPLD,
+    FLASH_CPLD,
+    EXTERNAL_CPLD,
+    EXTERNAL_MEMORY
+};
+
+static cpld_data_t fresh_bus(void)
+{
+    cpld_data_t bus{};
+    bus.mode = CPLD_MODE_DESKTOP;
+    bus.MMU.cpu_address = 0xD123;
+    bus.MMU.mem_address = 0x0D123;
+    bus.MMU.reset_n = TRUE;
+    bus.MMU.dma_n = TRUE;
+    bus.MMU.phi_0 = TRUE;
+    bus.MMU.cpu_bus_valid = TRUE;
+    bus.MMU.cpu_rw = TRUE;
+    bus.MMU.ram_en_n = TRUE;
+    bus.MMU.rom_en_n = TRUE;
+    bus.MMU.bus_rd_n = TRUE;
+    bus.MMU.bus_wr_n = TRUE;
+    bus.MMU.DEVSEL_N = TRUE;
+    bus.MMU.IOSEL_N = TRUE;
+    bus.MMU.IOSTB_N = TRUE;
+    bus.IOU.c0bx_n = TRUE;
+    bus.IOU.data_en_n = TRUE;
+    return bus;
+}
+
+static bool validation_aborts(cpld_data_t bus)
+{
+    const pid_t child = fork();
+    if (child == 0) {
+        const struct rlimit no_core = {0, 0};
+        (void)setrlimit(RLIMIT_CORE, &no_core);
+        memory_controller_validate(&bus, bus.MMU.cpu_address);
+        _exit(0);
+    }
+    int status = 0;
+    return child > 0 && waitpid(child, &status, 0) == child &&
+           WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT;
+}
+
+static bool invalid_write_does_not_mutate_sram(void)
+{
+    memory_controller_init();
+    invalid_write_probe_bus = fresh_bus();
+    cpld_data_t &bus = invalid_write_probe_bus;
+    bus.MMU.ram_en_n = FALSE;
+    bus.MMU.bus_wr_n = FALSE;
+    bus.MMU.cpu_rw = FALSE;
+    bus.MMU.cpu_driver_valid = TRUE;
+    bus.MMU.cpu_driver_data = 0xA5;
+    (void)memory_controller_access(&bus, bus.MMU.cpu_address, 0xA5);
+
+    struct sigaction action{};
+    struct sigaction previous{};
+    action.sa_handler = catch_invalid_bus_abort;
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGABRT, &action, &previous) != 0) return false;
+
+    bus.MMU.rom_en_n = FALSE; // Invalid simultaneous CE must be rejected first.
+    if (sigsetjmp(invalid_bus_abort_return, 1) == 0) {
+        (void)memory_controller_access(&bus, bus.MMU.cpu_address, 0x5A);
+        (void)sigaction(SIGABRT, &previous, nullptr);
+        return false;
+    }
+    (void)sigaction(SIGABRT, &previous, nullptr);
+
+    bus.MMU.rom_en_n = TRUE;
+    bus.MMU.bus_rd_n = FALSE;
+    bus.MMU.bus_wr_n = TRUE;
+    bus.MMU.cpu_rw = TRUE;
+    bus.MMU.cpu_driver_valid = FALSE;
+    return memory_controller_access(&bus, bus.MMU.cpu_address, 0) == 0xA5;
+}
+
+static void inject_pair(cpld_data_t &bus, DriverPair pair, uint8_t other_value)
+{
+    bus.MMU.cpu_driver_valid = FALSE;
+    bus.MMU.ram_en_n = TRUE;
+    bus.MMU.rom_en_n = TRUE;
+    bus.MMU.bus_rd_n = TRUE;
+    bus.MMU.bus_wr_n = TRUE;
+    bus.MMU.cpld_driver_valid = FALSE;
+    bus.MMU.cpld_driver_enable = 0;
+    bus.MMU.external_driver_valid = FALSE;
+    bus.MMU.external_driver_owner = 0;
+    bus.IOU.data_en_n = TRUE;
+
+    switch (pair) {
+    case CPU_SRAM:
+        bus.MMU.cpu_driver_valid = TRUE;
+        bus.MMU.ram_en_n = FALSE;
+        bus.MMU.bus_rd_n = FALSE;
+        break;
+    case CPU_FLASH:
+        bus.MMU.cpu_driver_valid = TRUE;
+        bus.MMU.rom_en_n = FALSE;
+        bus.MMU.bus_rd_n = FALSE;
+        break;
+    case CPU_CPLD:
+        bus.MMU.cpu_driver_valid = TRUE;
+        bus.MMU.cpld_driver_valid = TRUE;
+        bus.MMU.cpld_driver_enable = 0xFF;
+        bus.IOU.data_en_n = FALSE;
+        break;
+    case CPU_EXTERNAL:
+        bus.MMU.cpu_driver_valid = TRUE;
+        bus.MMU.external_driver_valid = TRUE;
+        bus.MMU.external_driver_owner = 4;
+        break;
+    case SRAM_FLASH:
+        bus.MMU.ram_en_n = FALSE;
+        bus.MMU.rom_en_n = FALSE;
+        bus.MMU.bus_rd_n = FALSE;
+        break;
+    case SRAM_CPLD:
+        bus.MMU.ram_en_n = FALSE;
+        bus.MMU.bus_rd_n = FALSE;
+        bus.MMU.cpld_driver_valid = TRUE;
+        bus.MMU.cpld_driver_enable = 0xFF;
+        bus.IOU.data_en_n = FALSE;
+        break;
+    case FLASH_CPLD:
+        bus.MMU.rom_en_n = FALSE;
+        bus.MMU.bus_rd_n = FALSE;
+        bus.MMU.cpld_driver_valid = TRUE;
+        bus.MMU.cpld_driver_enable = 0xFF;
+        bus.IOU.data_en_n = FALSE;
+        break;
+    case EXTERNAL_CPLD:
+        bus.MMU.cpld_driver_valid = TRUE;
+        bus.MMU.cpld_driver_enable = 0xFF;
+        bus.IOU.data_en_n = FALSE;
+        bus.MMU.external_driver_valid = TRUE;
+        bus.MMU.external_driver_owner = 4;
+        break;
+    case EXTERNAL_MEMORY:
+        bus.MMU.ram_en_n = FALSE;
+        bus.MMU.bus_rd_n = FALSE;
+        bus.MMU.external_driver_valid = TRUE;
+        bus.MMU.external_driver_owner = 4;
+        break;
+    }
+
+    bus.MMU.cpu_driver_data = other_value;
+    bus.MMU.cpld_driver_data = other_value;
+    bus.MMU.external_driver_data = other_value;
+}
+
+static unsigned test_driver_conflict_matrix(void)
+{
+    static const struct { DriverPair pair; const char *name; } pairs[] = {
+        {CPU_SRAM, "CPU+SRAM"}, {CPU_FLASH, "CPU+flash"},
+        {CPU_CPLD, "CPU+CPLD"}, {CPU_EXTERNAL, "CPU+external"},
+        {SRAM_FLASH, "SRAM+flash"}, {SRAM_CPLD, "SRAM+CPLD"},
+        {FLASH_CPLD, "flash+CPLD"}, {EXTERNAL_CPLD, "external+CPLD"},
+        {EXTERNAL_MEMORY, "external+memory"}
+    };
+    unsigned checks = 0;
+    unsigned failures = 0;
+
+    for (const auto &entry : pairs) {
+        for (bool same_byte : {true, false}) {
+            memory_controller_init();
+            const uint8_t flash_byte = rom_backing_read(0x40000, nullptr);
+            const uint8_t ram_byte = same_byte ? flash_byte : static_cast<uint8_t>(flash_byte ^ 0xFF);
+            cpld_data_t write = fresh_bus();
+            write.MMU.ram_en_n = FALSE;
+            write.MMU.bus_wr_n = FALSE;
+            write.MMU.mem_address = 0x0D123;
+            (void)memory_controller_access(&write, 0xD123, ram_byte);
+
+            cpld_data_t bus = fresh_bus();
+            bus.MMU.mem_address = 0x0D123;
+            const uint8_t equal_value = entry.pair == CPU_FLASH || entry.pair == FLASH_CPLD
+                                      ? flash_byte
+                                      : entry.pair == CPU_SRAM || entry.pair == SRAM_CPLD ||
+                                        entry.pair == EXTERNAL_MEMORY || entry.pair == SRAM_FLASH
+                                      ? ram_byte : 0x00;
+            const uint8_t injected_value = same_byte ? equal_value
+                                                      : static_cast<uint8_t>(equal_value ^ 0xFF);
+            inject_pair(bus, entry.pair, injected_value);
+            ++checks;
+            if (!validation_aborts(bus)) {
+                ++failures;
+                std::printf("FAIL B03 %s %s-byte conflict was accepted\n",
+                            entry.name, same_byte ? "same" : "different");
+            }
+        }
+    }
+
+    for (bool same_byte : {true, false}) {
+        const pid_t child = fork();
+        if (child == 0) {
+            const struct rlimit no_core = {0, 0};
+            (void)setrlimit(RLIMIT_CORE, &no_core);
+            ExternalCardBusFixture bus{4, 5};
+            bus.card(4).expansion_enabled = true;
+            bus.card(5).expansion_enabled = true;
+            bus.card(4).expansion_rom[0] = same_byte ? 0x00 : 0x35;
+            bus.card(5).expansion_rom[0] = same_byte ? 0x00 : 0xCA;
+            const auto device = bus.device();
+            cpld_data_t pins = fresh_bus();
+            pins.MMU.cpu_address = 0xC800;
+            pins.MMU.IOSTB_N = FALSE;
+            pins.MMU.DEVSEL_N = TRUE;
+            pins.MMU.IOSEL_N = TRUE;
+            pins.IOU.c0bx_n = TRUE;
+            uint8_t byte = 0;
+            (void)board_service_external_access(&pins, &device, &byte);
+            _exit(0);
+        }
+        int status = 0;
+        ++checks;
+        if (child <= 0 || waitpid(child, &status, 0) != child ||
+            !WIFSIGNALED(status) || WTERMSIG(status) != SIGABRT) {
+            ++failures;
+            std::printf("FAIL B03 two external cards with %s bytes did not abort\n",
+                        same_byte ? "same" : "different");
+        }
+    }
+
+    // This is the old unconditional DATA assignment on a memory read: the
+    // actual CPLD OE is asserted while DATA_EN_N says the IOU is not selected.
+    // The board check must report the raw CPLD driver and the SRAM driver.
+    cpld_data_t old_unconditional_oe = fresh_bus();
+    old_unconditional_oe.MMU.ram_en_n = FALSE;
+    old_unconditional_oe.MMU.bus_rd_n = FALSE;
+    old_unconditional_oe.MMU.cpld_driver_valid = TRUE;
+    old_unconditional_oe.MMU.cpld_driver_enable = 0xFF;
+    old_unconditional_oe.MMU.cpld_driver_data = 0;
+    ++checks;
+    if (!validation_aborts(old_unconditional_oe)) {
+        ++failures;
+        std::puts("FAIL B07 board check accepted old unconditional DATA OE on an SRAM read");
+    } else {
+        std::puts("B07 old unconditional DATA OE mutation: board check aborted with DATA_EN_N inactive");
+    }
+
+    std::printf("B03 physical DATA conflict matrix: %u checks, %u failures\n",
+                checks, failures);
+    return failures;
+}
+
+static unsigned test_memory_conflict_guards(void)
+{
+    struct GuardCase {
+        const char *name;
+        bool_t ram;
+        bool_t flash;
+        bool_t iou;
+        bool_t read_strobe;
+        bool_t write_strobe;
+        bool_t cpld_drive;
+    };
+    static const GuardCase cases[] = {
+        {"simultaneous RAM+flash CE with idle strobes", TRUE, TRUE, FALSE, TRUE, TRUE, FALSE},
+        {"orphan read strobe", FALSE, FALSE, FALSE, FALSE, TRUE, FALSE},
+        {"orphan write strobe", FALSE, FALSE, FALSE, TRUE, FALSE, FALSE},
+        {"simultaneous read/write strobes", TRUE, FALSE, FALSE, FALSE, FALSE, FALSE},
+        {"flash write strobe", FALSE, TRUE, FALSE, TRUE, FALSE, FALSE},
+        {"SRAM+IOU logical selection", TRUE, FALSE, TRUE, TRUE, TRUE, TRUE},
+        {"flash+IOU logical selection", FALSE, TRUE, TRUE, TRUE, TRUE, TRUE}
+    };
+    unsigned checks = 0;
+    unsigned failures = 0;
+    for (const auto &entry : cases) {
+        cpld_data_t bus = fresh_bus();
+        bus.MMU.ram_en_n = !entry.ram;
+        bus.MMU.rom_en_n = !entry.flash;
+        bus.IOU.data_en_n = !entry.iou;
+        bus.MMU.bus_rd_n = entry.read_strobe;
+        bus.MMU.bus_wr_n = entry.write_strobe;
+        bus.MMU.cpld_driver_valid = entry.cpld_drive;
+        bus.MMU.cpld_driver_enable = entry.cpld_drive ? 0xFF : 0;
+        bus.MMU.cpld_driver_data = 0;
+        ++checks;
+        if (!validation_aborts(bus)) {
+            ++failures;
+            std::printf("FAIL B02 guard accepted %s\n", entry.name);
+        }
+    }
+    ++checks;
+    if (!invalid_write_does_not_mutate_sram()) {
+        ++failures;
+        std::puts("FAIL B02 invalid simultaneous-CE write mutated SRAM or was not rejected");
+    } else {
+        std::puts("B02 invalid simultaneous-CE write aborted before SRAM mutation");
+    }
+    std::printf("B02 memory select/strobe guards: %u checks, %u failures\n",
+                checks, failures);
+    return failures;
 }
 
 unsigned test_denied_cycles(cpld_mode_t mode)
@@ -229,6 +578,8 @@ int run_external_peripheral_tests()
         failures += test_denied_cycles(mode);
     }
     failures += test_expansion_rom();
+    failures += test_memory_conflict_guards();
+    failures += test_driver_conflict_matrix();
     rom_backing_set_trace(nullptr);
     return failures;
 }

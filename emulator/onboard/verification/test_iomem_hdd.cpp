@@ -26,6 +26,11 @@ uint32_t nibblize_track(uint8_t *input, uint8_t *output,
 #include <sys/stat.h>
 #include <unistd.h>
 
+#ifdef swap
+#undef swap
+#endif
+#include "board_service.h"
+
 extern "C" {
 void timer_Start(timer_data_t *timer, uint32_t period)
 {
@@ -83,7 +88,9 @@ static uint8_t service_access(cpld_data_t &cpld, uint16_t address,
     spi_controller_process(&cpld);
     if (process_iomem) iomem_controller_process();
     rtl_model_iterate(address, read, byte, &cpld.MMU, &cpld.IOU);
-    const uint8_t result = memory_controller_access(&cpld, address, byte);
+    board_service_validate_data_bus(&cpld);
+    (void)memory_controller_access(&cpld, address, byte);
+    const uint8_t result = board_service_resolve_data_bus(&cpld);
 
     // app_emulator services the keyboard once after each board_execute(),
     // which advances five CPU bus cycles. Preserve that cooperative cadence.

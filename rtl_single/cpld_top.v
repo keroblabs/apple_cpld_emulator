@@ -46,7 +46,12 @@ module cpld_top(
     input           CAS_IN
 );
 
-assign          DATA          = CPU_RW ? dbus_out : 8'bzzzzzzzz;
+// DATA_EN_N remains the active-low IOU bus access/transceiver signal.  The
+// physical CPLD driver is a separate condition and is observed by Verilator
+// through the generated DATA__en split-inout output-enable mask.
+wire            iou_data_drive = ~dbus_en & CPU_RW & RESET & DMA_N & PHI_0;
+
+assign          DATA          = iou_data_drive ? dbus_out : 8'bzzzzzzzz;
 assign          dbus_in       = DATA; //  CPU_RW ? 8'd0 : DATA;
 assign          DATA_EN_N     = dbus_en;
 

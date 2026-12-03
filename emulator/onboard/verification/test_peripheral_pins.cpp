@@ -32,11 +32,10 @@ struct PinTests {
         p_model->PHI_0 = 0;
         p_model->ADDR = address;
         p_model->CPU_RW = read;
-        p_model->DATA__en = read;
         p_model->DATA = 0xFF;
         p_model->eval();
         const bool low_ok = selects() == NoSelect && !p_model->PHIO_0 &&
-                            p_model->BUS_RD_N && p_model->BUS_WR_N;
+                            p_model->BUS_RD_N && p_model->BUS_WR_N && p_model->DATA__en == 0;
 
         p_model->PHI_0 = 1;
         p_model->eval();
@@ -45,25 +44,33 @@ struct PinTests {
         const bool actual_sram = !p_model->RAM_EN_N;
         const bool read_strobe = !p_model->BUS_RD_N;
         const bool write_strobe = !p_model->BUS_WR_N;
+        const bool raw_oe_mask_valid = p_model->DATA__en == 0 || p_model->DATA__en == 0xFF;
+        const bool must_be_high_z = !read || !reset_n || !dma_n || address < 0xC000 ||
+                                    address >= 0xC100;
+        const bool raw_oe_ok = raw_oe_mask_valid && (!must_be_high_z || p_model->DATA__en == 0);
         const bool granted = reset_n && dma_n;
         const bool expected_read = granted && read && (flash || sram);
         const bool expected_write = granted && !read && sram;
         const bool high_ok = actual_select == expected_select && actual_flash == flash &&
                              actual_sram == sram && read_strobe == expected_read &&
-                             write_strobe == expected_write && p_model->PHIO_0 == dma_n;
+                             write_strobe == expected_write && p_model->PHIO_0 == dma_n &&
+                             raw_oe_ok;
 
         p_model->PHI_0 = 0;
         p_model->eval();
         const bool release_ok = selects() == NoSelect && !p_model->PHIO_0 &&
-                                p_model->BUS_RD_N && p_model->BUS_WR_N;
+                                p_model->BUS_RD_N && p_model->BUS_WR_N &&
+                                p_model->DATA__en == 0;
         ++checks;
         if (!(low_ok && high_ok && release_ok)) {
             ++failures;
             std::printf("FAIL %s cycle %u $%04X %s reset_n=%u dma_n=%u selects=%u/%u flash=%u/%u "
-                        "sram=%u/%u rd=%u/%u wr=%u/%u low/active/release=%u/%u/%u\n",
+                        "sram=%u/%u rd=%u/%u wr=%u/%u OE=%02X oe_ok=%u "
+                        "low/active/release=%u/%u/%u\n",
                         name(), checks, address, read ? "read" : "write", reset_n, dma_n,
                         actual_select, expected_select, actual_flash, flash, actual_sram, sram,
                         read_strobe, expected_read, write_strobe, expected_write,
+                        p_model->DATA__en, raw_oe_ok,
                         low_ok, high_ok, release_ok);
         }
     }

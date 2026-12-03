@@ -57,10 +57,10 @@ module io_common (
 assign      DHIRES_state_n   = DHIRES_state_wire;
 assign      PDL_STROBE_n     = PDL_STROBE_wire;
 
-assign      KBDSEL_n         = C00X | ~CPU_RW;
+assign      KBDSEL_n         = C00X | ~CPU_RW | ~RESET | ~DMA_N;
 
-assign      C01X_N           = C01X;
-assign      C06X_N           = C06X | ~CPU_RW;
+assign      C01X_N           = C01X | ~RESET | ~DMA_N;
+assign      C06X_N           = C06X | ~CPU_RW | ~RESET | ~DMA_N;
 assign      C0BX_N           = ~(expansion_phase & ~C0BX);
 assign      DEVSEL_N         = ~(expansion_phase & ~MODE_SEL & ~external_io_n);
 // The mailbox captures at CPU clock edges. Keep its decode valid at both
@@ -81,7 +81,7 @@ wire        C08X, C09X, C0AX, C0BX, C0CX, C0DX, C0EX, C0FX;
 wire        DHIRES_state_wire = C07X | ~(ADDR[3] & ADDR[2] & ADDR[1] & ADDR[0]);
 wire        C070_ACCESS      = ~C07X & (ADDR[3:0] == 4'h0);
 wire        C073_BANK_WRITE  = RESET & DMA_N & ~C07X & (ADDR[3:0] == 4'h3) & ~CPU_RW;
-wire        PDL_STROBE_wire   = ~(C070_ACCESS | C073_BANK_WRITE);
+wire        PDL_STROBE_wire   = ~(RESET & DMA_N & (C070_ACCESS | C073_BANK_WRITE));
 wire        CXROM_SWITCH     = (ADDR[3:1] == 3'd3) | (ADDR[3:1] == 3'd5);
 
 wire        expansion_phase  = RESET & DMA_N & PHI_0;
@@ -101,14 +101,14 @@ wire        SW_MIXED;
 
 ff_toggle_d casout_toggle (
     .PHI_0  (PHI_0),
-    .CS     (C02X),
+    .CS     (C02X & RESET & DMA_N),
     .RESET  (RESET), 
     .Q      (casout_internal)
 );
 
 ff_toggle_d spk_toggle (
     .PHI_0  (PHI_0),
-    .CS     (C03X),
+    .CS     (C03X & RESET & DMA_N),
     .RESET  (RESET), 
     .Q      (spk_internal)
 );

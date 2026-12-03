@@ -20,6 +20,8 @@ typedef struct {
     // Return TRUE only when the card drives a byte on a qualified read.
     bool_t (*access)(void *context, const slot_bus_cycle_t *cycle, uint8_t *data_out);
     void (*tick)(uint64_t cycles);
+    // Optional physical responder identity for collision diagnostics.
+    unsigned (*driver_id)(void *context);
 } slot_bus_device_t;
 
 #endif

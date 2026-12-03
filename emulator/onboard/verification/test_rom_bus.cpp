@@ -3,6 +3,10 @@
 #include <fstream>
 #include <vector>
 #include <cstring>
+#include <csignal>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "apple2rom.h"
 #include "memory_controller.h"
@@ -31,6 +35,20 @@ struct Trace {
 
 static Trace last_trace;
 
+static bool expect_memory_abort(cpld_data_t cpld, uint32_t address, uint8_t data)
+{
+    const pid_t child = fork();
+    if (child == 0) {
+        const struct rlimit no_core = {0, 0};
+        (void)setrlimit(RLIMIT_CORE, &no_core);
+        (void)memory_controller_access(&cpld, address, data);
+        _exit(0);
+    }
+    int status = 0;
+    return child > 0 && waitpid(child, &status, 0) == child &&
+           WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT;
+}
+
 int run_iomem_hdd_tests(cpld_data_t *cpld, const char *fixture_root);
 int run_slot7_firmware_tests(const char *fixture_root, const char *original_image);
 int run_desktop_cpu_test(const char *scenario);
@@ -58,6 +76,7 @@ static bool_t observe_completed_cpu_cycle(cpld_data_t &cpld, uint16_t addr,
 {
     const bool_t raw_bus_valid = rtl_model_iterate(addr, read, byte,
                                                    &cpld.MMU, &cpld.IOU);
+    board_service_validate_data_bus(&cpld);
     if (raw_bus_valid) {
         mmu_controller_access(addr, byte, read);
     }
@@ -67,7 +86,8 @@ static bool_t observe_completed_cpu_cycle(cpld_data_t &cpld, uint16_t addr,
 static uint8_t access(cpld_data_t &cpld, uint16_t addr, bool read = true, uint8_t byte = 0)
 {
     (void)observe_completed_cpu_cycle(cpld, addr, read, byte);
-    return memory_controller_access(&cpld, addr, byte);
+    (void)memory_controller_access(&cpld, addr, byte);
+    return board_service_resolve_data_bus(&cpld);
 }
 
 static uint16_t spi_exchange(cpld_data_t &cpld, uint8_t selector, uint8_t payload,
@@ -164,6 +184,242 @@ static void test_spi_mailbox(cpld_data_t &cpld)
     expect_iou_read(cpld, 0xC0F3, 0x80); // Selector 1 sets Apple-read pending.
     expect_iou_read(cpld, 0xC0F2, 0x69); // Consume the reply byte.
     expect_iou_read(cpld, 0xC0F3, 0); // Reading the reply clears Apple-read pending.
+}
+
+static void test_physical_data_bus_ownership(void)
+{
+    const unsigned checks_before = checks;
+    const unsigned failures_before = failures;
+    cpld_data_t cpld{};
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    memory_controller_init();
+
+    (void)spi_exchange(cpld, 1, 0x00);
+    (void)access(cpld, 0xC0F2);
+    check(cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0xFF &&
+          cpld.MMU.cpld_driver_data == 0x00 && !cpld.IOU.data_en_n,
+          "B01 selected IOU read observes a real full-width zero-byte CPLD driver");
+
+    (void)spi_exchange(cpld, 1, 0xFF);
+    (void)access(cpld, 0xC0F2);
+    check(cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0xFF &&
+          cpld.MMU.cpld_driver_data == 0xFF,
+          "B01 selected IOU read observes a real full-width FF-byte CPLD driver");
+
+    (void)access(cpld, 0xC0F1, false, 0xA6);
+    check(!cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0 &&
+          !cpld.IOU.data_en_n,
+          "B01 IOU write keeps DATA_EN_N active while the CPLD output is high-Z");
+    (void)access(cpld, 0xC0F2);
+    check(cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0xFF,
+          "B04 back-to-back IOU write-to-read transfers ownership without stale OE");
+    (void)access(cpld, 0xC073, false, 0x05);
+    check(!cpld.MMU.cpld_driver_valid && cpld.IOU.data_en_n,
+          "B01 C073 write reaches the input path with the CPLD output high-Z");
+
+    (void)access(cpld, 0x0200, false, 0xA5);
+    (void)access(cpld, 0x0200);
+    check(!cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0,
+          "B01 SRAM read uses the physical memory driver, not the CPLD");
+    (void)access(cpld, 0x0201);
+    const bool ram_read_owned = cpld.MMU.ram_driver_valid &&
+                                cpld.MMU.ram_driver_data == 0xA0 &&
+                                !cpld.MMU.cpld_driver_valid;
+    (void)access(cpld, 0x0201, false, 0x3C);
+    const bool cpu_write_owned = cpld.MMU.cpu_driver_valid &&
+                                 cpld.MMU.cpu_driver_data == 0x3C &&
+                                 !cpld.MMU.cpld_driver_valid;
+    const uint8_t ram_readback = access(cpld, 0x0201);
+    check(ram_read_owned && cpu_write_owned && ram_readback == 0x3C &&
+          cpld.MMU.ram_driver_valid && !cpld.MMU.cpld_driver_valid,
+          "B04 back-to-back SRAM read-to-CPU-write-to-SRAM-read ownership and data");
+    (void)access(cpld, 0xD000);
+    check(!cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0,
+          "B01 flash read leaves the CPLD output high-Z");
+    const bool first_rom_driver = cpld.MMU.rom_driver_valid &&
+                                  !cpld.MMU.cpld_driver_valid;
+    (void)access(cpld, 0xC0F2);
+    const bool middle_iou_driver = cpld.MMU.cpld_driver_valid &&
+                                  cpld.MMU.cpld_driver_enable == 0xFF &&
+                                  !cpld.MMU.rom_driver_valid;
+    (void)access(cpld, 0xD000);
+    check(first_rom_driver && middle_iou_driver && cpld.MMU.rom_driver_valid &&
+          !cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0,
+          "B04 back-to-back flash-to-IOU-to-flash reads transfer exclusive DATA ownership");
+
+    rtl_model_reset(&cpld, CPLD_MODE_DESKTOP);
+    (void)access(cpld, 0xC400);
+    check(!cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0,
+          "B01 selected external slot ROM leaves the CPLD output high-Z");
+    (void)access(cpld, 0xC800);
+    check(!cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0,
+          "B01 unowned IOSTB read leaves the CPLD output high-Z");
+
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    p_model->RESET = FALSE;
+    (void)access(cpld, 0xC0F2);
+    check(!cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0,
+          "B01 reset-denied IOU read leaves the CPLD output high-Z");
+    p_model->RESET = TRUE;
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0xC0F2);
+    check(!cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0,
+          "B01 DMA-denied IOU read leaves the CPLD output high-Z");
+
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    (void)spi_exchange(cpld, 1, 0xFF);
+    rtl_model_t *rtl = p_model;
+    rtl->RESET = TRUE;
+    rtl->DMA_N = TRUE;
+    rtl->ADDR = 0xC0F2;
+    rtl->CPU_RW = TRUE;
+    rtl->DATA = 0;
+    rtl->PHI_0 = FALSE;
+    rtl->eval();
+    const bool low_z = rtl->DATA__en == 0;
+    rtl->PHI_0 = TRUE;
+    rtl->eval();
+    const bool high_drive = rtl->DATA__en == 0xFF && rtl->DATA__out == 0xFF;
+    rtl->PHI_0 = FALSE;
+    rtl->eval();
+    const bool release_z = rtl->DATA__en == 0;
+    check(low_z && high_drive && release_z,
+          "B01/B04 IOU OE changes Z-to-drive-to-Z at settled low, high and turnaround phases");
+
+    std::printf("B01/B04 raw physical DATA ownership: %u checks, %u failures\n",
+                checks - checks_before, failures - failures_before);
+}
+
+static void test_denied_core_side_effects(void)
+{
+    const unsigned checks_before = checks;
+    const unsigned failures_before = failures;
+    cpld_data_t cpld{};
+
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    memory_controller_init();
+    (void)access(cpld, 0xC003, false);
+    check((access(cpld, 0xC013) & 0x80) != 0,
+          "B05 valid RAMRD switch is visible before denial checks");
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0xC002, false);
+    p_model->DMA_N = TRUE;
+    check((access(cpld, 0xC013) & 0x80) != 0,
+          "B05 DMA-denied C00x write cannot change the RAMRD soft switch");
+
+    (void)access(cpld, 0xC007, false);
+    (void)access(cpld, 0xC00B, false);
+    check((access(cpld, 0xC015) & 0x80) != 0 &&
+          (access(cpld, 0xC017) & 0x80) != 0,
+          "B05 INTCXROM and SLOTC3ROM switches are set before denial checks");
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0xC006, false);
+    (void)access(cpld, 0xC00A, false);
+    p_model->DMA_N = TRUE;
+    check((access(cpld, 0xC015) & 0x80) != 0 &&
+          (access(cpld, 0xC017) & 0x80) != 0,
+          "B05 DMA-denied ROM mapping writes do not change either mapping switch");
+
+    (void)access(cpld, 0xC059, false);
+    check(p_model->AN0 != 0, "B05 valid annunciator access changes its output");
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0xC058, false);
+    p_model->DMA_N = TRUE;
+    check(p_model->AN0 != 0,
+          "B05 DMA-denied annunciator access leaves the output unchanged");
+
+    const bool speaker_before = p_model->SPK_OUT;
+    const bool cassette_before = p_model->CAS_OUT;
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0xC030, true);
+    (void)access(cpld, 0xC020, false);
+    p_model->DMA_N = TRUE;
+    check(p_model->SPK_OUT == speaker_before && p_model->CAS_OUT == cassette_before,
+          "B05 DMA-denied speaker and cassette accesses do not toggle outputs");
+
+    (void)access(cpld, 0xC055, false);
+    (void)access(cpld, 0xC057, false);
+    check((access(cpld, 0xC01C) & 0x80) != 0 &&
+          (access(cpld, 0xC01D) & 0x80) != 0,
+          "B05 PAGE2 and HIRES switches are set before denial checks");
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0xC054, false);
+    (void)access(cpld, 0xC056, false);
+    p_model->DMA_N = TRUE;
+    check((access(cpld, 0xC01C) & 0x80) != 0 &&
+          (access(cpld, 0xC01D) & 0x80) != 0,
+          "B05 DMA-denied video soft-switch writes preserve PAGE2 and HIRES");
+
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    (void)spi_exchange(cpld, 3, 0xFF);
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0xC083);
+    (void)access(cpld, 0xC083);
+    p_model->DMA_N = TRUE;
+    (void)access(cpld, 0xD123, false, 0x5A);
+    check(cpld.MMU.ram_en_n && cpld.MMU.bus_wr_n,
+          "B05 DMA-denied language-card accesses do not enable a RAM write");
+
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    (void)access(cpld, 0xC009, false); // Select the AUX zero page.
+    (void)access(cpld, 0xC073, false, 0x00); // Physical AUX bank 1.
+    (void)access(cpld, 0x0000, false, 0xA1);
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0xC073, false, 0x01); // Must not select AUX bank 2.
+    p_model->DMA_N = TRUE;
+    check(access(cpld, 0x0000) == 0xA1,
+          "B05 DMA-denied C073 write cannot change the active AUX bank");
+
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    (void)spi_exchange(cpld, 2, 0x55);
+    const uint8_t keyboard_pending = access(cpld, 0xC000);
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0xC010, false);
+    p_model->DMA_N = TRUE;
+    check(access(cpld, 0xC000) == keyboard_pending && (keyboard_pending & 0x80),
+          "B05 DMA-denied keyboard strobe write cannot clear the pending key");
+    (void)access(cpld, 0xC010, false);
+    check((access(cpld, 0xC000) & 0x80) == 0,
+          "B05 valid keyboard strobe still clears pending state");
+
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0xC070, false);
+    check(p_model->rootp->cpld_top__DOT__PDL0 == 0,
+          "B05 DMA-denied paddle trigger does not charge the paddle input");
+    p_model->DMA_N = TRUE;
+    (void)access(cpld, 0xC070, false);
+    check(p_model->rootp->cpld_top__DOT__PDL0 != 0,
+          "B05 valid paddle trigger retains the normal charge behavior");
+
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    p_model->RESET = FALSE;
+    (void)access(cpld, 0xC003, false);
+    p_model->RESET = TRUE;
+    check((access(cpld, 0xC013) & 0x80) == 0,
+          "B05 reset-active C00x write cannot override reset initialization");
+
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    memory_controller_init();
+    (void)access(cpld, 0x0200, false, 0xA5);
+    const unsigned before_dma_flash = traces;
+    p_model->DMA_N = FALSE;
+    (void)access(cpld, 0x0200, false, 0x5A);
+    (void)access(cpld, 0xD000);
+    p_model->DMA_N = TRUE;
+    check(access(cpld, 0x0200) == 0xA5 && traces == before_dma_flash,
+          "B05 DMA-denied RAM write and flash read have no memory or ROM side effects");
+
+    const unsigned before_reset_flash = traces;
+    p_model->RESET = FALSE;
+    (void)access(cpld, 0x0200, false, 0xC3);
+    (void)access(cpld, 0xD000);
+    p_model->RESET = TRUE;
+    check(access(cpld, 0x0200) == 0xA5 && traces == before_reset_flash,
+          "B05 reset-denied RAM write and flash read have no memory or ROM side effects");
+
+    std::printf("B05 denied CPU-side effects: %u checks, %u failures\n",
+                checks - checks_before, failures - failures_before);
 }
 
 static void test_system_spi(cpld_data_t &cpld)
@@ -295,7 +551,6 @@ static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
     rtl->DMA_N = dma_granted ? TRUE : FALSE;
     rtl->ADDR = 0xC073;
     rtl->CPU_RW = FALSE;
-    rtl->DATA__en = FALSE;
     rtl->DATA = value;
     rtl->eval();
     rtl->PHI_0 = TRUE;
@@ -306,7 +561,6 @@ static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
     rtl->RESET = TRUE;
     rtl->DMA_N = TRUE;
     rtl->CPU_RW = TRUE;
-    rtl->DATA__en = TRUE;
     rtl->eval();
     return write_strobe_inactive;
 }
@@ -324,7 +578,6 @@ static void phase_directed_c073_write(uint8_t early_value, uint8_t valid_value)
     rtl->DMA_N = TRUE;
     rtl->ADDR = 0xC073;
     rtl->CPU_RW = FALSE;
-    rtl->DATA__en = FALSE;
     rtl->DATA = early_value;
     rtl->eval();
 
@@ -403,8 +656,9 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
     (void)access(cpld, 0xBFFF);
     // The former posedge capture would keep stale logical bank 2 here (bank 3
     // physically), so this assertion is a regression guard for R01.
-    check(cpld.MMU.mem_address == 0x5BFFFu,
-          "next AUX memory cycle uses the valid late data captured on falling PHI_0");
+    check(cpld.MMU.mem_address == 0x5BFFFu && cpld.MMU.ram_driver_valid &&
+          !cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0,
+          "B04 C073 write-to-AUX read uses late data and exclusive SRAM ownership");
 
     // Consecutive writes use different early/late bytes; the high bits in the
     // final late byte are ignored and logical bank 7 aliases AUX0.
@@ -1034,12 +1288,22 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     cpld.MMU.bus_rd_n = FALSE;
 
     check(rom_backing_oob_count() == 0, "all RTL-generated ROM reads in bounds");
-    // A physical address outside the 128 KiB flash image is injected to check
-    // the backing's bound handling; normal CPU ROM output keeps A18..A17 low.
+    // An invalid physical address must fail before any bad byte reaches the
+    // CPU. Normal CPU ROM output keeps A18..A17 low.
     cpld.MMU.mem_address = 0x20000;
-    check(memory_controller_access(&cpld, 0xD123, 0) == 0 &&
-          last_trace.phys_addr == 0x20000 && last_trace.out_of_bounds && rom_backing_oob_count() == 1,
-          "memory controller exposes an out-of-bounds ROM read");
+    check(expect_memory_abort(cpld, 0xD123, 0) && rom_backing_oob_count() == 0,
+          "out-of-range flash read aborts before returning a byte");
+    cpld.MMU.ram_en_n = FALSE;
+    cpld.MMU.rom_en_n = TRUE;
+    cpld.MMU.bus_rd_n = FALSE;
+    cpld.MMU.bus_wr_n = TRUE;
+    cpld.MMU.mem_address = RAM_MEMORY_SIZE;
+    check(expect_memory_abort(cpld, 0x0000, 0),
+          "out-of-range SRAM read aborts before indexing memory");
+    cpld.MMU.bus_rd_n = TRUE;
+    cpld.MMU.bus_wr_n = FALSE;
+    check(expect_memory_abort(cpld, 0x0000, 0x5A),
+          "out-of-range SRAM write aborts before mutating memory");
 
     test_video_observer(cpld);
     test_board_service_video_observer(cpld);
@@ -1152,6 +1416,8 @@ int main(int argc, char **argv)
     failures += run_peripheral_pin_tests(CPLD_MODE_INTEGRATED);
     failures += run_peripheral_pin_tests(CPLD_MODE_DESKTOP);
     failures += run_external_peripheral_tests();
+    test_physical_data_bus_ownership();
+    test_denied_core_side_effects();
 
     printf("ROM bus and shared core: %u checks; %u failures including the separate pin/fixture suites\n",
            checks, failures);

@@ -21,9 +21,8 @@ void cpu_bus_process( cpld_model_t *context )
     rtl->ADDR = mmu->cpu_address;
     rtl->CPU_RW = mmu->cpu_rw;
 
-    // Verilator splits the bidirectional DATA net into input, output and
-    // enable signals. Preserve the established bus-direction convention.
-    rtl->DATA__en = mmu->cpu_rw;
+    // DATA is the external CPU's input into the split Verilator inout.  The
+    // generated DATA__en is an RTL output-enable mask and must only be read.
     if( !mmu->cpu_rw )
     {
         rtl->DATA = mmu->data_in;
@@ -38,10 +37,21 @@ void cpu_bus_capture( cpld_model_t *context )
 
     mmu->data_out = 0;
     context->iou->data_bus = 0;
+    mmu->ram_driver_valid = FALSE;
+    mmu->rom_driver_valid = FALSE;
+    mmu->external_driver_valid = FALSE;
+    mmu->external_driver_data = 0;
+    mmu->external_driver_owner = 0;
 
-    if( mmu->cpu_rw && !( rtl->DATA_EN_N & 0x01 ) )
+    mmu->cpu_driver_valid = !mmu->cpu_rw && rtl->RESET && rtl->PHIO_0;
+    mmu->cpu_driver_data = rtl->DATA;
+    mmu->cpld_driver_enable = static_cast<uint8_t>( rtl->DATA__en );
+    mmu->cpld_driver_valid = mmu->cpld_driver_enable != 0;
+    mmu->cpld_driver_data = static_cast<uint8_t>( rtl->DATA__out );
+
+    if( mmu->cpld_driver_valid )
     {
-        mmu->data_out = rtl->DATA__out;
+        mmu->data_out = mmu->cpld_driver_data;
         context->iou->data_bus = mmu->data_out;
     }
 }

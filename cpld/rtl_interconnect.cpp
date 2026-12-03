@@ -21,6 +21,8 @@ void rtl_interconnect_capture( cpld_model_t *context )
     mmu->bus_rd_n = rtl->BUS_RD_N;
     mmu->bus_wr_n = rtl->BUS_WR_N;
     mmu->reset_n = rtl->RESET;
+    mmu->dma_n = rtl->DMA_N;
+    mmu->phi_0 = rtl->PHI_0;
     mmu->cpu_bus_valid = rtl->RESET && rtl->PHIO_0;
 
     iou->data_en_n = rtl->DATA_EN_N;

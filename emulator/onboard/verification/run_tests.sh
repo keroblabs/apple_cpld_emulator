@@ -144,4 +144,5 @@ else
     "$build_dir/cpld_top/Vcpld_top" --desktop-cpu "$disk_root" || status=1
 fi
 verify_image "$build_dir/bus-default.bin"
+bash "$repo_dir/tests/test_hw0009_data_bus_mutation.sh"
 exit "$status"
