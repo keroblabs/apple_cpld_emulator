@@ -37,6 +37,10 @@ void board_service_validate_data_bus(cpld_data_t *cpld)
     cpld_model_MMU_t *mmu = &cpld->MMU;
     memory_controller_validate(cpld, mmu->cpu_address);
 
+    if (!mmu->cpu_bus_valid && (!mmu->bus_rd_n || !mmu->bus_wr_n))
+    {
+        invalid_board_bus(cpld, "memory strobe asserted outside granted CPU transfer", 0);
+    }
     if (mmu->cpu_bus_valid && !mmu->cpu_rw &&
         ( !mmu->cpu_driver_valid || mmu->bus_rd_n == FALSE ))
     {

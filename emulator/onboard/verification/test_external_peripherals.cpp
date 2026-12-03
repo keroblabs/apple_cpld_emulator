@@ -320,7 +320,57 @@ static bool invalid_write_does_not_mutate_sram(void)
     return memory_controller_access(&bus, bus.MMU.cpu_address, 0) == 0xA5;
 }
 
-static void inject_pair(cpld_data_t &bus, DriverPair pair, uint8_t other_value)
+static bool denied_memory_strobe_aborts_before_sram_mutation(void)
+{
+    memory_controller_init();
+    invalid_write_probe_bus = fresh_bus();
+    cpld_data_t &bus = invalid_write_probe_bus;
+    bus.MMU.ram_en_n = FALSE;
+    bus.MMU.bus_wr_n = FALSE;
+    bus.MMU.cpu_rw = FALSE;
+    bus.MMU.cpu_driver_valid = TRUE;
+    bus.MMU.cpu_driver_data = 0xA5;
+    (void)memory_controller_access(&bus, bus.MMU.cpu_address, 0xA5);
+
+    // A DMA-denied cycle with a physically asserted SRAM WE is illegal even
+    // though the memory model can see a selected SRAM write transaction.
+    bus.MMU.dma_n = FALSE;
+    bus.MMU.cpu_bus_valid = FALSE;
+    bus.MMU.cpu_driver_valid = FALSE;
+    bus.MMU.bus_rd_n = TRUE;
+    bus.MMU.bus_wr_n = FALSE;
+
+    struct sigaction action{};
+    struct sigaction previous{};
+    action.sa_handler = catch_invalid_bus_abort;
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGABRT, &action, &previous) != 0) return false;
+
+    bool aborted = false;
+    if (sigsetjmp(invalid_bus_abort_return, 1) == 0) {
+        board_service_validate_data_bus(&bus);
+        // This is what the board cycle would otherwise do next. Reaching it
+        // writes 0x5A despite the absent CPU driver, so the sentinel check
+        // below proves validation aborted before the physical memory access.
+        (void)memory_controller_access(&bus, bus.MMU.cpu_address, 0x5A);
+    } else {
+        aborted = true;
+    }
+    (void)sigaction(SIGABRT, &previous, nullptr);
+
+    bus.MMU.dma_n = TRUE;
+    bus.MMU.cpu_bus_valid = TRUE;
+    bus.MMU.cpu_rw = TRUE;
+    bus.MMU.cpu_driver_valid = FALSE;
+    bus.MMU.bus_rd_n = FALSE;
+    bus.MMU.bus_wr_n = TRUE;
+    const uint8_t observed = memory_controller_access(&bus, bus.MMU.cpu_address, 0);
+    return aborted && observed == 0xA5;
+}
+
+static void inject_pair(cpld_data_t &bus, DriverPair pair,
+                        uint8_t cpu_value, uint8_t cpld_value,
+                        uint8_t external_value)
 {
     bus.MMU.cpu_driver_valid = FALSE;
     bus.MMU.ram_en_n = TRUE;
@@ -389,9 +439,9 @@ static void inject_pair(cpld_data_t &bus, DriverPair pair, uint8_t other_value)
         break;
     }
 
-    bus.MMU.cpu_driver_data = other_value;
-    bus.MMU.cpld_driver_data = other_value;
-    bus.MMU.external_driver_data = other_value;
+    bus.MMU.cpu_driver_data = cpu_value;
+    bus.MMU.cpld_driver_data = cpld_value;
+    bus.MMU.external_driver_data = external_value;
 }
 
 static unsigned test_driver_conflict_matrix(void)
@@ -405,28 +455,98 @@ static unsigned test_driver_conflict_matrix(void)
     };
     unsigned checks = 0;
     unsigned failures = 0;
+    unsigned stimulus_checks = 0;
+    unsigned stimulus_failures = 0;
 
     for (const auto &entry : pairs) {
         for (bool same_byte : {true, false}) {
             memory_controller_init();
-            const uint8_t flash_byte = rom_backing_read(0x40000, nullptr);
-            const uint8_t ram_byte = same_byte ? flash_byte : static_cast<uint8_t>(flash_byte ^ 0xFF);
+            cpld_data_t bus = fresh_bus();
+            bus.MMU.mem_address = 0x0D123;
+            const uint8_t flash_byte = rom_backing_read(bus.MMU.mem_address, nullptr);
+            uint8_t ram_byte = 0;
+            uint8_t cpu_byte = 0;
+            uint8_t cpld_byte = 0;
+            uint8_t external_byte = 0;
+            uint8_t first_driver_byte = 0;
+            uint8_t second_driver_byte = 0;
+
+            switch (entry.pair) {
+            case CPU_SRAM:
+                cpu_byte = 0x00;
+                ram_byte = same_byte ? cpu_byte : 0xFF;
+                first_driver_byte = cpu_byte;
+                second_driver_byte = ram_byte;
+                break;
+            case CPU_FLASH:
+                cpu_byte = same_byte ? flash_byte : static_cast<uint8_t>(flash_byte ^ 0xFF);
+                first_driver_byte = cpu_byte;
+                second_driver_byte = flash_byte;
+                break;
+            case CPU_CPLD:
+                cpu_byte = 0x00;
+                cpld_byte = same_byte ? cpu_byte : 0xFF;
+                first_driver_byte = cpu_byte;
+                second_driver_byte = cpld_byte;
+                break;
+            case CPU_EXTERNAL:
+                cpu_byte = 0x00;
+                external_byte = same_byte ? cpu_byte : 0xFF;
+                first_driver_byte = cpu_byte;
+                second_driver_byte = external_byte;
+                break;
+            case SRAM_FLASH:
+                ram_byte = same_byte ? flash_byte : static_cast<uint8_t>(flash_byte ^ 0xFF);
+                first_driver_byte = ram_byte;
+                second_driver_byte = flash_byte;
+                break;
+            case SRAM_CPLD:
+                ram_byte = 0x00;
+                cpld_byte = same_byte ? ram_byte : 0xFF;
+                first_driver_byte = ram_byte;
+                second_driver_byte = cpld_byte;
+                break;
+            case FLASH_CPLD:
+                cpld_byte = same_byte ? flash_byte : static_cast<uint8_t>(flash_byte ^ 0xFF);
+                first_driver_byte = flash_byte;
+                second_driver_byte = cpld_byte;
+                break;
+            case EXTERNAL_CPLD:
+                external_byte = 0x00;
+                cpld_byte = same_byte ? external_byte : 0xFF;
+                first_driver_byte = external_byte;
+                second_driver_byte = cpld_byte;
+                break;
+            case EXTERNAL_MEMORY:
+                external_byte = 0x00;
+                ram_byte = same_byte ? external_byte : 0xFF;
+                first_driver_byte = external_byte;
+                second_driver_byte = ram_byte;
+                break;
+            }
+
+            ++stimulus_checks;
+            const bool relation_holds = same_byte
+                                      ? first_driver_byte == second_driver_byte
+                                      : first_driver_byte != second_driver_byte;
+            std::printf("R03 stimuli %-14s %s: %02X/%02X%s\n", entry.name,
+                        same_byte ? "same" : "different", first_driver_byte,
+                        second_driver_byte, relation_holds ? "" : " INVALID");
+            if (!relation_holds) {
+                ++stimulus_failures;
+                ++failures;
+            }
+
             cpld_data_t write = fresh_bus();
             write.MMU.ram_en_n = FALSE;
             write.MMU.bus_wr_n = FALSE;
             write.MMU.mem_address = 0x0D123;
+            write.MMU.cpu_rw = FALSE;
+            write.MMU.cpu_driver_valid = TRUE;
+            write.MMU.cpu_driver_data = ram_byte;
             (void)memory_controller_access(&write, 0xD123, ram_byte);
 
-            cpld_data_t bus = fresh_bus();
-            bus.MMU.mem_address = 0x0D123;
-            const uint8_t equal_value = entry.pair == CPU_FLASH || entry.pair == FLASH_CPLD
-                                      ? flash_byte
-                                      : entry.pair == CPU_SRAM || entry.pair == SRAM_CPLD ||
-                                        entry.pair == EXTERNAL_MEMORY || entry.pair == SRAM_FLASH
-                                      ? ram_byte : 0x00;
-            const uint8_t injected_value = same_byte ? equal_value
-                                                      : static_cast<uint8_t>(equal_value ^ 0xFF);
-            inject_pair(bus, entry.pair, injected_value);
+            inject_pair(bus, entry.pair, cpu_byte, cpld_byte, external_byte);
             ++checks;
             if (!validation_aborts(bus)) {
                 ++failures;
@@ -437,6 +557,18 @@ static unsigned test_driver_conflict_matrix(void)
     }
 
     for (bool same_byte : {true, false}) {
+        const uint8_t first_byte = same_byte ? 0x00 : 0x35;
+        const uint8_t second_byte = same_byte ? 0x00 : 0xCA;
+        const bool relation_holds = same_byte ? first_byte == second_byte
+                                               : first_byte != second_byte;
+        ++stimulus_checks;
+        std::printf("R03 stimuli two external cards %s: %02X/%02X%s\n",
+                    same_byte ? "same" : "different", first_byte, second_byte,
+                    relation_holds ? "" : " INVALID");
+        if (!relation_holds) {
+            ++stimulus_failures;
+            ++failures;
+        }
         const pid_t child = fork();
         if (child == 0) {
             const struct rlimit no_core = {0, 0};
@@ -484,8 +616,10 @@ static unsigned test_driver_conflict_matrix(void)
         std::puts("B07 old unconditional DATA OE mutation: board check aborted with DATA_EN_N inactive");
     }
 
-    std::printf("B03 physical DATA conflict matrix: %u checks, %u failures\n",
+    std::printf("B03 physical DATA conflict matrix: %u abort checks, %u failures\n",
                 checks, failures);
+    std::printf("R03 driver-pair stimulus relations: %u checks, %u failures\n",
+                stimulus_checks, stimulus_failures);
     return failures;
 }
 
@@ -534,7 +668,14 @@ static unsigned test_memory_conflict_guards(void)
     } else {
         std::puts("B02 invalid simultaneous-CE write aborted before SRAM mutation");
     }
-    std::printf("B02 memory select/strobe guards: %u checks, %u failures\n",
+    ++checks;
+    if (!denied_memory_strobe_aborts_before_sram_mutation()) {
+        ++failures;
+        std::puts("FAIL R02 denied memory strobe mutated SRAM or was not rejected");
+    } else {
+        std::puts("R02 denied memory strobe aborted before SRAM mutation");
+    }
+    std::printf("B02/R02 memory select/strobe guards: %u checks, %u failures\n",
                 checks, failures);
     return failures;
 }
