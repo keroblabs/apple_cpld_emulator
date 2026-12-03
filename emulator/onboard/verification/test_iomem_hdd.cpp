@@ -83,7 +83,7 @@ static uint8_t service_access(cpld_data_t &cpld, uint16_t address,
     spi_controller_process(&cpld);
     if (process_iomem) iomem_controller_process();
     rtl_model_iterate(address, read, byte, &cpld.MMU, &cpld.IOU);
-    const uint8_t result = memory_controller_access(&cpld, address, read, byte);
+    const uint8_t result = memory_controller_access(&cpld, address, byte);
 
     // app_emulator services the keyboard once after each board_execute(),
     // which advances five CPU bus cycles. Preserve that cooperative cadence.

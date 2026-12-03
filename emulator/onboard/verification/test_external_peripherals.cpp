@@ -34,7 +34,7 @@ struct FixtureTests {
         rtl_model_iterate(address, read, data, &cpld.MMU, &cpld.IOU);
         uint8_t byte;
         if (device && board_service_external_access(&cpld, device, &byte)) return byte;
-        return memory_controller_access(&cpld, address, read, data);
+        return memory_controller_access(&cpld, address, data);
     }
 
     void check(bool ok, const char *message)

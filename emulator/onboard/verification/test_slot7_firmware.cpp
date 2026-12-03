@@ -144,8 +144,10 @@ static uint8_t ram_read(uint32_t address)
     bus.MMU.bus_rd_n = FALSE;
     bus.MMU.bus_wr_n = TRUE;
     bus.MMU.ram_en_n = FALSE;
+    bus.MMU.rom_en_n = TRUE;
+    bus.IOU.data_en_n = TRUE;
     bus.MMU.mem_address = address;
-    return memory_controller_access(&bus, address, TRUE, 0);
+    return memory_controller_access(&bus, address, 0);
 }
 
 static bool ram_write(uint32_t address, uint8_t value)
@@ -155,8 +157,10 @@ static bool ram_write(uint32_t address, uint8_t value)
     bus.MMU.bus_rd_n = TRUE;
     bus.MMU.bus_wr_n = FALSE;
     bus.MMU.ram_en_n = FALSE;
+    bus.MMU.rom_en_n = TRUE;
+    bus.IOU.data_en_n = TRUE;
     bus.MMU.mem_address = address;
-    (void)memory_controller_access(&bus, address, FALSE, value);
+    (void)memory_controller_access(&bus, address, value);
     return true;
 }
 

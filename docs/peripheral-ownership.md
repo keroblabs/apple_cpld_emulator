@@ -32,4 +32,6 @@ From the repository root, run `./cmake/build/apple_cpld` for integrated HDD, or 
 
 Desktop startup clears transport state and services keyboard and system SPI. CPU `$C0Fx` aliases have no mailbox effects. SPI selectors 0 and 1 return an inert `$FF` payload and leave both mailbox pending bits clear. Selector 5 retains the keyboard status bit. Integrated startup registers and polls the existing HDD transport. Integrated Disk II glue is deferred.
 
+The emulator uses the sampled chip enable and shared memory strobes together for SRAM and flash. The IOU returns data when sampled `DATA_EN_N` is low and CPU R/W indicates a read. Both memory strobes stay high during an IOU read, including mailbox status and reply reads. The model reports conflicting logical sources with the sampled pin levels.
+
 The model tracks logical driver validity for external cycles. Physical `DATA` is still driven by the CPLD on CPU reads. Pin placement, external electrical connection, arbitration, and CDC qualification remain hardware work. Keep external physical cards disconnected until the bus-drive work is complete.

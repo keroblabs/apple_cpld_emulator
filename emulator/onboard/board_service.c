@@ -69,8 +69,7 @@ void board_service_cpu_cycle(rtl_access_t *cpu, cpld_data_t *cpld,
             board_service_external_access(cpld, external, &external_data)) {
             cpu->data_xfer = external_data;
         } else {
-            cpu->data_xfer = memory_controller_access(cpld, cpu->addr_req,
-                                                      is_read, cpu->data_xfer);
+            cpu->data_xfer = memory_controller_access(cpld, cpu->addr_req, cpu->data_xfer);
         }
     }
 

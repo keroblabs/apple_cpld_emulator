@@ -25,7 +25,7 @@ struct PinTests {
     }
 
     void cycle(uint16_t address, bool read, unsigned expected_select = NoSelect,
-               bool flash = false, bool reset_n = true, bool dma_n = true)
+               bool flash = false, bool reset_n = true, bool dma_n = true, bool sram = false)
     {
         p_model->RESET = reset_n;
         p_model->DMA_N = dma_n;
@@ -42,10 +42,15 @@ struct PinTests {
         p_model->eval();
         const unsigned actual_select = selects();
         const bool actual_flash = !p_model->ROM_EN_N;
+        const bool actual_sram = !p_model->RAM_EN_N;
         const bool read_strobe = !p_model->BUS_RD_N;
+        const bool write_strobe = !p_model->BUS_WR_N;
+        const bool granted = reset_n && dma_n;
+        const bool expected_read = granted && read && (flash || sram);
+        const bool expected_write = granted && !read && sram;
         const bool high_ok = actual_select == expected_select && actual_flash == flash &&
-                             read_strobe == (flash && reset_n && dma_n) && p_model->BUS_WR_N &&
-                             p_model->RAM_EN_N && p_model->PHIO_0 == dma_n;
+                             actual_sram == sram && read_strobe == expected_read &&
+                             write_strobe == expected_write && p_model->PHIO_0 == dma_n;
 
         p_model->PHI_0 = 0;
         p_model->eval();
@@ -55,9 +60,10 @@ struct PinTests {
         if (!(low_ok && high_ok && release_ok)) {
             ++failures;
             std::printf("FAIL %s cycle %u $%04X %s reset_n=%u dma_n=%u selects=%u/%u flash=%u/%u "
-                        "rd=%u low/active/release=%u/%u/%u\n",
+                        "sram=%u/%u rd=%u/%u wr=%u/%u low/active/release=%u/%u/%u\n",
                         name(), checks, address, read ? "read" : "write", reset_n, dma_n,
-                        actual_select, expected_select, actual_flash, flash, read_strobe,
+                        actual_select, expected_select, actual_flash, flash, actual_sram, sram,
+                        read_strobe, expected_read, write_strobe, expected_write,
                         low_ok, high_ok, release_ok);
         }
     }
@@ -161,5 +167,36 @@ int run_peripheral_pin_tests(cpld_mode_t mode)
         }
     }
     grant.report("M06 raw reset/DMA");
-    return io.failures + slot_rom.failures + c8.failures + grant.failures;
+
+    rtl_model_reset(&cpld, mode);
+    PinTests mem{mode};
+    const struct { bool reset_n; bool dma_n; } grants[] = {
+        {true, true}, {false, true}, {true, false}
+    };
+    for (const auto &grant : grants) {
+        for (uint16_t address : {0x0000, 0x0200, 0xBFFF, 0xD000, 0xE000, 0xFFFF}) {
+            const bool sram = address < 0xC000;
+            for (bool read : {false, true}) {
+                mem.cycle(address, read, NoSelect, !sram && read, grant.reset_n, grant.dma_n, sram);
+            }
+        }
+    }
+
+    // A language-card switch can enable RAM reads and writes independently.
+    mem.cycle(0xC080, true); // RAM read enabled, write disabled.
+    mem.cycle(0xD123, true, NoSelect, false, true, true, true);
+    mem.cycle(0xD123, false);
+    mem.cycle(0xC081, true); // Write armed but not yet enabled.
+    mem.cycle(0xD123, false);
+    mem.cycle(0xC081, true); // ROM read, RAM write enabled.
+    mem.cycle(0xD123, true, NoSelect, true);
+    mem.cycle(0xD123, false, NoSelect, false, true, true, true);
+    mem.cycle(0xC083, true); // Both directions use RAM.
+    mem.cycle(0xD123, true, NoSelect, false, true, true, true);
+    mem.cycle(0xD123, false, NoSelect, false, true, true, true);
+    mem.cycle(0xC082, true); // Back to ROM read and no write.
+    mem.cycle(0xD123, true, NoSelect, true);
+    mem.cycle(0xD123, false);
+    mem.report("M02/M06 raw memory strobes");
+    return io.failures + slot_rom.failures + c8.failures + grant.failures + mem.failures;
 }

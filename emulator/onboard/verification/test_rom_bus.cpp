@@ -67,7 +67,7 @@ static bool_t observe_completed_cpu_cycle(cpld_data_t &cpld, uint16_t addr,
 static uint8_t access(cpld_data_t &cpld, uint16_t addr, bool read = true, uint8_t byte = 0)
 {
     (void)observe_completed_cpu_cycle(cpld, addr, read, byte);
-    return memory_controller_access(&cpld, addr, read, byte);
+    return memory_controller_access(&cpld, addr, byte);
 }
 
 static uint16_t spi_exchange(cpld_data_t &cpld, uint8_t selector, uint8_t payload,
@@ -134,32 +134,43 @@ static void test_mmu_peripheral_outputs(cpld_data_t &cpld)
     }
 }
 
+static void expect_iou_read(cpld_data_t &cpld, uint16_t address, uint8_t expected)
+{
+    const uint8_t board_data = access(cpld, address);
+    const bool memory_idle = cpld.MMU.ram_en_n && cpld.MMU.rom_en_n &&
+                             cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n;
+    ++checks;
+    if (board_data != expected || cpld.IOU.data_bus != expected ||
+        cpld.IOU.data_en_n || !memory_idle) {
+        ++failures;
+        std::printf("FAIL $%04X IOU read expected=$%02X RTL=$%02X CPU=$%02X DATA_EN_N=%u memory_idle=%u\n",
+                    address, expected, cpld.IOU.data_bus, board_data, cpld.IOU.data_en_n, memory_idle);
+    }
+}
+
 static void test_spi_mailbox(cpld_data_t &cpld)
 {
     access(cpld, 0xC0F1, false, 0xB6);
-    check(access(cpld, 0xC0F1) == 0x80,
-          "Apple $C0F1 write sets the mailbox pending bit");
+    cpld.IOU.data_bus = 0xFF;
+    check(!cpld.IOU.data_en_n && memory_controller_access(&cpld, 0xC0F1, 0xB6) == 0,
+          "IOU select on a mailbox write does not return stale IOU data");
+    expect_iou_read(cpld, 0xC0F1, 0x80); // Apple-write pending.
     const uint16_t apple_byte = spi_exchange(cpld, 0, 0);
     check((apple_byte & 0xFF) == 0xB6 && ((apple_byte >> 8) & 0x07) == 1,
           "SPI selector 0 consumes the Apple byte and returns its pending flag");
-    check(access(cpld, 0xC0F1) == 0,
-          "selector 0 clears the Apple-write pending bit through PHI_0");
+    expect_iou_read(cpld, 0xC0F1, 0); // Selector 0 clears Apple-write pending.
 
     spi_exchange(cpld, 1, 0x69);
-    check(access(cpld, 0xC0F3) == 0x80,
-          "SPI selector 1 publishes a byte and sets the Apple-read pending bit");
-    check(access(cpld, 0xC0F2) == 0x69,
-          "Apple $C0F2 reads the byte posted by SPI selector 1");
-    check(access(cpld, 0xC0F3) == 0,
-          "Apple $C0F2 read clears the read-pending bit");
+    expect_iou_read(cpld, 0xC0F3, 0x80); // Selector 1 sets Apple-read pending.
+    expect_iou_read(cpld, 0xC0F2, 0x69); // Consume the reply byte.
+    expect_iou_read(cpld, 0xC0F3, 0); // Reading the reply clears Apple-read pending.
 }
 
 static void test_system_spi(cpld_data_t &cpld)
 {
     spi_exchange(cpld, 2, 0x55, true);
-    check(access(cpld, 0xC000) == 0xD5,
-          "SPI selector 2 publishes the seven-bit keyboard value and pending flag");
-    check(access(cpld, 0xC010) == 0x80, "C010 exposes the pending keyboard strobe bit");
+    expect_iou_read(cpld, 0xC000, 0xD5); // Selector 2 publishes the key and pending flag.
+    expect_iou_read(cpld, 0xC010, 0x80); // Keyboard strobe status.
     const uint16_t status = spi_exchange(cpld, 5, 0);
     check((((status >> 8) & 0x1F) & (1 << 2)) != 0,
           "selector 5 reports the keyboard pending status bit");
@@ -989,14 +1000,20 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     check(access(cpld, 0x0000) == 0xA6 && cpld.MMU.bus_rd_n == 0 && cpld.MMU.bus_wr_n &&
           !cpld.MMU.ram_en_n && cpld.MMU.rom_en_n &&
           cpld.MMU.mem_address == 0x10000, "auxiliary zero-page read uses RAM address bit 16");
-    check(memory_controller_access(&cpld, 0x0000, FALSE, 0xFF) == 0xA6,
-          "sampled BUS_RD_N selects RAM even if the caller direction disagrees");
+    cpld.MMU.cpu_rw = FALSE;
+    check(memory_controller_access(&cpld, 0x0000, 0xFF) == 0xA6,
+          "sampled BUS_RD_N controls the RAM read independently of CPU R/W");
+    cpld.MMU.cpu_rw = TRUE;
+    cpld.IOU.data_bus = 0xFF;
+    cpld.MMU.bus_rd_n = TRUE;
+    check(memory_controller_access(&cpld, 0x0000, 0xFF) == 0 && access(cpld, 0x0000) == 0xA6,
+          "inactive strobes block SRAM access and a deselected IOU cannot drive stale data");
     cpld.MMU.bus_rd_n = TRUE;
     cpld.MMU.bus_wr_n = FALSE;
-    memory_controller_access(&cpld, 0x0000, TRUE, 0x3C);
+    memory_controller_access(&cpld, 0x0000, 0x3C);
     cpld.MMU.bus_wr_n = TRUE;
     check(access(cpld, 0x0000) == 0x3C,
-          "sampled BUS_WR_N selects RAM even if the caller direction disagrees");
+          "sampled BUS_WR_N controls the RAM write independently of CPU R/W");
     access(cpld, 0xC008, false);
     check(access(cpld, 0x0000) == 0x5C && !cpld.MMU.ram_en_n && cpld.MMU.mem_address == 0,
           "main zero page kept its own byte");
@@ -1010,12 +1027,17 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     check(access(cpld, 0xD123) == 0x5A && !cpld.MMU.ram_en_n, "language card selects RAM");
     access(cpld, 0xC082);
     expect_apple_rom(cpld, 0xD123);
+    const unsigned before_idle_flash = traces;
+    cpld.MMU.bus_rd_n = TRUE;
+    check(memory_controller_access(&cpld, 0xD123, 0) == 0 && traces == before_idle_flash,
+          "flash CE alone does not drive data with the shared read strobe inactive");
+    cpld.MMU.bus_rd_n = FALSE;
 
     check(rom_backing_oob_count() == 0, "all RTL-generated ROM reads in bounds");
     // A physical address outside the 128 KiB flash image is injected to check
     // the backing's bound handling; normal CPU ROM output keeps A18..A17 low.
     cpld.MMU.mem_address = 0x20000;
-    check(memory_controller_access(&cpld, 0xD123, true, 0) == 0 &&
+    check(memory_controller_access(&cpld, 0xD123, 0) == 0 &&
           last_trace.phys_addr == 0x20000 && last_trace.out_of_bounds && rom_backing_oob_count() == 1,
           "memory controller exposes an out-of-bounds ROM read");
 

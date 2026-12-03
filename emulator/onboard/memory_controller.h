@@ -15,7 +15,8 @@ extern "C" {
 
 void memory_controller_init( void );
 
-uint8_t memory_controller_access( void * p_cpld, uint32_t cpu_address, bool_t is_read, uint8_t data_in );
+// Use the sampled chip enables and strobes, plus the independent IOU data pins.
+uint8_t memory_controller_access( void * p_cpld, uint32_t cpu_address, uint8_t data_in );
 
 //////////////////////////////////////////////////////////////////////////////////////
 
