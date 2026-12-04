@@ -48,10 +48,6 @@ module cpld_top(
 
 // DATA_EN_N reports the selected internal CPLD data source, including the
 // optional bootstrap overlay. DATA__en still reports actual physical drive.
-wire            cpld_data_drive = ~DATA_EN_N & CPU_RW & RESET & DMA_N & PHI_0;
-wire [7:0]      cpld_data_out;
-
-assign          DATA          = cpld_data_drive ? cpld_data_out : 8'bzzzzzzzz;
 assign          dbus_in       = DATA;
 
 wire mmu_ram_en_n, mmu_rom_en_n, mmu_bus_rd_n, mmu_bus_wr_n;
@@ -60,6 +56,10 @@ wire mmu_ram_en_n, mmu_rom_en_n, mmu_bus_rd_n, mmu_bus_wr_n;
 // Explicitly opt-in proof of concept; retain the parallel flash for handoff.
 // Normal reset restarts the experiment. Warm-reset retention and the final
 // protected ROM bank are deliberately deferred.
+wire cpld_data_drive = ~DATA_EN_N & CPU_RW & RESET & DMA_N & PHI_0;
+wire [7:0] cpld_data_out;
+assign DATA = cpld_data_drive ? cpld_data_out : 8'bzzzzzzzz;
+
 reg boot_active;
 wire boot_bus = boot_active & RESET & DMA_N;
 wire boot_rom_select = boot_bus & CPU_RW & (&ADDR[15:5]);
@@ -103,8 +103,10 @@ assign ROM_EN_N = mmu_rom_en_n | boot_select;
 assign BUS_RD_N = mmu_bus_rd_n | boot_select;
 assign BUS_WR_N = mmu_bus_wr_n | boot_select;
 `else
+// Preserve the baseline physical drive expression and B07 mutation probe.
+wire iou_data_drive = ~dbus_en & CPU_RW & RESET & DMA_N & PHI_0;
+assign DATA = iou_data_drive ? dbus_out : 8'bzzzzzzzz;
 assign DATA_EN_N = dbus_en;
-assign cpld_data_out = dbus_out;
 assign RAM_EN_N = mmu_ram_en_n;
 assign ROM_EN_N = mmu_rom_en_n;
 assign BUS_RD_N = mmu_bus_rd_n;
