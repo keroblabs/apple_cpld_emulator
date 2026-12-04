@@ -1316,8 +1316,14 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
                 checks - checks_before, failures - failures_before);
 }
 
+int run_boot_storage_poc(const char *path);
+
 int main(int argc, char **argv)
 {
+    if (argc == 3 && std::strcmp(argv[1], "--boot-storage-poc") == 0) {
+        rtl_model_init();
+        return run_boot_storage_poc(argv[2]);
+    }
     if (argc == 4 && std::strcmp(argv[1], "--integrated-cpu") == 0) {
         rtl_model_init();
         cpld_data_t cpld{};

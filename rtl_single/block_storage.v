@@ -1,84 +1,75 @@
+// Proof-of-concept sequential 256-byte reader. No vendor primitive yet.
+// CPU-facing strobes are decoded addresses and are sampled exactly once,
+// at the falling edge of PHI_0, like the existing MMU write registers.
+// A future backend may use CLK_14M and an explicit CDC handshake.
 module block_storage (
-
     input           RESET,
-    input           CLK_14M,
-
+    input           PHI_0,
     input           init_strobe,
     input           read_strobe,
     output          read_ready,
-
     output [7:0]    data_out
 );
+    localparam STATE_IDLE  = 2'd0;
+    localparam STATE_FETCH = 2'd1;
+    localparam STATE_READY = 2'd2;
+    // Intentional nonzero latency in CPU cycles to exercise polling.
+    localparam READ_DELAY = 3'd3;
 
-    localparam STATE_IDLE  = 2'b00;
-    localparam STATE_START = 2'b01;
-    localparam STATE_WAIT  = 2'b10;
-    localparam STATE_DONE  = 2'b11;
-    localparam READ_DELAY  = 6'd40; // 40 cycles delay for read operation
-
-    assign data_out = data_out_reg;
-    assign read_ready = read_ready_reg;
-
-    // Memory array
-    reg [7:0] memory_array [0:255];
-    initial begin
-        $readmemh("bootrom.hex", memory_array);
-    end
-
-    reg [7:0] data_out_reg;
     reg [7:0] read_address;
+    reg [7:0] data_out_reg;
     reg [1:0] state;
-    reg [5:0] delay_counter;
-    reg read_ready_reg;
+    reg [2:0] delay_counter;
+    wire [7:0] image_data;
 
-    always @(posedge CLK_14M) begin
+    boot_storage_image u_image (
+        .addr(read_address),
+        .data(image_data)
+    );
+
+    assign read_ready = (state == STATE_READY);
+    assign data_out = read_ready ? data_out_reg : 8'h00;
+
+    always @(negedge PHI_0) begin
         if (!RESET) begin
-            read_address        <= 8'b0;
-            read_ready_reg      <= 1'b0;
-            state               <= STATE_IDLE;
-            delay_counter       <= 6'b0;
-
+            read_address <= 8'h00;
+            data_out_reg <= 8'h00;
+            state <= STATE_IDLE;
+            delay_counter <= 3'd0;
+        end else if (init_strobe) begin
+            // Any write, at any time, restarts and fetches byte zero.
+            read_address <= 8'h00;
+            state <= STATE_FETCH;
+            delay_counter <= READ_DELAY;
         end else begin
-            if (init_strobe) begin
-                read_address    <= 8'b0;
-                read_ready_reg  <= 1'b0;
-                state           <= STATE_IDLE;
-            end else begin
-                case (state)
-                    STATE_IDLE: begin
-                        if (read_strobe) begin
-                            read_ready_reg  <= 1'b0;
-                            delay_counter   <= READ_DELAY;
-                            state           <= STATE_START;
-                        end
+            case (state)
+                STATE_IDLE: begin
+                    // Read while idle/not ready is inert.
+                end
+                STATE_FETCH: begin
+                    if (delay_counter == 3'd1) begin
+                        data_out_reg <= image_data;
+                        state <= STATE_READY;
+                        delay_counter <= 3'd0;
+                    end else begin
+                        delay_counter <= delay_counter - 1'b1;
                     end
-
-                    STATE_START: begin
-                        if (delay_counter == 6'b0) begin
-                            state <= STATE_WAIT;
-                            read_ready_reg  <= 1'b1;
-                            data_out_reg <= memory_array[read_address];
+                end
+                STATE_READY: begin
+                    if (read_strobe) begin
+                        // Data remained stable for the entire CPU read.
+                        // POC has only 256 bytes: stop at the end, no wrap.
+                        if (read_address == 8'hFF) begin
+                            state <= STATE_IDLE;
                         end else begin
-                            delay_counter <= delay_counter - 1'b1;
+                            read_address <= read_address + 1'b1;
+                            delay_counter <= READ_DELAY;
+                            state <= STATE_FETCH;
                         end
                     end
-
-                    STATE_WAIT: begin
-                        if (read_strobe) begin
-                            delay_counter   <= READ_DELAY;
-                            read_address    <= read_address + 1'b1;
-                            state           <= STATE_START;
-                            read_ready_reg  <= 1'b0;
-                        end
-                    end
-
-                    STATE_DONE: begin
-                        read_ready_reg <= 1'b1;
-                        state <= STATE_IDLE;
-                    end
-                endcase
-            end
+                end
+                default: state <= STATE_IDLE;
+            endcase
         end
     end
-
 endmodule

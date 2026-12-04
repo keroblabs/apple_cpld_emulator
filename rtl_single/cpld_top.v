@@ -46,14 +46,70 @@ module cpld_top(
     input           CAS_IN
 );
 
-// DATA_EN_N remains the active-low IOU bus access/transceiver signal.  The
-// physical CPLD driver is a separate condition and is observed by Verilator
-// through the generated DATA__en split-inout output-enable mask.
-wire            iou_data_drive = ~dbus_en & CPU_RW & RESET & DMA_N & PHI_0;
+// DATA_EN_N reports the selected internal CPLD data source, including the
+// optional bootstrap overlay. DATA__en still reports actual physical drive.
+wire            cpld_data_drive = ~DATA_EN_N & CPU_RW & RESET & DMA_N & PHI_0;
+wire [7:0]      cpld_data_out;
 
-assign          DATA          = iou_data_drive ? dbus_out : 8'bzzzzzzzz;
-assign          dbus_in       = DATA; //  CPU_RW ? 8'd0 : DATA;
-assign          DATA_EN_N     = dbus_en;
+assign          DATA          = cpld_data_drive ? cpld_data_out : 8'bzzzzzzzz;
+assign          dbus_in       = DATA;
+
+wire mmu_ram_en_n, mmu_rom_en_n, mmu_bus_rd_n, mmu_bus_wr_n;
+
+`ifdef BOOT_STORAGE_POC
+// Explicitly opt-in proof of concept; retain the parallel flash for handoff.
+// Normal reset restarts the experiment. Warm-reset retention and the final
+// protected ROM bank are deliberately deferred.
+reg boot_active;
+wire boot_bus = boot_active & RESET & DMA_N;
+wire boot_rom_select = boot_bus & CPU_RW & (&ADDR[15:5]);
+wire boot_ctrl_select = boot_bus & (ADDR == 16'hC044);
+wire boot_data_select = boot_bus & (ADDR == 16'hC045);
+wire boot_exit_select = boot_bus & ~CPU_RW & (ADDR == 16'hC046);
+wire boot_select = boot_rom_select | boot_ctrl_select |
+                   boot_data_select | boot_exit_select;
+wire boot_ready;
+wire [7:0] boot_byte, boot_instruction;
+
+always @(negedge PHI_0) begin
+    if (!RESET)
+        boot_active <= 1'b1;
+    else if (boot_exit_select)
+        boot_active <= 1'b0;
+end
+
+boot_rom u_boot_rom (
+    .addr(ADDR[4:0]),
+    .data(boot_instruction)
+);
+
+block_storage u_block_storage (
+    .RESET(RESET),
+    .PHI_0(PHI_0),
+    .init_strobe(boot_ctrl_select & ~CPU_RW),
+    .read_strobe(boot_data_select & CPU_RW),
+    .read_ready(boot_ready),
+    .data_out(boot_byte)
+);
+
+assign DATA_EN_N = dbus_en & ~boot_select;
+assign cpld_data_out = boot_rom_select ? boot_instruction :
+                       boot_ctrl_select ? {boot_ready, 7'b0} :
+                       boot_data_select ? boot_byte : dbus_out;
+// Mask both physical memory selects and their strobes, so the bootstrap
+// ROM cannot contend with the still-present flash or language-card RAM.
+assign RAM_EN_N = mmu_ram_en_n | boot_select;
+assign ROM_EN_N = mmu_rom_en_n | boot_select;
+assign BUS_RD_N = mmu_bus_rd_n | boot_select;
+assign BUS_WR_N = mmu_bus_wr_n | boot_select;
+`else
+assign DATA_EN_N = dbus_en;
+assign cpld_data_out = dbus_out;
+assign RAM_EN_N = mmu_ram_en_n;
+assign ROM_EN_N = mmu_rom_en_n;
+assign BUS_RD_N = mmu_bus_rd_n;
+assign BUS_WR_N = mmu_bus_wr_n;
+`endif
 
 `ifndef VERILATOR_RUN
 // Hardware: the oscillator drives a free-running, registered CPU clock.
@@ -286,10 +342,10 @@ mmu_addr u_MMU_addr (
     .SW_HIRES        (SW_HIRES),
     .SW_PAGE2        (SW_PAGE2),
 
-    .RAM_EN_N        (RAM_EN_N),
-    .ROM_EN_N        (ROM_EN_N),
-    .BUS_RD_N        (BUS_RD_N),
-    .BUS_WR_N        (BUS_WR_N),
+    .RAM_EN_N        (mmu_ram_en_n),
+    .ROM_EN_N        (mmu_rom_en_n),
+    .BUS_RD_N        (mmu_bus_rd_n),
+    .BUS_WR_N        (mmu_bus_wr_n),
 
     .IOSEL_N         (IOSEL_N),
     .IOSTB_N         (IOSTB_N),

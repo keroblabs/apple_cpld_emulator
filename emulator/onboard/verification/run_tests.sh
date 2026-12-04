@@ -121,16 +121,27 @@ if [[ -r "$original_disk" ]]; then
     cp --reflink=auto -- "$original_disk" "$disk_root/discs/solo-flight.dsk"
 fi
 
+poc_defines=()
+if [[ "${BOOT_STORAGE_POC:-0}" == 1 ]]; then
+    poc_defines+=(-DBOOT_STORAGE_POC)
+fi
+
 "$verilator" --cc --exe --build -j 2 -Wall -Wno-UNUSEDPARAM --pins-inout-enables \
-    -D_DEBUG_GPIO -DEXTERNAL_CPU -DVERILATOR_RUN -DEXTERNAL_MEMORY \
+    -D_DEBUG_GPIO -DEXTERNAL_CPU -DVERILATOR_RUN -DEXTERNAL_MEMORY "${poc_defines[@]}" \
     --top-module cpld_top --Mdir "$build_dir/cpld_top" "-I$rtl_single" \
     -CFLAGS "${headers[*]} -DFILESYS_DRV_TEST -DIOMEM_CONTROLLER_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000" \
     -LDFLAGS "$build_dir/memory_controller.o $build_dir/mmu_controller.o $build_dir/sw_switch.o $build_dir/rom_backing.o $build_dir/rom_firmware.o $build_dir/iomem_controller.o $build_dir/spi_controller.o $build_dir/harddrive_controller.o $build_dir/keyboard_controller.o $build_dir/board_service.o $build_dir/onboard_transport.o $build_dir/filesys_drv.o $build_dir/disc_drive.o $build_dir/rtl_cpu_65816.o $build_dir/disasm_816.o ${xa_objects[*]}" \
     "${rtl_files[@]}" "$tests_dir/test_input_driver.cpp" "$tests_dir/test_rom_bus.cpp" \
     "$tests_dir/test_external_peripherals.cpp" \
     "$tests_dir/test_peripheral_pins.cpp" "$tests_dir/test_iomem_hdd.cpp" "$tests_dir/test_slot7_firmware.cpp" \
+    "$tests_dir/test_boot_storage.cpp" \
     "$cpld/rtl_model.cpp" "$cpld/rtl_interface.cpp" "$cpld/rtl_cpu_bus.cpp" \
     "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
+
+if [[ "${BOOT_STORAGE_POC:-0}" == 1 ]]; then
+    "$build_dir/cpld_top/Vcpld_top" --boot-storage-poc "$repo_dir/firmware/bootloader/boot_storage_poc.hex"
+    exit $?
+fi
 
 printf 'Consolidated single-interface cpld_top integration (MEM_ADDR_OUT A18..A8)\n'
 status=0
