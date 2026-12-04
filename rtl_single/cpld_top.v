@@ -62,14 +62,12 @@ assign DATA = cpld_data_drive ? cpld_data_out : 8'bzzzzzzzz;
 
 reg boot_active;
 wire boot_bus = boot_active & RESET & DMA_N;
-wire boot_rom_select = boot_bus & CPU_RW & (&ADDR[15:5]);
-wire boot_ctrl_select = boot_bus & (ADDR == 16'hC044);
-wire boot_data_select = boot_bus & (ADDR == 16'hC045);
+// One directly addressed 256-byte ROM. The old sequential block_storage
+// and its 32-byte bootstrap remain in the tree, but are not instantiated.
+wire boot_rom_select = boot_bus & CPU_RW & (&ADDR[15:8]);
 wire boot_exit_select = boot_bus & ~CPU_RW & (ADDR == 16'hC046);
-wire boot_select = boot_rom_select | boot_ctrl_select |
-                   boot_data_select | boot_exit_select;
-wire boot_ready;
-wire [7:0] boot_byte, boot_instruction;
+wire boot_select = boot_rom_select | boot_exit_select;
+wire [7:0] boot_instruction;
 
 always @(negedge PHI_0) begin
     if (!RESET)
@@ -78,24 +76,13 @@ always @(negedge PHI_0) begin
         boot_active <= 1'b0;
 end
 
-boot_rom u_boot_rom (
-    .addr(ADDR[4:0]),
+boot_direct_rom u_boot_rom (
+    .addr(ADDR[7:0]),
     .data(boot_instruction)
 );
 
-block_storage u_block_storage (
-    .RESET(RESET),
-    .PHI_0(PHI_0),
-    .init_strobe(boot_ctrl_select & ~CPU_RW),
-    .read_strobe(boot_data_select & CPU_RW),
-    .read_ready(boot_ready),
-    .data_out(boot_byte)
-);
-
 assign DATA_EN_N = dbus_en & ~boot_select;
-assign cpld_data_out = boot_rom_select ? boot_instruction :
-                       boot_ctrl_select ? {boot_ready, 7'b0} :
-                       boot_data_select ? boot_byte : dbus_out;
+assign cpld_data_out = boot_rom_select ? boot_instruction : dbus_out;
 // Mask both physical memory selects and their strobes, so the bootstrap
 // ROM cannot contend with the still-present flash or language-card RAM.
 assign RAM_EN_N = mmu_ram_en_n | boot_select;

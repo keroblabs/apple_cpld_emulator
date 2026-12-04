@@ -26,3 +26,8 @@ set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls251_2.v
 set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls259.v
 set_global_assignment -name VERILOG_FILE ../../rtl_single/paddle_block.v
 set_global_assignment -name VERILOG_FILE ../../rtl_single/clock_block.v
+
+# Single-SRAM branch: direct 256-byte bootstrap experiment, with flash handoff.
+# The legacy 32-byte ROM, sequential reader and simulated UFM are NOT fitted.
+set_global_assignment -name VERILOG_MACRO "BOOT_STORAGE_POC=1"
+set_global_assignment -name VERILOG_FILE ../../rtl_single/boot_direct_rom.v

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Regenerate the two proof-of-concept RTL images from XA assembly.
+"""Generate the active direct 256-byte ROM from XA assembly.
 
-Run with a compatible XA executable (default: xa). The POC payload is padded
-with its byte offsets to make address/ordering defects visible in tests.
+The original two-stage storage experiment is preserved via --legacy.
 Normal builds use committed generated files and need no runtime file lookup.
 """
 import argparse
@@ -34,7 +33,18 @@ def render_rom(name, bits, image):
 
 def assemble(xa, filename, temp):
     binary = temp / (filename.stem + ".bin")
-    subprocess.run([xa, "-o", str(binary), str(filename)], check=True)
+    # Standalone XA differs from our embedded version: .org and colons
+    # in semicolon comments are not portable. Normalize only the temporary
+    # assembly source; do not modify the canonical (possibly local) file.
+    source = temp / filename.name
+    lines = []
+    for line in filename.read_text().splitlines():
+        code = line.split(";", 1)[0].rstrip()
+        if code.lstrip().startswith(".org "):
+            code = code.replace(".org", "* =", 1)
+        lines.append(code)
+    source.write_text("\n".join(lines) + "\n")
+    subprocess.run([xa, "-o", str(binary), str(source)], check=True)
     return binary.read_bytes()
 
 
@@ -42,7 +52,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xa", default="xa")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--legacy", action="store_true",
+                        help="regenerate the preserved 32-byte/256-byte sequential POC")
     args = parser.parse_args()
+    if not args.legacy:
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            diagnostic = assemble(args.xa, FW / "boot_storage_poc.asm", temp)
+            upper = assemble(args.xa, FW / "boot_direct_poc.asm", temp)
+        if not 0 < len(diagnostic) <= 128:
+            raise SystemExit("RAM diagnostic must fit the lower half of the direct ROM")
+        if len(upper) != 128 or upper[-6:] != bytes.fromhex("90 ff 80 ff 90 ff"):
+            raise SystemExit("Direct ROM upper half must be 128 bytes with the agreed vectors")
+        image = diagnostic.ljust(128, b"\x00") + upper
+        outputs = {
+            FW / "boot_direct_poc.hex": "".join(f"{b:02x}\n" for b in image),
+            RTL / "boot_direct_rom.v": render_rom("boot_direct_rom", 8, image),
+        }
+        write_outputs(outputs, args.check)
+        print("Direct Boot ROM: 256 bytes (including diagnostic, padding and vectors)")
+        return
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
         stage0 = assemble(args.xa, FW / "boot_rom.asm", temp)
@@ -58,13 +87,17 @@ def main():
         RTL / "boot_rom.v": render_rom("boot_rom", 5, stage0),
         RTL / "boot_storage_image.v": render_rom("boot_storage_image", 8, stage1),
     }
+    write_outputs(outputs, args.check)
+    print("Stage 0: 32 bytes; Stage 1: 256 bytes (including padding)")
+
+
+def write_outputs(outputs, check):
     for path, content in outputs.items():
-        if args.check:
+        if check:
             if not path.is_file() or path.read_text() != content:
                 raise SystemExit(f"Stale generated image: {path}")
         else:
             path.write_text(content)
-    print("Stage 0: 32 bytes; Stage 1: 256 bytes (including padding)")
 
 
 if __name__ == "__main__":

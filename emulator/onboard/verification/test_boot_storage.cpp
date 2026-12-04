@@ -32,51 +32,41 @@ uint8_t access(cpld_data_t &cpld, uint16_t address, bool read = true,
     return board_service_resolve_data_bus(&cpld);
 }
 
-bool ready(cpld_data_t &cpld)
-{
-    for (unsigned i = 0; i < 16; ++i)
-        if (access(cpld, 0xC044) == 0x80) return true;
-    return false;
-}
-
 void test_registers(cpld_mode_t mode, const std::vector<uint8_t> &image)
 {
     cpld_data_t cpld{};
     rtl_model_reset(&cpld, mode);
-    check(access(cpld, 0xFFFC) == 0xE0 &&
-          access(cpld, 0xFFFD) == 0xFF, "reset vector selects synthesized ROM");
-    check(access(cpld, 0xC044) == 0, "reader idle following reset");
-    access(cpld, 0xC044, false, 0xA7);
-    check(access(cpld, 0xC044) == 0, "nonzero initialization value starts a delayed read");
-    check(access(cpld, 0xC045) == 0, "premature data read is inert");
-    check(ready(cpld), "initial byte becomes ready");
-    check(access(cpld, 0xC044) == 0x80, "status read does not consume byte");
-    access(cpld, 0xC045, false, 0xFF);
-    check(access(cpld, 0xC045) == image[0], "data write is ignored");
-    access(cpld, 0xC044, false, 0x00);
-    access(cpld, 0xC044, false, 0xFF);
-    check(ready(cpld), "restart during in-flight read succeeds");
-    // Complete a full sequential transfer with no CPU-side address setup.
+    check(access(cpld, 0xFFFC) == 0x80 &&
+          access(cpld, 0xFFFD) == 0xFF, "reset vector selects direct ROM at FF80");
     for (unsigned i = 0; i < image.size(); ++i) {
-        if (!ready(cpld)) {
-            check(false, "timed out waiting for payload byte");
-            break;
-        }
-        if (access(cpld, 0xC045) != image[i]) {
-            std::fprintf(stderr, "Byte mismatch at %u\n", i);
+        const uint8_t data = access(cpld, static_cast<uint16_t>(0xFF00 + i));
+        if (data != image[i] || !cpld.MMU.ram_en_n || !cpld.MMU.rom_en_n ||
+            !cpld.MMU.bus_rd_n || !cpld.MMU.bus_wr_n ||
+            cpld.IOU.data_en_n || cpld.MMU.cpld_driver_enable != 0xFF) {
+            std::fprintf(stderr, "Direct ROM byte/ownership mismatch at $%04X\n", 0xFF00 + i);
             ++failures;
         }
     }
-    check(!ready(cpld), "finite POC backend stops at byte 255, no wrap");
-    access(cpld, 0xC044, false, 0x55);
-    check(ready(cpld) && access(cpld, 0xC045) == image[0],
-          "initialization restarts exhausted reader");
+    // The old UFM registers must no longer be selected or affect the ROM.
+    for (uint16_t address : {0xC044, 0xC045}) {
+        access(cpld, address, false, 0xA7);
+        check(access(cpld, address) == 0 && cpld.IOU.data_en_n &&
+              cpld.MMU.cpld_driver_enable == 0,
+              "legacy storage register no longer owns DATA");
+    }
+    check(access(cpld, 0xFF00) == image[0], "legacy register accesses do not affect ROM");
+    access(cpld, 0xC046); // reads must not release the overlay
+    check(access(cpld, 0xFFFC) == 0x80 && cpld.MMU.rom_en_n,
+          "only a C046 write releases overlay");
     access(cpld, 0xC046, false);
     check(access(cpld, 0xFFFC) == rom_backing_read(0xFFFC, nullptr) &&
           access(cpld, 0xFFFD) == rom_backing_read(0xFFFD, nullptr),
           "POC handoff restores original flash vectors");
-    check(access(cpld, 0xC044) == 0 && cpld.IOU.data_en_n,
-          "bootstrap registers release internal DATA ownership");
+    check(!cpld.MMU.rom_en_n && cpld.IOU.data_en_n,
+          "flash owns DATA after handoff");
+    rtl_model_reset(&cpld, mode);
+    check(access(cpld, 0xFFFC) == 0x80 && cpld.MMU.rom_en_n,
+          "reset restores direct ROM overlay");
 }
 
 void test_cpu(cpld_mode_t mode, const std::vector<uint8_t> &image)
@@ -99,7 +89,7 @@ void test_cpu(cpld_mode_t mode, const std::vector<uint8_t> &image)
             break;
         }
     }
-    check(printed, "CPU reset executed downloaded diagnostic through actual bus");
+    check(printed, "CPU reset copied direct ROM and executed diagnostic through actual bus");
     if (!printed) {
         std::fprintf(stderr, "Diagnostic did not reach screen marker: PC=$%04X\n",
                      static_cast<unsigned>(cpu.regs.pc));
@@ -130,7 +120,7 @@ void test_cpu(cpld_mode_t mode, const std::vector<uint8_t> &image)
         }
     }
     check(handed_off, "downloaded diagnostic releases overlay and jumps via Apple vector");
-    std::printf("Boot storage CPU mode %u: %s\n", static_cast<unsigned>(mode),
+    std::printf("Direct boot ROM CPU mode %u: %s\n", static_cast<unsigned>(mode),
                 printed && handed_off ? "executed and handed off" : "failed");
 }
 }
@@ -145,7 +135,7 @@ int run_boot_storage_poc(const char *path)
         image.push_back(static_cast<uint8_t>(byte));
     }
     if (!input.eof() || image.size() != 256) {
-        std::fprintf(stderr, "Expected 256-byte hex image: %s\n", path);
+        std::fprintf(stderr, "Expected direct 256-byte ROM hex image: %s\n", path);
         return 1;
     }
     failures = 0;
@@ -154,6 +144,6 @@ int run_boot_storage_poc(const char *path)
         test_registers(mode, image);
         test_cpu(mode, image);
     }
-    std::printf("Boot storage POC: %u failures\n", failures);
+    std::printf("Direct boot ROM POC: %u failures\n", failures);
     return failures != 0;
 }

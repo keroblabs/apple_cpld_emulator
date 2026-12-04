@@ -139,7 +139,7 @@ fi
     "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
 
 if [[ "${BOOT_STORAGE_POC:-0}" == 1 ]]; then
-    "$build_dir/cpld_top/Vcpld_top" --boot-storage-poc "$repo_dir/firmware/bootloader/boot_storage_poc.hex"
+    "$build_dir/cpld_top/Vcpld_top" --boot-storage-poc "$repo_dir/firmware/bootloader/boot_direct_poc.hex"
     exit $?
 fi
 

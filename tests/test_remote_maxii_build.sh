@@ -98,7 +98,9 @@ grep -q 'DEVICE EPM570T100C5' "$out/cpld_top.qsf"
 [[ ! -e "$out/old.pof" && ! -e "$out/old.edif" ]]
 [[ -s "$out/sources.sha256" && -s "$out/toolchain.txt" ]]
 grep -q 'output \[18:8\].*MEM_ADDR_OUT' "$tmp/repo/rtl_single/cpld_top.v"
-! grep -q 'VERILOG_MACRO' "$out/cpld_top.qsf"
+grep -q 'VERILOG_MACRO "BOOT_STORAGE_POC=1"' "$out/cpld_top.qsf"
+grep -q 'VERILOG_FILE ../../rtl_single/boot_direct_rom.v' "$out/cpld_top.qsf"
+! grep -Eq 'VERILOG_FILE ../../rtl_single/(boot_rom|block_storage|boot_storage_image)\.v' "$out/cpld_top.qsf"
 check 'EPM570 single 11-bit interface, correct QSF and filtered sources, artifacts returned'
 
 run epm570t144
