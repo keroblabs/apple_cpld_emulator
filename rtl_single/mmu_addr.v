@@ -56,16 +56,12 @@ reg [2:0] aux_bank_select_r;
 wire        ram_enabled;
 wire        rom_enabled;
 wire        internal_cxrom;
-wire        bus_phase_valid = RESET & DMA_N & PHI_0;
-wire        exp16_ram_en    = CPU_RW ? EXP16_RAM : EXP16_WRITE;
-wire [2:0]  aux_physical_bank = (aux_bank_select_r == 3'd7)
-                              ? 3'd1 : (aux_bank_select_r + 3'd1);
-wire [2:0]  physical_ram_bank = (ram_enabled & addr_16)
-                              ? aux_physical_bank : 3'd0;
-wire [7:0]  ram_address_15_8 = {ADDR[15:13], addr_12, ADDR[11:8]};
-wire [7:0]  slot_address_15_8 = IOSEL_INT_map
-                              ? {1'b0, slot_index, 4'b0000}
-                              : {1'b0, slot_index, ADDR[11:8]};
+wire        bus_phase_valid     = RESET & DMA_N & PHI_0;
+wire        exp16_ram_en        = CPU_RW ? EXP16_RAM : EXP16_WRITE;
+wire [2:0]  aux_physical_bank   = (aux_bank_select_r == 3'd7) ? 3'd1 : (aux_bank_select_r + 3'd1);
+wire [2:0]  physical_ram_bank   = (ram_enabled & addr_16) ? aux_physical_bank : 3'd0;
+wire [7:0]  ram_address_15_8    = {ADDR[15:13], addr_12, ADDR[11:8]};
+wire [7:0]  slot_address_15_8   = IOSEL_INT_map ? {1'b0, slot_index, 4'b0000} : {1'b0, slot_index, ADDR[11:8]};
 
 // $C073 is a write-only RamWorks-style bank register. Bits 7..3 do not
 // participate. The physical bank is applied only to auxiliary memory.
@@ -89,14 +85,13 @@ assign C0XX_N       = ~(C0XX_INT & DMA_N);
 
 assign addr_12      = (DXXX_INT & exp16_ram_en) ? EXP16_BANK : ADDR[12];
 
-assign RAM_EN_N             = ~ram_enabled;
+assign RAM_EN_N     = ~ram_enabled;
 
 // ROM_EN_N is the physical flash CE. In integrated mode, the onboard image
 // owns every selected slot ROM window; IOSTB is owned only while a slot is
 // latched. Internal Apple Cx and system ROM reads are common to both modes.
 wire integrated_slot_rom_read = MODE_SEL & CPU_RW & ~internal_cxrom &
-                                (IOSEL_INT_map |
-                                 (IOSTB_INT_map & (slot_index != 3'd0)));
+                                (IOSEL_INT_map | (IOSTB_INT_map & (slot_index != 3'd0)));
 wire flash_read_selected = rom_enabled | integrated_slot_rom_read;
 assign ROM_EN_N = ~flash_read_selected;
 
@@ -111,8 +106,7 @@ assign BUS_WR_N = ~(bus_phase_valid & ~CPU_RW & ram_enabled);
 // without selected memory the address remains a don't-care input value; it
 // is never forced to zero or repaired in software.
 wire [7:0] physical_address_15_8 = ram_enabled ? ram_address_15_8 :
-                                   rom_enabled ? ADDR[15:8] :
-                                   integrated_slot_rom_read ? slot_address_15_8 : ADDR[15:8];
+                                   rom_enabled ? ADDR[15:8] : integrated_slot_rom_read ? slot_address_15_8 : ADDR[15:8];
 assign MEM_ADDR_OUT = {physical_ram_bank, physical_address_15_8};
 
 memory_map u_address_signals (

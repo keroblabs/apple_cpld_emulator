@@ -79,13 +79,13 @@ wire        C00X, C01X, C04X_unused, C05X, C06X, C07X;
 wire        C08X, C09X, C0AX, C0BX, C0CX, C0DX, C0EX, C0FX;
 
 wire        DHIRES_state_wire = C07X | ~(ADDR[3] & ADDR[2] & ADDR[1] & ADDR[0]);
-wire        C070_ACCESS      = ~C07X & (ADDR[3:0] == 4'h0);
-wire        C073_BANK_WRITE  = RESET & DMA_N & ~C07X & (ADDR[3:0] == 4'h3) & ~CPU_RW;
+wire        C070_ACCESS       = ~C07X & (ADDR[3:0] == 4'h0);
+wire        C073_BANK_WRITE   = RESET & DMA_N & ~C07X & (ADDR[3:0] == 4'h3) & ~CPU_RW;
 wire        PDL_STROBE_wire   = ~(RESET & DMA_N & (C070_ACCESS | C073_BANK_WRITE));
-wire        CXROM_SWITCH     = (ADDR[3:1] == 3'd3) | (ADDR[3:1] == 3'd5);
+wire        CXROM_SWITCH      = (ADDR[3:1] == 3'd3) | (ADDR[3:1] == 3'd5);
 
-wire        expansion_phase  = RESET & DMA_N & PHI_0;
-wire        external_io_n    = C09X & C0AX & C0CX & C0DX & C0EX & C0FX;
+wire        expansion_phase   = RESET & DMA_N & PHI_0;
+wire        external_io_n     = C09X & C0AX & C0CX & C0DX & C0EX & C0FX;
 
 wire        casout_internal;
 wire        spk_internal;
