@@ -63,9 +63,9 @@ always @(negedge phi0) begin
         reg_rd_pending_ext <= 1'b0;
         reg_kbd_pending_ext <= 1'b0;
     end else begin
-        if (~reg_wr_pending_set) reg_wr_pending_ext   <= ~reg_wr_pending_ext;
-        if (~reg_rd_pending_clr) reg_rd_pending_ext   <= ~reg_rd_pending_ext;
-        if (~reg_kbd_pending_clr) reg_kbd_pending_ext <= ~reg_kbd_pending_ext;
+        if (~reg_wr_pending_set && ~reg_wr_pending_state)  reg_wr_pending_ext  <= ~reg_wr_pending_ext;
+        if (~reg_rd_pending_clr && reg_rd_pending_state)   reg_rd_pending_ext  <= ~reg_rd_pending_ext;
+        if (~reg_kbd_pending_clr && reg_kbd_pending_state) reg_kbd_pending_ext <= ~reg_kbd_pending_ext;
     end
 end
 
@@ -131,9 +131,23 @@ always @(posedge spi_clk) begin
 
             if (bit_count_x == 4'd13) begin
                 case (rx_shifter_x[12:8])
-                    5'd0: begin reg_wr_pending_int  <= ~reg_wr_pending_int; end
-                    5'd1: begin reg_rd_data_int  <= rx_shifter_x[7:0]; reg_rd_pending_int  <= ~reg_rd_pending_int;  end
-                    5'd2: begin reg_kbd_data_int <= rx_shifter_x[6:0]; reg_kbd_pending_int <= ~reg_kbd_pending_int; end
+                    5'd0: begin 
+                        if (reg_wr_pending_state) begin
+                            reg_wr_pending_int  <= ~reg_wr_pending_int;
+                        end
+                    end
+                    5'd1: begin 
+                        if (~reg_rd_pending_state) begin 
+                            reg_rd_pending_int  <= ~reg_rd_pending_int;
+                            reg_rd_data_int     <= rx_shifter_x[7:0]; 
+                        end
+                    end
+                    5'd2: begin 
+                        if (~reg_kbd_pending_state) begin
+                            reg_kbd_pending_int <= ~reg_kbd_pending_int;
+                            reg_kbd_data_int    <= rx_shifter_x[6:0]; 
+                        end
+                    end
                     5'd3: begin reg_paddle_0_int <= rx_shifter_x[7:0]; end
                     5'd4: begin reg_paddle_1_int <= rx_shifter_x[7:0]; end
                     // Selector 5 is reserved for SPI_REGISTER_NONE status polls.
