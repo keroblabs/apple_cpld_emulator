@@ -67,9 +67,11 @@ always @(*) begin
     if (~C0FX_N) begin
         if (ADDR[1:0] == 2'b01) begin
             dbus_en_int             = 1'b0;
-            if (~CPU_RW && ~reg_wr_pending_state) begin
-                reg_out_x           = dbus_in;
-                reg_wr_pending_set  = 1'b0;
+            if (~CPU_RW) begin
+                if (~reg_wr_pending_state) begin
+                    reg_out_x           = dbus_in;
+                    reg_wr_pending_set  = 1'b0;
+                end
             end else begin
                 dbus_out_x          = { reg_wr_pending_state, 7'b0 };
             end
@@ -80,7 +82,7 @@ always @(*) begin
                 reg_rd_pending_clr  = 1'b0;
             end
         end else if (ADDR[1:0] == 2'b11) begin
-            if (CPU_RW && reg_rd_pending_state) begin
+            if (CPU_RW) begin
                 dbus_en_int         = 1'b0;
                 dbus_out_x          = { reg_rd_pending_state, 7'b0 };
             end
