@@ -18,7 +18,7 @@ if [[ -z "$verilator" || ! -x "$verilator" ]]; then
 fi
 mkdir "$build_dir/clean" "$build_dir/mutated"
 cp -- "$rtl_dir"/*.v "$build_dir/mutated/"
-sed -i 's/iou_data_drive ? dbus_out :/CPU_RW ? dbus_out :/' \
+sed -i "s/assign DATA = cpld_data_drive ? cpld_data_out : 8'bzzzzzzzz;/assign DATA = CPU_RW ? cpld_data_out : 8'bzzzzzzzz;/" \
     "$build_dir/mutated/cpld_top.v"
 
 "$verilator" --cc --exe --build -j 2 -Wno-UNUSEDPARAM --pins-inout-enables \

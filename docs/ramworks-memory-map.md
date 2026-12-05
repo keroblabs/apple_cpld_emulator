@@ -1,49 +1,69 @@
-# CPLD-HW-0007 memory interface and AUX bank map
+# Single-SRAM memory map
 
-## Physical address interface
+## Physical interface
 
-The active consolidated design exports exactly eleven translated address bits as `MEM_ADDR_OUT[18:8]`. CPU address bits `A7..A0` connect directly to both memories. The emulator reconstructs the physical byte address only as:
+The active CPLD design has one physical 512 KiB SRAM. `MEM_ADDR_OUT[18:8]`
+drives SRAM address pins A18..A8, and CPU A7..A0 connect directly. The emulator
+forms the physical byte address only from those pins:
 
 ```c
 mem_address = (MEM_ADDR_OUT << 8) | (cpu_address & 0xFF);
 ```
 
-RTL performs Apple IIe RAM translation, slot IOSEL/IOSTB offset selection and CFFF expansion ownership. The emulator does not mask invalid addresses or repair slot offsets. When no memory is selected, the address pins are don't-care; the RTL does not force them to zero.
+RTL owns Apple IIe translation, ROM selection, bank aliases, physical write
+protection, slot IOSEL/IOSTB offsets, and shared `BUS_RD_N`/`BUS_WR_N` strobes.
+The emulator does not repair addresses or infer memory selection. An
+unselected address is a don't-care.
 
-The physical wiring is:
-
-| Device pins | Source |
+| Physical SRAM bank | Meaning |
 | --- | --- |
-| SRAM `A18..A8` | CPLD `MEM_ADDR_OUT[18:8]` |
-| SRAM `A7..A0` | CPU address `A7..A0` directly |
-| Flash `A15..A8` | CPLD `MEM_ADDR_OUT[15:8]` |
-| Flash `A7..A0` | CPU address `A7..A0` directly |
-| Flash `A16` | Tied low on the board; no CPLD bank output reaches it |
+| 0 (`$00000–$0FFFF`) | MAIN |
+| 1 (`$10000–$1FFFF`) | AUX0 |
+| 2–6 (`$20000–$6FFFF`) | AUX1–AUX5 |
+| 7 (`$70000–$7FFFF`) | Apple ROM and integrated slot ROM storage; CPU AUX6 only during bootstrap |
 
-Apple ROM remains at its CPU-relative physical offsets. In integrated mode, slot IOSEL uses `slot * 0x1000 + A7..A0` and IOSTB uses `slot * 0x1000 + A11..A0`. During flash reads, translation holds `MEM_ADDR_OUT[18:16]` low, so the reserved upper 64 KiB of the exported 128 KiB image is inaccessible. `ROM_EN_N` is the flash chip enable and `BUS_RD_N` is its shared read strobe. Desktop `IOSEL_N`, `IOSTB_N`, and `DEVSEL_N` select external cards using raw CPU address lines. [Peripheral ownership](peripheral-ownership.md)
+## `$C073` and bootstrap ownership
 
-## 512 KiB SRAM and `$C073`
+`$C073` is write-only. A granted CPU write captures data bits 2:0; upper bits
+are ignored. MAIN cycles always select physical bank 0. AUX selections are:
 
-SRAM contains eight physical 64 KiB banks:
+| `$C073[2:0]` | While `BOOT_ACTIVE` | After `$C046` |
+| --- | --- | --- |
+| 0–5 | Physical banks 1–6 | Physical banks 1–6 |
+| 6 | Physical bank 7 | Physical bank 1 (AUX0 alias) |
+| 7 | Physical bank 1 (AUX0 alias) | Physical bank 1 (AUX0 alias) |
 
-| Physical bank | Meaning |
-| --- | --- |
-| 0 | MAIN |
-| 1 | AUX logical bank 0 / standard AUX0 |
-| 2–7 | AUX logical banks 1–6 |
+The selector resets to logical bank 0. `RAMRD` controls AUX reads, `RAMWR`
+controls AUX writes, and `ALTZP` selects zero page and stack. `80STORE`,
+`PAGE2`, and `HIRES` retain their existing page-selection priority. The
+language-card state independently selects RAM reads and writes and the D-page
+bank. The existing translation applies before the physical bank selection.
 
-`$C073` is write only. A granted CPU write captures data bits 2:0; bits 7:3 are ignored. Logical AUX values 0–6 select physical banks 1–7, and logical value 7 mirrors AUX0 at physical bank 1. MAIN cycles always use physical bank 0, regardless of `$C073`. Every AUX alias follows those same low three bits. Reads do not change the selector.
+Logical Apple ROM reads and integrated slot ROM reads use physical bank 7.
+The synthesized 256-byte bootstrap ROM directly drives reads at `$FF00–$FFFF`
+while bootstrap is active. A CPU write to `$C046` ends bootstrap; RTL masks
+that handoff cycle. Bank 7 then remains read-only through the ordinary CPU
+memory map. Before handoff, bank 7 can be written only through the existing
+AUX6 and language-card paths. The RTL suppresses physical `BUS_WR_N` for
+bank 7 on all other cycles.
 
-The selector is reset to logical bank 0. This intentionally differs from a RamWorks card's warm-reset retention behavior; reset-to-zero is the approved working policy for this CPLD. RTL accepts a selector update only with RESET deasserted, DMA granted and the CPU in a write phase.
+The diagnostic ROM remains in `rtl_single/boot_direct_rom.v`: it displays
+`BOOT STORAGE OK`, waits for a real keyboard event, writes its six-byte SRAM
+handoff and continues through the Apple reset vector.
 
-Existing Apple IIe selection remains in force. `RAMRD` controls AUX reads, `RAMWR` controls AUX writes, `ALTZP` controls zero page and stack selection, and `80STORE`/`PAGE2`/`HIRES` retain their lores/hires priority. The language-card `A12` choice remains independent and is applied below the three physical bank bits. The selected extended bank is used only when the Apple IIe translation chooses AUX.
+## Independent video observer
 
-## RamWorks-style detection and paddle strobe
+The C video mirror still observes the original CPU bus and keeps its own
+`$C073` state. It mirrors MAIN and AUX0 writes only, including the AUX0 alias.
+Logical AUX6 is visible to the video observer as AUX0 after `$C046`; the
+extended banks remain isolated from the video mirror. Physical selection and
+translation remain exclusively in RTL.
 
-Applied Engineering's [RamWorks III and RamWorks basic User's Manual v1.41](https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Apple%20IIe/AE%20RamWorks/Manuals/AE%20RamWorks%20III%20and%20RamWorks%20basic%20-%20User's%20Manual%20v1.41.pdf), chapter 7, describes the write-only bank register at `$C073`. Its memory-discovery routine writes candidate bank identifiers and their complements, then reads them back to discard aliases. The consolidated regression reproduces that pattern across candidates `$00..$7F`; it derives the seven unique AUX banks from readback instead of embedding expected candidate IDs. A MAIN zero-page sentinel verifies that the scan leaves MAIN untouched.
+## Phase 1 emulator initialization
 
-The manual also states that writing the bank register triggers the paddle strobe and recommends waiting at least 3 ms before reading paddles. Qualified writes to `$C073` and accesses to `$C070` assert the internal active-low paddle strobe. Read paddle status at `$C064–$C067`.
-
-## Video observation
-
-The C video mirror observes the original CPU bus and maintains its own soft switches and `$C073` selector. It shadows MAIN and AUX0 writes, including the logical AUX0 alias, in both modes. The CPLD handles physical SRAM translation independently.
+For this phase, `memory_controller_init()` performs one temporary copy of the
+canonical prepared firmware image into physical bank 7 before CPU execution.
+Subsequent emulator bus cycles use only the sampled CE, address, read/write
+strobes, CPU R/W and DATA ownership. No runtime access is redirected to a ROM
+backing store. Phase 2 removes this preload when the production IOMEM loader
+provides the board image. See [CPLD-HW-0010 verification](verification/CPLD-HW-0010/README.md).

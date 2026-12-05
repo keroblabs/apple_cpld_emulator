@@ -2,9 +2,11 @@
 
 ## Scope
 
-This is a C++ simulation-adapter change, **not** an RTL redesign. The
-combined Verilator `VIOU_MMU_tb` remains authoritative for the current
-MMU/IOU wiring. The C-based video controller is unaffected.
+The CPU/RTL/SPI co-simulation adapter described here remains the active
+simulation architecture. Phase 1 changes the synthesizable memory map to the
+single-SRAM design documented in [`ramworks-memory-map.md`](ramworks-memory-map.md);
+it preserves this scheduler, state-machine ownership and independent C video
+controller.
 
 ## Responsibilities
 

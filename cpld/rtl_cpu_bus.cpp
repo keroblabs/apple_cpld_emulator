@@ -38,7 +38,6 @@ void cpu_bus_capture( cpld_model_t *context )
     mmu->data_out = 0;
     context->iou->data_bus = 0;
     mmu->ram_driver_valid = FALSE;
-    mmu->rom_driver_valid = FALSE;
     mmu->external_driver_valid = FALSE;
     mmu->external_driver_data = 0;
     mmu->external_driver_owner = 0;

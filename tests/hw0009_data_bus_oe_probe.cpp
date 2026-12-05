@@ -65,7 +65,7 @@ int main()
     unsigned failures = 0;
     failures += !sample(dut, 1, 0x0200, true, true, true, 0, 0, "unowned read");
     failures += !sample(dut, 1, 0x0200, false, true, true, 0, 0, "CPU write");
-    failures += !sample(dut, 1, 0xD000, true, true, true, 0, 0, "flash read");
+    failures += !sample(dut, 1, 0xD000, true, true, true, 0, 0, "SRAM ROM read");
     failures += !sample(dut, 1, 0xC000, true, true, true, 0xFF, 0, "IOU zero read");
     failures += !sample(dut, 1, 0xC0F1, false, true, true, 0, 0, "IOU mailbox write");
     failures += !sample(dut, 1, 0xC073, false, true, true, 0, 0, "C073 write");

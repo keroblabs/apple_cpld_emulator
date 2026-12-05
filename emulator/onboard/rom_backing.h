@@ -7,7 +7,8 @@
 extern "C" {
 #endif
 
-// SST39VF010 backing. The MMU selects the lower 64 KiB for ROM reads.
+// Historical 128 KiB image-export layout. This is preparation/export data,
+// not a runtime memory device; Phase 1 seeds the lower 64 KiB into SRAM once.
 #define ROM_BACKING_SIZE 0x20000u
 #define ROM_SYSTEM_BASE  0x08000u
 #define ROM_SYSTEM_SIZE  0x08000u
@@ -16,32 +17,19 @@ extern "C" {
 // Writable, zero-initialized ROM_SLOT_SIZE-byte assembly destination for
 // external slots 1, 2, 4, 5, 6 and 7. Other slot numbers return NULL.
 // Populate before rom_backing_init(), which publishes the slot images into
-// the physical flash backing. Do not modify buffers during CPU execution.
+// the temporary Phase 1 preload image. Do not modify buffers during CPU execution.
 uint8_t *rom_backing_slot_buffer( unsigned slot );
 
-// Populate the shared backing from the fixed Apple ROM and runtime slot arrays.
+// Populate the export image from the fixed Apple ROM and runtime slot arrays.
 // Reinitialization preserves the assembled slot images.
 void rom_backing_init( void );
 
 // Export the populated backing in physical address order. Returns -1 on error.
 int rom_backing_write_image( const char *path );
 
-// Check the physical address against the 128 KiB backing. Out-of-range reads
-// return zero and set out_of_bounds when the caller supplies it.
+// Read the prepared export image for initialization, parity checks or export.
+// CPU transactions never call this function.
 uint8_t rom_backing_read( uint32_t phys_addr, int *out_of_bounds );
-
-// Trace hook for internal and integrated-slot ROM reads. ROM_EN_N is the
-// sampled sole flash-select pin (0 when asserted).
-typedef void (*rom_backing_trace_fn)( uint32_t cpu_addr,
-                                      uint32_t phys_addr,
-                                      int rom_en_n,
-                                      uint8_t data,
-                                      int out_of_bounds );
-
-uint8_t rom_backing_read_traced( uint32_t cpu_addr, uint32_t phys_addr, int rom_en_n );
-void rom_backing_set_trace( rom_backing_trace_fn fn );
-uint32_t rom_backing_oob_count( void );
-void rom_backing_oob_reset( void );
 
 #ifdef __cplusplus
 }

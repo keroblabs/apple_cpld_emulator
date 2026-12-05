@@ -10,8 +10,6 @@
 
 static int checks;
 static int failures;
-static int traced_oob;
-static uint32_t traced_address;
 
 static void check(int condition, const char *message)
 {
@@ -51,15 +49,6 @@ static void check_export(const char *path, const uint8_t *expected)
 
     check(memcmp(actual, expected, sizeof(actual)) == 0,
           "export matches the Apple ROM, runtime slot images and zero-filled reserved areas");
-}
-
-static void capture_oob(uint32_t cpu_addr, uint32_t phys_addr,
-                        int rom_en_n, uint8_t data, int oob)
-{
-    check(cpu_addr == 0xFFFF && rom_en_n == 0 && data == 0,
-          "OOB trace reports the CPU request and returned byte");
-    traced_address = phys_addr;
-    traced_oob = oob;
 }
 
 static void check_partial_export(const char *path, const uint8_t *expected)
@@ -116,14 +105,10 @@ int main(int argc, char **argv)
           "last byte of the lower bank is from Apple ROM");
     check(rom_backing_read(0x10000, &oob) == 0 && !oob, "first reserved byte is in range and zero");
     check(rom_backing_read(0x1FFFF, &oob) == 0 && !oob, "last reserved byte is in range and zero");
-    rom_backing_set_trace(capture_oob);
-    check(rom_backing_read_traced(0xFFFF, 0x20000, 0) == 0, "return zero at the first OOB address");
-    check(traced_oob && traced_address == 0x20000 && rom_backing_oob_count() == 1,
-          "trace and count the first OOB address");
-    check(rom_backing_read_traced(0xFFFF, 0x2FFFF, 0) == 0, "return zero without wrapping into Apple ROM");
-    check(traced_oob && traced_address == 0x2FFFF && rom_backing_oob_count() == 2,
-          "trace and count the higher OOB address");
-    rom_backing_set_trace(NULL);
+    check(rom_backing_read(0x20000, &oob) == 0 && oob,
+          "report the first out-of-range export address");
+    check(rom_backing_read(0x2FFFF, &oob) == 0 && oob,
+          "report a higher out-of-range address without wrapping");
 
     // Populate the same writable slot buffers that the embedded assembler will use.
     const unsigned slots[] = {1, 2, 4, 5, 6, 7};
@@ -144,7 +129,6 @@ int main(int argc, char **argv)
     }
     rom_backing_init();
     check_backing(expected);
-    check(rom_backing_oob_count() == 0, "initialisation clears OOB count");
     check(rom_backing_write_image(argv[1]) == 0, "export runtime slot images");
     check_export(argv[1], expected);
     rom_backing_init();

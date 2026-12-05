@@ -1,6 +1,8 @@
 // CPLD-ROM-0001/0003. Drive the combined IOU/MMU and the same scheduler,
 // soft switches and memory controller used by the board.
 #include <fstream>
+#include <array>
+#include <utility>
 #include <vector>
 #include <cstring>
 #include <csignal>
@@ -14,6 +16,9 @@
 #include "mmu_controller.h"
 #include "sw_switch.h"
 #include "board_service.h"
+extern "C" {
+#include "embedded.h"
+}
 #ifdef swap
 #undef swap
 #endif
@@ -23,17 +28,6 @@
 
 static unsigned checks;
 static unsigned failures;
-static unsigned traces;
-
-struct Trace {
-    uint32_t cpu_addr;
-    uint32_t phys_addr;
-    int rom_en_n;
-    uint8_t data;
-    int out_of_bounds;
-};
-
-static Trace last_trace;
 
 static bool expect_memory_abort(cpld_data_t cpld, uint32_t address, uint8_t data)
 {
@@ -54,13 +48,6 @@ int run_slot7_firmware_tests(const char *fixture_root, const char *original_imag
 int run_desktop_cpu_test(const char *scenario);
 int run_peripheral_pin_tests(cpld_mode_t mode);
 int run_external_peripheral_tests();
-
-static void trace_rom(uint32_t cpu_addr, uint32_t phys_addr, int rom_en_n,
-                      uint8_t data, int out_of_bounds)
-{
-    last_trace = {cpu_addr, phys_addr, rom_en_n, data, out_of_bounds};
-    ++traces;
-}
 
 static void check(bool ok, const char *message)
 {
@@ -157,7 +144,7 @@ static void test_mmu_peripheral_outputs(cpld_data_t &cpld)
 static void expect_iou_read(cpld_data_t &cpld, uint16_t address, uint8_t expected)
 {
     const uint8_t board_data = access(cpld, address);
-    const bool memory_idle = cpld.MMU.ram_en_n && cpld.MMU.rom_en_n &&
+    const bool memory_idle = cpld.MMU.ram_en_n &&
                              cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n;
     ++checks;
     if (board_data != expected || cpld.IOU.data_bus != expected ||
@@ -235,17 +222,19 @@ static void test_physical_data_bus_ownership(void)
           "B04 back-to-back SRAM read-to-CPU-write-to-SRAM-read ownership and data");
     (void)access(cpld, 0xD000);
     check(!cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0,
-          "B01 flash read leaves the CPLD output high-Z");
-    const bool first_rom_driver = cpld.MMU.rom_driver_valid &&
-                                  !cpld.MMU.cpld_driver_valid;
+          "B01 SRAM-backed ROM read leaves the CPLD output high-Z");
+    const bool first_rom_driver = cpld.MMU.ram_driver_valid &&
+                                  !cpld.MMU.cpld_driver_valid &&
+                                  cpld.MMU.mem_address == 0x7D000;
     (void)access(cpld, 0xC0F2);
     const bool middle_iou_driver = cpld.MMU.cpld_driver_valid &&
                                   cpld.MMU.cpld_driver_enable == 0xFF &&
-                                  !cpld.MMU.rom_driver_valid;
+                                  !cpld.MMU.ram_driver_valid;
     (void)access(cpld, 0xD000);
-    check(first_rom_driver && middle_iou_driver && cpld.MMU.rom_driver_valid &&
-          !cpld.MMU.cpld_driver_valid && cpld.MMU.cpld_driver_enable == 0,
-          "B04 back-to-back flash-to-IOU-to-flash reads transfer exclusive DATA ownership");
+    check(first_rom_driver && middle_iou_driver && cpld.MMU.ram_driver_valid &&
+          cpld.MMU.mem_address == 0x7D000 && !cpld.MMU.cpld_driver_valid &&
+          cpld.MMU.cpld_driver_enable == 0,
+          "B04 back-to-back SRAM-ROM-to-IOU-to-SRAM-ROM reads transfer exclusive DATA ownership");
 
     rtl_model_reset(&cpld, CPLD_MODE_DESKTOP);
     (void)access(cpld, 0xC400);
@@ -404,21 +393,23 @@ static void test_denied_core_side_effects(void)
     rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
     memory_controller_init();
     (void)access(cpld, 0x0200, false, 0xA5);
-    const unsigned before_dma_flash = traces;
     p_model->DMA_N = FALSE;
     (void)access(cpld, 0x0200, false, 0x5A);
     (void)access(cpld, 0xD000);
+    const bool dma_rom_strobe_denied = cpld.MMU.bus_rd_n &&
+                                       !cpld.MMU.ram_driver_valid;
     p_model->DMA_N = TRUE;
-    check(access(cpld, 0x0200) == 0xA5 && traces == before_dma_flash,
-          "B05 DMA-denied RAM write and flash read have no memory or ROM side effects");
+    check(access(cpld, 0x0200) == 0xA5 && dma_rom_strobe_denied,
+          "B05 DMA-denied RAM write and ROM read have no memory side effects");
 
-    const unsigned before_reset_flash = traces;
     p_model->RESET = FALSE;
     (void)access(cpld, 0x0200, false, 0xC3);
     (void)access(cpld, 0xD000);
+    const bool reset_rom_strobe_denied = cpld.MMU.bus_rd_n &&
+                                         !cpld.MMU.ram_driver_valid;
     p_model->RESET = TRUE;
-    check(access(cpld, 0x0200) == 0xA5 && traces == before_reset_flash,
-          "B05 reset-denied RAM write and flash read have no memory or ROM side effects");
+    check(access(cpld, 0x0200) == 0xA5 && reset_rom_strobe_denied,
+          "B05 reset-denied RAM write and ROM read have no memory side effects");
 
     std::printf("B05 denied CPU-side effects: %u checks, %u failures\n",
                 checks - checks_before, failures - failures_before);
@@ -489,28 +480,60 @@ static bool mailbox_registers_are_clear()
            rtl.cpld_top__DOT__iomem_instance__DOT__ff_toggle_rd__DOT__pending_r == 0;
 }
 
+static bool mailbox_registers_match(uint8_t apple_byte, uint8_t reply_byte,
+                                    bool write_pending, bool read_pending)
+{
+    const auto &rtl = *p_model->rootp;
+    return rtl.cpld_top__DOT__iomem_instance__DOT__reg_out_r == apple_byte &&
+           rtl.cpld_top__DOT__u_spi_iface__DOT__reg_rd_data_int == reply_byte &&
+           rtl.cpld_top__DOT__iomem_instance__DOT__ff_toggle_wr__DOT__pending_r == write_pending &&
+           rtl.cpld_top__DOT__iomem_instance__DOT__ff_toggle_rd__DOT__pending_r == read_pending;
+}
+
 static void test_mailbox_isolation(cpld_data_t &cpld)
 {
     const unsigned checks_before = checks;
     const unsigned failures_before = failures;
     reset_test_rtl(cpld);
     if (cpld.mode == CPLD_MODE_DESKTOP) {
-        check(spi_exchange(cpld, 1, 0xFF) == 0xFF && mailbox_registers_are_clear(),
-              "desktop selector 1 has an inert payload and no pending flags");
+        for (uint16_t address = 0xC0F0; address <= 0xC0FF; ++address) {
+            access(cpld, address, false, 0xA5);
+            const bool mailbox_address = (address & 3u) == 1u;
+            check(cpld.MMU.DEVSEL_N &&
+                  cpld.IOU.data_en_n == !mailbox_address,
+                  "desktop bootstrap C0Fx routes to onboard IOMEM without selecting slot 7");
+        }
+        check(spi_exchange(cpld, 0, 0) == 0x1A5 &&
+              mailbox_registers_match(0xA5, 0, false, false),
+              "desktop bootstrap selector 0 consumes the captured mailbox byte");
+        check(access(cpld, 0xC0F1) == 0,
+              "desktop bootstrap mailbox write-pending flag clears after selector 0");
+        (void)spi_exchange(cpld, 1, 0xA6);
+        check(access(cpld, 0xC0F3) == 0x80 && access(cpld, 0xC0F2) == 0xA6 &&
+              access(cpld, 0xC0F3) == 0,
+              "desktop bootstrap selector 1 posts and CPU consumes the mailbox reply");
+
+        access(cpld, 0xC046, false, 0);
+        (void)access(cpld, 0xC0F1, false, 0xFF);
+        check(!cpld.MMU.DEVSEL_N && cpld.IOU.data_en_n,
+              "desktop handoff releases C0Fx to external slot 7 and disables onboard IOMEM");
+        (void)spi_exchange(cpld, 1, 0xFF);
+        check(spi_exchange(cpld, 0, 0) == 0xFF &&
+              mailbox_registers_match(0xA5, 0xA6, false, false),
+              "desktop post-handoff SPI selectors 0/1 cannot change mailbox state");
         for (uint16_t addr = 0xC0F0; addr <= 0xC0FF; ++addr) {
             access(cpld, addr, false, 0xFF);
-            check(cpld.IOU.data_en_n && !cpld.MMU.DEVSEL_N && mailbox_registers_are_clear(),
-                  "desktop C0Fx write reaches the external pin only");
+            check(cpld.IOU.data_en_n && !cpld.MMU.DEVSEL_N,
+                  "desktop post-handoff C0Fx belongs to the external slot-7 bus");
+        }
+        for (uint16_t addr = 0xC0F0; addr <= 0xC0FF; ++addr) {
             access(cpld, addr);
-            check(cpld.IOU.data_en_n && !cpld.MMU.DEVSEL_N && mailbox_registers_are_clear(),
-                  "desktop C0Fx read leaves the logical IOU driver idle");
+            check(cpld.IOU.data_en_n && !cpld.MMU.DEVSEL_N &&
+                  mailbox_registers_match(0xA5, 0xA6, false, false),
+                  "desktop post-handoff C0Fx read leaves onboard mailbox state unchanged");
         }
         check(spi_exchange(cpld, 5, 0) == 0xFF,
-              "desktop status has no mailbox flags after selector 1 and CPU C0Fx cycles");
-        check(spi_exchange(cpld, 0, 0) == 0xFF && mailbox_registers_are_clear(),
-              "desktop selector 0 returns inert FF without consuming a mailbox byte");
-        check(spi_exchange(cpld, 5, 0) == 0xFF,
-              "desktop status still has no mailbox flags after selector 0");
+              "desktop status selectors remain available after IOMEM handoff");
     } else {
         access(cpld, 0xC0F1, false, 0x00);
         check(spi_exchange(cpld, 0, 0) == 0x100, "integrated mailbox consumes seeded zero");
@@ -536,6 +559,10 @@ static void test_mailbox_isolation(cpld_data_t &cpld)
               "reset clears both pending flags after integrated traffic");
         check(spi_exchange(cpld, 0, 0) == 0 && access(cpld, 0xC0F2) == 0,
               "reset clears both mailbox data registers");
+        access(cpld, 0xC046, false, 0);
+        access(cpld, 0xC0F1, false, 0x77);
+        check(spi_exchange(cpld, 0, 0) == 0x177,
+              "integrated IOMEM remains available after bootstrap handoff");
     }
     std::printf("%s M06 mailbox isolation: %u checks, %u failures\n",
                 cpld.mode == CPLD_MODE_DESKTOP ? "Desktop" : "Integrated",
@@ -601,9 +628,8 @@ static void phase_directed_c073_write(uint8_t early_value, uint8_t valid_value)
 
 static void expect_unselected_iostb(cpld_data_t &cpld, const char *message)
 {
-    const unsigned before = traces;
     (void)access(cpld, 0xC800);
-    check(cpld.MMU.rom_en_n && cpld.MMU.bus_rd_n && traces == before, message);
+    check(cpld.MMU.ram_en_n && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n, message);
 }
 
 static void test_auxiliary_memory(cpld_data_t &cpld)
@@ -843,9 +869,74 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
     (void)access(cpld, 0xC083, false);
     (void)access(cpld, 0xC083, false);
     (void)access(cpld, 0xFFFF, false, 0x7E);
-    const uint8_t top_byte = access(cpld, 0xFFFF);
-    check(cpld.MMU.mem_address == 0x7FFFFu && top_byte == 0x7E,
-          "physical bank 7 reaches SRAM address $7FFFF through the language card");
+    uint8_t top_byte = 0;
+    const bool top_inspected = memory_controller_inspect_physical(0x7FFFFu, &top_byte);
+    check(cpld.MMU.mem_address == 0x7FFFFu && top_inspected && top_byte == 0x7E,
+          "physical bank 7 reaches SRAM address $7FFFF through an actual language-card write");
+
+    (void)access(cpld, 0xC046, false); // Hand off before checking bank-6/7 aliases.
+    (void)access(cpld, 0xC003, false); // RAMRD -> AUX.
+    for (unsigned logical = 0; logical < 8; ++logical) {
+        (void)access(cpld, 0xC073, false, static_cast<uint8_t>(logical));
+        (void)access(cpld, 0xBFFF);
+        const uint32_t expected_bank = logical < 6 ? logical + 1u : 1u;
+        check(cpld.MMU.mem_address == (expected_bank << 16 | 0xBFFFu),
+              "post-C046 AUX6 and AUX7 mirror AUX0 while AUX0-AUX5 keep their bank selection");
+    }
+    (void)access(cpld, 0xC008, false); // Keep discovery sentinels in MAIN.
+    (void)access(cpld, 0x0000, false, 0xA5);
+    (void)access(cpld, 0x0001, false, 0x5A);
+    (void)access(cpld, 0xC009, false); // Alternate zero page -> AUX.
+    for (int candidate = 7; candidate >= 0; --candidate) {
+        (void)access(cpld, 0xC073, false, static_cast<uint8_t>(candidate));
+        (void)access(cpld, 0x0000, false, static_cast<uint8_t>(candidate));
+        (void)access(cpld, 0x0001, false,
+                     static_cast<uint8_t>(candidate ^ 0xFF));
+    }
+    std::vector<unsigned> post_boot_detected_ids;
+    std::vector<unsigned> post_boot_detected_banks;
+    for (unsigned candidate = 0; candidate <= 7; ++candidate) {
+        (void)access(cpld, 0xC073, false, static_cast<uint8_t>(candidate));
+        const uint8_t identifier = access(cpld, 0x0000);
+        const uint8_t complement = access(cpld, 0x0001);
+        if (identifier == candidate && complement == static_cast<uint8_t>(candidate ^ 0xFFu)) {
+            post_boot_detected_ids.push_back(candidate);
+            post_boot_detected_banks.push_back(cpld.MMU.mem_address >> 16);
+        }
+    }
+    bool six_aux_banks = post_boot_detected_ids.size() == 6 &&
+                         post_boot_detected_banks.size() == 6;
+    for (size_t i = 0; i < post_boot_detected_banks.size(); ++i) {
+        six_aux_banks = six_aux_banks && post_boot_detected_banks[i] >= 1 &&
+                        post_boot_detected_banks[i] <= 6;
+        for (size_t j = i + 1; j < post_boot_detected_banks.size(); ++j) {
+            six_aux_banks = six_aux_banks &&
+                            post_boot_detected_banks[i] != post_boot_detected_banks[j];
+        }
+    }
+    (void)access(cpld, 0xC073, false, 0);
+    (void)access(cpld, 0xC008, false); // Return zero page to MAIN.
+    check(six_aux_banks && access(cpld, 0x0000) == 0xA5 &&
+          access(cpld, 0x0001) == 0x5A,
+          "post-C046 RamWorks-style scan discovers six AUX banks and aliases AUX6/7 to AUX0");
+    if (six_aux_banks) {
+        std::printf("Post-C046 RamWorks-style scan found 6 AUX banks at candidate IDs:");
+        for (unsigned id : post_boot_detected_ids) std::printf(" %02X", id);
+        std::printf("\n");
+    }
+    check(mmu_controller_read_sw_switch(SW_AUX_BANK) == 0,
+          "video observer mirrors a previously selected AUX6 to AUX0 at bootstrap handoff");
+    uint8_t bank7_before_handoff_write = 0;
+    check(memory_controller_inspect_physical(0x7BFFFu, &bank7_before_handoff_write),
+          "inspect the former AUX6 sentinel before a post-handoff alias write");
+    (void)access(cpld, 0xC005, false); // RAMWR -> AUX.
+    (void)access(cpld, 0xC073, false, 6);
+    (void)access(cpld, 0xBFFF, false, 0xAB);
+    uint8_t bank7_after_handoff_write = 0;
+    check(cpld.MMU.mem_address == 0x1BFFFu &&
+          memory_controller_inspect_physical(0x7BFFFu, &bank7_after_handoff_write) &&
+          bank7_after_handoff_write == bank7_before_handoff_write,
+          "post-C046 AUX6 write reaches AUX0 without changing physical bank 7");
 
     // The LS259 soft-switch latches are edge-reset. Restore every switch this
     // directed test may have changed before resetting the rest of the model.
@@ -1167,28 +1258,28 @@ static void test_board_service_video_observer(cpld_data_t &cpld)
                 checks - checks_before, failures - failures_before);
 }
 
-static void expect_rom(cpld_data_t &cpld, uint16_t cpu, uint32_t phys,
-                       uint8_t byte, int rom_en_n)
+static void expect_rom(cpld_data_t &cpld, uint16_t cpu, uint32_t image_offset,
+                       uint8_t byte)
 {
-    const unsigned previous_traces = traces;
     const uint8_t data = access(cpld, cpu);
+    const uint32_t expected_physical = 0x70000u + image_offset;
+    uint8_t inspected = 0;
+    const bool inspect_ok = memory_controller_inspect_physical(expected_physical,
+                                                               &inspected);
     ++checks;
-    if (data != byte || cpld.MMU.mem_address >= 0x10000 || cpld.MMU.mem_address != phys ||
+    if (data != byte || cpld.MMU.mem_address >= RAM_MEMORY_SIZE ||
+        cpld.MMU.mem_address != expected_physical || !inspect_ok || inspected != byte ||
         cpld.MMU.bus_rd_n || !cpld.MMU.bus_wr_n ||
-        traces != previous_traces + 1 ||
-        last_trace.cpu_addr != cpu || last_trace.phys_addr != phys ||
-        last_trace.rom_en_n != rom_en_n || last_trace.data != byte || last_trace.out_of_bounds) {
+        !cpld.MMU.ram_driver_valid || cpld.MMU.cpld_driver_valid) {
         ++failures;
-        printf("FAIL $%04X: read $%02X from $%05X (ROM_EN_N=%d, trace delta=%u); "
-               "expected $%02X from $%05X (ROM_EN_N=%d)\n",
-               cpu, data, cpld.MMU.mem_address, cpld.MMU.rom_en_n,
-               traces - previous_traces, byte, phys, rom_en_n);
+        printf("FAIL $%04X: read $%02X from $%05X; expected $%02X at SRAM $%05X\n",
+               cpu, data, cpld.MMU.mem_address, byte, expected_physical);
     }
 }
 
 static void expect_apple_rom(cpld_data_t &cpld, uint16_t cpu)
 {
-    expect_rom(cpld, cpu, cpu, apple_rom_bin[cpu - 0x8000], 0);
+    expect_rom(cpld, cpu, cpu, apple_rom_bin[cpu - 0x8000]);
 }
 
 static constexpr unsigned compiled_slots[] = {1, 2, 4, 5, 6, 7};
@@ -1224,6 +1315,199 @@ static bool read_export(const char *path, uint8_t *bytes)
     return true;
 }
 
+static void verify_phase1_bank7_seed(const uint8_t *image)
+{
+    unsigned mismatches = 0;
+    uint32_t first_mismatch = 0;
+    uint8_t expected = 0;
+    uint8_t actual = 0;
+    for (uint32_t offset = 0; offset < 0x10000u; ++offset) {
+        const bool inspected = memory_controller_inspect_physical(0x70000u + offset,
+                                                                  &actual);
+        if (!inspected || actual != image[offset]) {
+            if (mismatches == 0) {
+                first_mismatch = offset;
+                expected = image[offset];
+            }
+            ++mismatches;
+        }
+    }
+    check(mismatches == 0,
+          "temporary initialization seeds all 64 KiB of physical bank 7 from the canonical image");
+    if (mismatches != 0) {
+        std::printf("Phase 1 SRAM seed mismatch: %u bytes; first offset $%04X got $%02X expected $%02X\n",
+                    mismatches, first_mismatch, actual, expected);
+    }
+}
+
+static uint8_t bank7_pattern_for_offset(uint32_t offset)
+{
+    uint32_t cpu_address = offset;
+    if (offset >= 0xC000u && offset <= 0xCFFFu)
+        cpu_address += 0x1000u; // LC bank 1 reaches physical $7C000-$7CFFF via $D000-$DFFF.
+    return static_cast<uint8_t>((cpu_address & 0xFFu) ^ (cpu_address >> 8));
+}
+
+static void test_single_sram_bank7_cpu_writer(cpld_data_t &cpld, cpld_mode_t mode)
+{
+    const char *source[] = {
+        "emulator/onboard/verification/fixtures/single_sram_bank7_write.asm"
+    };
+    std::array<uint8_t, 0x1000> program{};
+    const int assembled = assembler_to_mem(source, 1, program.data(), program.size());
+    check(assembled == Asm_NoError,
+          "embedded XA assembles the directed full-bank CPU writer");
+    if (assembled != Asm_NoError) return;
+
+    reset_test_rtl(cpld);
+    memory_controller_init();
+    for (unsigned offset = 0; offset < program.size(); ++offset)
+        (void)access(cpld, static_cast<uint16_t>(0x0800u + offset), false, program[offset]);
+    mmu_controller_init();
+
+    rtl_access_t cpu{};
+    rtl_init_65816(&cpu);
+    cpu.cpu_real_time = FALSE;
+    cpu.cpu_halt = CPU_HALT_NONE;
+    cpu.exec_state = Exec_State_Fetch;
+    cpu.regs.e = TRUE;
+    cpu.regs.p.f_m = TRUE;
+    cpu.regs.p.f_x = TRUE;
+    cpu.regs.p.f_i = TRUE;
+    cpu.regs.sp.w = 0x01FF;
+    cpu.regs.pc = 0x0800;
+
+    std::vector<uint8_t> observed(0x10000u, 0);
+    unsigned observed_unique = 0;
+    unsigned physical_writes = 0;
+    unsigned invalid_bank7_write_pins = 0;
+    unsigned outside_bank7_writes = 0;
+    unsigned forbidden_write_attempts = 0;
+    unsigned handoff_writes = 0;
+    unsigned post_handoff_bank7_writes = 0;
+    unsigned boot_vector_reads = 0;
+    unsigned boot_vector_drive_ok = 0;
+    unsigned steps = 0;
+    bool done = false;
+    uint8_t marker = 0;
+    for (; steps < 1800000u; ++steps) {
+        board_service_cpu_cycle(&cpu, &cpld, nullptr);
+        const cpld_model_MMU_t &bus = cpld.MMU;
+        if (bus.cpu_address == 0xC046u && bus.cpu_rw == FALSE) {
+            ++handoff_writes;
+            if (!bus.ram_en_n || !bus.bus_rd_n || !bus.bus_wr_n ||
+                bus.cpld_driver_valid || bus.cpld_driver_enable != 0)
+                ++invalid_bank7_write_pins;
+        }
+        if (bus.cpu_address == 0xD123u && bus.cpu_rw == FALSE &&
+            bus.data_in == 0x55u && bus.bus_wr_n)
+            ++forbidden_write_attempts;
+        if (bus.cpu_address == 0xFFFCu && bus.cpu_rw) {
+            ++boot_vector_reads;
+            if (bus.ram_en_n && bus.bus_rd_n && !bus.ram_driver_valid &&
+                bus.cpld_driver_valid && bus.cpld_driver_enable == 0xFF &&
+                bus.cpld_driver_data == 0x00 && bus.mem_address == 0x7FFFCu &&
+                !cpld.IOU.data_en_n)
+                ++boot_vector_drive_ok;
+        }
+        if (!bus.bus_wr_n) {
+            ++physical_writes;
+            if (bus.mem_address >= 0x70000u && bus.mem_address < 0x80000u) {
+                const uint32_t offset = bus.mem_address - 0x70000u;
+                if (!bus.cpu_driver_valid || bus.cpu_rw || bus.ram_en_n ||
+                    !bus.bus_rd_n || bus.cpld_driver_valid ||
+                    bus.cpld_driver_enable != 0 || bus.external_driver_valid)
+                    ++invalid_bank7_write_pins;
+                if (!observed[offset]) {
+                    observed[offset] = 1;
+                    ++observed_unique;
+                }
+                if (handoff_writes != 0) ++post_handoff_bank7_writes;
+            } else {
+                ++outside_bank7_writes;
+            }
+        }
+        (void)memory_controller_inspect_physical(0x000002FEu, &marker);
+        if (marker == 0xA5u) {
+            done = true;
+            ++steps;
+            break;
+        }
+    }
+
+    check(done, "CPU writer completes all bank, boundary, protection and handoff phases");
+    if (!done)
+        std::printf("CPU bank-7 writer timed out after %u bus cycles at PC=$%04X marker=$%02X\n",
+                    steps, static_cast<unsigned>(cpu.regs.pc), marker);
+    check(observed_unique == 0x10000u,
+          "real CPU WE transactions reach every distinct byte of physical SRAM bank 7");
+    check(physical_writes >= 0x10000u && outside_bank7_writes <= program.size() + 16u,
+          "bank test records physical WE activity and keeps writer code in MAIN");
+    check(invalid_bank7_write_pins == 0,
+          "every bank-7 write has SRAM CE/WE, CPU DATA ownership and no CPLD or external driver");
+    check(forbidden_write_attempts == 1,
+          "language-card-disabled D123 write is observed with physical SRAM WE inactive");
+    check(handoff_writes == 1 && post_handoff_bank7_writes == 0,
+          "C046 handoff masks its cycle and prevents subsequent writes to physical bank 7");
+    check(boot_vector_reads == 1 && boot_vector_drive_ok == 1,
+          "CPU still reads the synthesized FFfc vector while bank-7 bytes are written beneath it");
+
+    static const std::pair<uint32_t, uint8_t> boundaries[] = {
+        {0x0000, 0x00}, {0x01FF, 0xFF}, {0x0200, 0x01}, {0x0FFF, 0x02},
+        {0x1000, 0x04}, {0xBFFF, 0x08}, {0xC000, 0x10}, {0xCFFF, 0x20},
+        {0xD000, 0x40}, {0xDFFF, 0x80}, {0xE000, 0x01}, {0xFEFF, 0x80},
+        {0xFF00, 0xAA}, {0xFFFA, 0x00}, {0xFFFB, 0xFF}, {0xFFFC, 0x01},
+        {0xFFFD, 0x02}, {0xFFFE, 0x04}, {0xFFFF, 0x08}
+    };
+    unsigned data_mismatches = 0;
+    uint32_t first_bad_offset = 0;
+    uint8_t first_bad_actual = 0;
+    uint8_t first_bad_expected = 0;
+    for (uint32_t offset = 0; offset < 0x10000u; ++offset) {
+        uint8_t actual = 0;
+        const bool inspected = memory_controller_inspect_physical(0x70000u + offset,
+                                                                  &actual);
+        uint8_t expected = bank7_pattern_for_offset(offset);
+        for (const auto &boundary : boundaries) {
+            if (boundary.first == offset) {
+                expected = boundary.second;
+                break;
+            }
+        }
+        if (!inspected || actual != expected) {
+            if (data_mismatches == 0) {
+                first_bad_offset = offset;
+                first_bad_actual = actual;
+                first_bad_expected = expected;
+            }
+            ++data_mismatches;
+        }
+    }
+    check(data_mismatches == 0,
+          "independent SRAM inspection confirms address-specific and boundary patterns across all 64 KiB");
+    if (data_mismatches != 0)
+        std::printf("CPU bank-7 data mismatch: %u bytes; first $%04X got $%02X expected $%02X\n",
+                    data_mismatches, first_bad_offset, first_bad_actual,
+                    first_bad_expected);
+
+    uint8_t value = 0;
+    check(memory_controller_inspect_physical(0x001D123u, &value) && value == 0xAA,
+          "after C046, AUX6 bank-2 LC write aliases to physical AUX0");
+    check(memory_controller_inspect_physical(0x0010200u, &value) && value == 0xBB,
+          "after C046, AUX6 ordinary RAM write aliases to physical AUX0");
+    check(memory_controller_inspect_physical(0x0010201u, &value) && value == 0xCC,
+          "after C046, AUX7 ordinary RAM write aliases to physical AUX0");
+    check(memory_controller_inspect_physical(0x000002FEu, &value) && value == 0xA5,
+          "CPU completion marker is stored in MAIN after the bank-7 handoff");
+
+    std::printf("V3 CPU bank-7 writer mode=%s: %u bus cycles, %u physical writes, %u/%u unique bank bytes, %u pattern mismatches\n",
+                mode == CPLD_MODE_INTEGRATED ? "integrated" : "desktop", steps,
+                physical_writes, observed_unique, 0x10000u, data_mismatches);
+    (void)access(cpld, 0xC008, false); // Keep the next mode's reset at MAIN zero page.
+    reset_test_rtl(cpld);
+    memory_controller_init();
+}
+
 static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t *bytes)
 {
     const unsigned checks_before = checks;
@@ -1234,27 +1518,37 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     check(p_model->MODE_SEL == mode, "requested strap is applied at reset");
     test_mmu_peripheral_outputs(cpld);
     test_system_spi(cpld);
+    access(cpld, 0xC046, false); // Normal ROM tests run after the POC handoff.
+    check(access(cpld, 0xFFFC) == apple_rom_bin[0x7FFC] &&
+          cpld.MMU.ram_en_n == FALSE && cpld.MMU.mem_address == 0x7FFFC,
+          "C046 releases the direct overlay and exposes Apple reset vectors from bank 7");
 
     // Check the Apple runtime ROM bytes against the same exported file.
     access(cpld, 0xC007, false);
     for (unsigned cpu = 0xC100; cpu <= 0xFFFF; ++cpu) {
-        expect_rom(cpld, cpu, cpu, bytes[cpu], 0);
+        expect_rom(cpld, cpu, cpu, bytes[cpu]);
     }
     expect_apple_rom(cpld, 0xC800);
     access(cpld, 0xC006, false);
     expect_apple_rom(cpld, 0xFFFC);
     expect_apple_rom(cpld, 0xFFFD);
 
-    const unsigned before_ram = traces;
+    uint8_t rom_bank_sentinel_before = 0;
+    check(memory_controller_inspect_physical(0x7FFFF, &rom_bank_sentinel_before),
+          "inspect the physical ROM-bank sentinel before ordinary AUX writes");
     access(cpld, 0x0000, false, 0x5C);
+    uint8_t main_zero_page_after_write = 0;
+    (void)memory_controller_inspect_physical(0x00000u, &main_zero_page_after_write);
     check(cpld.MMU.bus_rd_n && !cpld.MMU.bus_wr_n,
           "RAM write strobe is sampled and mutually exclusive");
     access(cpld, 0xC009, false); // ALTZP selects auxiliary zero page.
     access(cpld, 0x0000, false, 0xA6);
-    check(!cpld.MMU.ram_en_n && cpld.MMU.rom_en_n && cpld.MMU.mem_address == 0x10000,
+    uint8_t aux_zero_page_after_write = 0;
+    (void)memory_controller_inspect_physical(0x10000u, &aux_zero_page_after_write);
+    check(!cpld.MMU.ram_en_n && cpld.MMU.mem_address == 0x10000,
           "auxiliary zero-page write uses RAM address bit 16");
     check(access(cpld, 0x0000) == 0xA6 && cpld.MMU.bus_rd_n == 0 && cpld.MMU.bus_wr_n &&
-          !cpld.MMU.ram_en_n && cpld.MMU.rom_en_n &&
+          !cpld.MMU.ram_en_n &&
           cpld.MMU.mem_address == 0x10000, "auxiliary zero-page read uses RAM address bit 16");
     cpld.MMU.cpu_rw = FALSE;
     check(memory_controller_access(&cpld, 0x0000, 0xFF) == 0xA6,
@@ -1271,10 +1565,18 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     check(access(cpld, 0x0000) == 0x3C,
           "sampled BUS_WR_N controls the RAM write independently of CPU R/W");
     access(cpld, 0xC008, false);
-    check(access(cpld, 0x0000) == 0x5C && !cpld.MMU.ram_en_n && cpld.MMU.mem_address == 0,
+    const uint8_t main_zero_page_value = access(cpld, 0x0000);
+    if (main_zero_page_value != 0x5C || cpld.MMU.mem_address != 0)
+        std::printf("Main zero-page diagnostic mode=%s main-write=$%02X aux-write=$%02X read=$%02X physical=$%05X SRAM=%u\n",
+                    mode == CPLD_MODE_INTEGRATED ? "integrated" : "desktop",
+                    main_zero_page_after_write, aux_zero_page_after_write,
+                    main_zero_page_value, cpld.MMU.mem_address, !cpld.MMU.ram_en_n);
+    check(main_zero_page_value == 0x5C && !cpld.MMU.ram_en_n && cpld.MMU.mem_address == 0,
           "main zero page kept its own byte");
-    check(traces == before_ram && rom_backing_read(0x10000, nullptr) == 0,
-          "auxiliary RAM activity leaves the reserved ROM bank untouched");
+    uint8_t rom_bank_sentinel_after = 0;
+    check(memory_controller_inspect_physical(0x7FFFF, &rom_bank_sentinel_after) &&
+          rom_bank_sentinel_after == rom_bank_sentinel_before,
+          "ordinary MAIN/AUX0 activity leaves physical ROM bank 7 unchanged");
 
     // Exercise the language card via the actual C08x soft switches.
     access(cpld, 0xC083);
@@ -1283,22 +1585,11 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     check(access(cpld, 0xD123) == 0x5A && !cpld.MMU.ram_en_n, "language card selects RAM");
     access(cpld, 0xC082);
     expect_apple_rom(cpld, 0xD123);
-    const unsigned before_idle_flash = traces;
     cpld.MMU.bus_rd_n = TRUE;
-    check(memory_controller_access(&cpld, 0xD123, 0) == 0 && traces == before_idle_flash,
-          "flash CE alone does not drive data with the shared read strobe inactive");
+    check(memory_controller_access(&cpld, 0xD123, 0) == 0,
+          "SRAM CE alone does not drive data with the shared read strobe inactive");
     cpld.MMU.bus_rd_n = FALSE;
 
-    check(rom_backing_oob_count() == 0, "all RTL-generated ROM reads in bounds");
-    // An invalid physical address must fail before any bad byte reaches the
-    // CPU. Normal CPU ROM output keeps A18..A17 low.
-    cpld.MMU.mem_address = 0x20000;
-    check(expect_memory_abort(cpld, 0xD123, 0) && rom_backing_oob_count() == 0,
-          "out-of-range flash read aborts before returning a byte");
-    cpld.MMU.ram_en_n = FALSE;
-    cpld.MMU.rom_en_n = TRUE;
-    cpld.MMU.bus_rd_n = FALSE;
-    cpld.MMU.bus_wr_n = TRUE;
     cpld.MMU.mem_address = RAM_MEMORY_SIZE;
     check(expect_memory_abort(cpld, 0x0000, 0),
           "out-of-range SRAM read aborts before indexing memory");
@@ -1310,6 +1601,7 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     test_video_observer(cpld);
     test_board_service_video_observer(cpld);
     test_auxiliary_memory(cpld);
+    test_single_sram_bank7_cpu_writer(cpld, mode);
     check(p_model->MODE_SEL == mode, "strap survives CPU, SPI and repeated reset cycles");
     std::printf("%s M01/M02 strap and common core: %u checks, %u failures\n",
                 mode == CPLD_MODE_DESKTOP ? "Desktop" : "Integrated",
@@ -1356,65 +1648,62 @@ int main(int argc, char **argv)
     }
     memory_controller_init();
     mmu_controller_init();
-    rom_backing_set_trace(trace_rom);
-
     static uint8_t bytes[ROM_BACKING_SIZE];
     if (!read_export(argv[1], bytes)) {
         return 1;
     }
+    verify_phase1_bank7_seed(bytes);
     test_spi_mailbox(cpld);
     expect_unselected_iostb(cpld,
-                            "ROM_EN_N stays inactive for IOSTB after reset with no owner");
+                            "SRAM remains deselected for IOSTB after reset with no owner");
 
     // Internal slot-3 ROM remains available from the Apple image.
     expect_apple_rom(cpld, 0xC300);
     expect_apple_rom(cpld, 0xC800);
     expect_apple_rom(cpld, 0xCFFF);
     expect_unselected_iostb(cpld,
-                            "CFFF release disables flash CE for an unowned expansion window");
+                            "CFFF release leaves SRAM deselected for an unowned expansion window");
     access(cpld, 0xC00B, false);
-    expect_rom(cpld, 0xC300, 0x03000, 0, 0);
-    expect_rom(cpld, 0xC3FF, 0x030FF, 0, 0);
-    expect_rom(cpld, 0xC800, 0x03800, 0, 0);
-    expect_rom(cpld, 0xCFFF, 0x03FFF, 0, 0);
+    expect_rom(cpld, 0xC300, 0x03000, 0);
+    expect_rom(cpld, 0xC3FF, 0x030FF, 0);
+    expect_rom(cpld, 0xC800, 0x03800, 0);
+    expect_rom(cpld, 0xCFFF, 0x03FFF, 0);
     expect_unselected_iostb(cpld,
-                            "slot-3 CFFF release disables flash CE for the next C800 cycle");
+                            "slot-3 CFFF release leaves SRAM deselected for the next C800 cycle");
 
     // Probe every reachable byte of the six runtime slot fixtures.
     for (unsigned slot : compiled_slots) {
         const uint16_t cpu_entry = 0xC000 + slot * 0x100;
         const uint32_t base = slot * 0x1000;
         for (uint16_t offset = 0; offset < 0x100; ++offset) {
-            expect_rom(cpld, cpu_entry + offset, base + offset, bytes[base + offset], 0);
+            expect_rom(cpld, cpu_entry + offset, base + offset, bytes[base + offset]);
         }
         for (uint16_t offset = 0; offset < 0x800; ++offset) {
             const uint32_t phys = base + 0x800 + offset;
-            expect_rom(cpld, 0xC800 + offset, phys, bytes[phys], 0);
+            expect_rom(cpld, 0xC800 + offset, phys, bytes[phys]);
         }
         expect_unselected_iostb(cpld,
-                                "each slot's CFFF release disables unowned IOSTB flash CE");
+                                "each slot's CFFF release leaves SRAM deselected for unowned IOSTB");
     }
 
-    expect_rom(cpld, 0xC6FF, 0x060FF, bytes[0x060FF], 0);
+    expect_rom(cpld, 0xC6FF, 0x060FF, bytes[0x060FF]);
     check(cpld.MMU.IOSEL_N, "integrated slot 6 keeps the generic IOSEL inactive");
-    expect_rom(cpld, 0xC800, 0x06800, bytes[0x06800], 0);
-    expect_rom(cpld, 0xC700, 0x07000, bytes[0x07000], 0);
-    expect_rom(cpld, 0xC800, 0x07800, bytes[0x07800], 0);
-    const unsigned before_write = traces;
+    expect_rom(cpld, 0xC800, 0x06800, bytes[0x06800]);
+    expect_rom(cpld, 0xC700, 0x07000, bytes[0x07000]);
+    expect_rom(cpld, 0xC800, 0x07800, bytes[0x07800]);
     access(cpld, 0xCFFF, false, 0xFF);
-    check(traces == before_write && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
-          "CFFF write releases without a ROM read or memory write strobe");
-    const unsigned before_rom_write = traces;
+    check(cpld.MMU.ram_en_n && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
+          "CFFF write releases without a selected memory cycle or write strobe");
     access(cpld, 0xD123, false, 0x55);
-    check(traces == before_rom_write && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
-          "ordinary system-ROM write does not reach flash");
+    check(cpld.MMU.ram_en_n && cpld.MMU.bus_rd_n && cpld.MMU.bus_wr_n,
+          "ordinary system-ROM write does not reach SRAM without LC RAM write enable");
     expect_unselected_iostb(cpld,
-                            "CFFF write release leaves flash CE inactive without an owner");
+                            "CFFF write release leaves SRAM deselected without an owner");
     access(cpld, 0xC0EC);
     check(cpld.MMU.DEVSEL_N && cpld.IOU.c0bx_n && p_model->DATA_EN_N,
           "integrated slot-6 I/O has no external select or onboard I/O responder");
 
-    expect_rom(cpld, 0xC7FF, 0x070FF, bytes[0x070FF], 0);
+    expect_rom(cpld, 0xC7FF, 0x070FF, bytes[0x070FF]);
     std::printf("Integrated legacy ROM and mailbox: %u checks, %u failures\n", checks, failures);
     test_common_core(cpld, CPLD_MODE_INTEGRATED, bytes);
     test_mailbox_isolation(cpld);

@@ -4,6 +4,7 @@ module io_common (
     input           CPU_RW,
     input           DMA_N,
     input           MODE_SEL,
+    input           BOOT_ACTIVE,
     input           C0XX_N,
     input [7:0]     ADDR,
 
@@ -63,9 +64,9 @@ assign      C01X_N           = C01X | ~RESET | ~DMA_N;
 assign      C06X_N           = C06X | ~CPU_RW | ~RESET | ~DMA_N;
 assign      C0BX_N           = ~(expansion_phase & ~C0BX);
 assign      DEVSEL_N         = ~(expansion_phase & ~MODE_SEL & ~external_io_n);
-// The mailbox captures at CPU clock edges. Keep its decode valid at both
-// edges while qualifying the address with the board strap and bus grant.
-assign      C0FX_N           = C0FX | ~MODE_SEL | ~RESET | ~DMA_N;
+// Integrated IOMEM remains enabled. Desktop mode owns C0Fx through the
+// onboard mailbox only during bootstrap, then returns slot 7 to the card.
+assign      C0FX_N           = C0FX | (~MODE_SEL & ~BOOT_ACTIVE) | ~RESET | ~DMA_N;
 
 assign      D7_c01x          = D7_c01x_int;
 assign      D7_c06x          = D7_c06x_int;
@@ -85,7 +86,8 @@ wire        PDL_STROBE_wire   = ~(RESET & DMA_N & (C070_ACCESS | C073_BANK_WRITE
 wire        CXROM_SWITCH      = (ADDR[3:1] == 3'd3) | (ADDR[3:1] == 3'd5);
 
 wire        expansion_phase   = RESET & DMA_N & PHI_0;
-wire        external_io_n     = C09X & C0AX & C0CX & C0DX & C0EX & C0FX;
+// C0Fx is desktop slot 7 except while its mailbox is the bootstrap owner.
+wire        external_io_n     = C09X & C0AX & C0CX & C0DX & C0EX & (C0FX | BOOT_ACTIVE);
 
 wire        casout_internal;
 wire        spk_internal;

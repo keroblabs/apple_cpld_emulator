@@ -19,6 +19,16 @@ static io_addr_t sys_ctrl_wr[256];
 
 static uint8_t    keycode;
 static bool_t     keywaiting;
+static uint8_t    raw_aux_bank;
+static bool_t     boot_active;
+
+static void sw_update_video_aux_bank(void)
+{
+    const uint8_t video_bank = (raw_aux_bank == 7 ||
+                                (raw_aux_bank == 6 && !boot_active))
+                             ? 0 : raw_aux_bank;
+    SET_SW_SWITCH(SW_AUX_BANK, video_bank);
+}
 
 //////////////////////////////////////////////////////////////////////////////////////
 
@@ -83,11 +93,22 @@ static uint8_t SW_AuxBankControl( uint8_t address, uint8_t data, bool_t is_write
 {
 	if( is_write == TRUE )
 	{
-		uint8_t bank = data & 0x07;
-		SET_SW_SWITCH( SW_AUX_BANK, ( bank == 7 ) ? 0 : bank );
+		raw_aux_bank = data & 0x07;
+		sw_update_video_aux_bank();
 	}
 
 	return 0;
+}
+
+static uint8_t SW_BootControl( uint8_t address, uint8_t data, bool_t is_write )
+{
+    (void)address;
+    (void)data;
+    if (is_write == TRUE) {
+        boot_active = FALSE;
+        sw_update_video_aux_bank();
+    }
+    return 0;
 }
 
 #ifdef EMULATOR_C_ONLY
@@ -154,6 +175,7 @@ void sw_switch_init( void )
 	}
 
 	mmu_controller_set_io_handler( 0x73, NULL, SW_AuxBankControl );
+	mmu_controller_set_io_handler( 0x46, NULL, SW_BootControl );
 
 	#ifdef EMULATOR_C_ONLY
 	for( counter = 0x00; counter <= 0x0F; counter++ )
@@ -182,7 +204,10 @@ void sw_switch_reset( void )
 {
 	keycode = 0;
 	keywaiting = FALSE;
+    raw_aux_bank = 0;
+    boot_active = TRUE;
 
     memset( __sw_switch, 0x00, sizeof( __sw_switch ) );
     SET_SW_SWITCH( SW_REG_SCREEN_COLOUR, 0xF0 );   
+    sw_update_video_aux_bank();
 }

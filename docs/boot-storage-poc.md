@@ -1,72 +1,50 @@
-# Direct 256-byte boot ROM proof of concept
+# Synthesized bootstrap ROM and single-SRAM Phase 1
 
-**Scope:** maxii-single-sram. The native UFM is deferred until fitting results
-justify it. Parallel flash is retained temporarily for diagnostic handoff.
+## Bootstrap ROM
 
-## Active experiment
+The active `rtl_single/cpld_top.v` always instantiates the combinational
+256-byte [`boot_direct_rom.v`](../rtl_single/boot_direct_rom.v). It drives
+CPU reads at `$FF00–$FFFF` while `BOOT_ACTIVE` is set. The diagnostic displays
+`BOOT STORAGE OK`, waits for a real keyboard event, executes the six-byte
+SRAM handoff and continues through the Apple reset vector. A CPU write to
+`$C046` masks that transfer and ends bootstrap; system reset re-enables the
+ROM. Writes beneath the overlay still reach the selected physical SRAM.
 
-- A single combinational ROM overlays CPU reads at FF00–FFFF during bootstrap.
-- The diagnostic executes directly from FF00, prints BOOT STORAGE OK,
-  and waits for a keyboard key. Unused ROM bytes are zero-filled; vectors
-  are at FFFA–FFFF and the reset vector is FF00.
-- Only after a keypress does the CPU copy the six-byte trampoline to
-  MAIN SRAM 0800–0805. It releases the overlay with a write to C046
-  and jumps via the original flash vector at FFFC, both from SRAM.
-  A reset re-enables the overlay.
-  C046 is provisional; warm-reset retention is deferred.
-- C044/C045 are not decoded by the bootstrap. No sequential storage
-  controller, latency counter, or second ROM is instantiated in cpld_top.
-- The physical DATA driver and memory selects/strobes are qualified in RTL.
-  The host memory controller and bus validation are unchanged. No SRAM
-  preloading, CPU changes, or new pins.
+## Single-SRAM Phase 1
 
-## Build and run
+Physical SRAM bank 7 (`$70000–$7FFFF`) stores the complete Apple ROM image and
+the supported integrated slot ROM images. The existing `$C073`, language-card,
+`RAMRD`/`RAMWR`, `ALTZP` and video-page logic remains the only CPU access path.
+Logical AUX6 reaches bank 7 only while `BOOT_ACTIVE`; after `$C046`, AUX6 and
+AUX7 alias AUX0. RTL owns ROM read selection, address translation and the
+bank-7 write guard. The emulator models one physical SRAM and obeys the
+sampled address, CE, shared strobes, CPU R/W and DATA pins.
 
-From repository root:
+For this phase, `memory_controller_init()` performs one isolated preload from
+the existing canonical firmware preparation into bank 7 before CPU execution.
+The copy does not participate in runtime reads or writes. Phase 2 removes
+this preload when the production IOMEM firmware-download service is added.
+No production downloader or new programming aperture is included here.
 
-    python3 tools/generate_boot_poc.py --check
-    (cd rtl_single && BOOT_STORAGE_POC=1 bash build.sh cpld_top.v)
+## Build and verification
 
-Then rebuild the emulator in the usual CMake build directory and start it
-in integrated or desktop mode. Expect BOOT STORAGE OK; press a key to
-continue normal Apple ROM startup.
+Regenerate or check the source ROM with:
 
-    BOOT_STORAGE_POC=1 bash emulator/onboard/verification/run_tests.sh
+```sh
+python3 tools/generate_boot_poc.py --check
+bash emulator/onboard/verification/run_tests.sh
+```
 
-The directed tests check every ROM byte and actual bus ownership, absence
-of the old register decoding, direct ROM execution without an SRAM page
-copy, screen output, SPI keyboard input and the six-byte SRAM handoff in
-both modes. The remainder of the SRAM page must be unchanged.
+There is no `BOOT_STORAGE_POC` build switch: the direct ROM is present in the
+Verilator and Quartus active designs. The Quartus project lists
+`boot_direct_rom.v` explicitly. Run the actual `EPM570T100C5` fit with:
 
-The non-POC Verilator regression remains available without the macro:
+```sh
+bash scripts/build-maxii.sh epm570
+```
 
-    bash emulator/onboard/verification/run_tests.sh
-
-The tracked MAX II QSF now enables BOOT_STORAGE_POC and explicitly lists
-only boot_direct_rom.v as the bootstrap ROM dependency. Run the normal
-MAX II fitter, e.g. bash scripts/build-maxii.sh epm570. The physical flash
-and SRAM map are unchanged for this experiment.
-
-## Image generation
-
-The default generator assembles only boot_storage_poc.asm, including the
-diagnostic, handoff trampoline, padding and vectors. It generates
-boot_direct_poc.hex and rtl_single/boot_direct_rom.v. Remove --check to
-regenerate. Standalone XA syntax normalization is applied in a temporary
-source copy, not to the canonical files.
-
-The earlier 32-byte boot_rom.asm, boot_rom.v, block_storage.v,
-boot_storage_image.v and legacy hex images remain untouched as a fallback.
-The original SRAM-linked diagnostic is archived in legacy/boot_storage_poc.asm.
-Use python3 tools/generate_boot_poc.py --legacy to regenerate those images;
-they are not connected to the active top. See commit cf63324 for the old
-top-level wiring and sequential experiment.
-
-The new direct ROM bytes were manually encoded; local XA parity, Verilator
-execution, and Quartus fitting are required before claiming verification.
-
-## Deferred
-
-Native MAX II UFM, Cyclone V memory backend, protected SRAM ROM bank and AUX
-map, production IOMEM bootloader/download service, desktop bootstrap mailbox
-ownership, warm reset policy, and physical flash removal.
+The original 32-byte `boot_rom.v`, `block_storage.v`, and related legacy
+images remain disconnected. The inactive `block_storage.v` source is kept
+for possible future use; it is not a Phase 1 dependency. See
+[`ramworks-memory-map.md`](ramworks-memory-map.md) and the
+[CPLD-HW-0010 evidence report](verification/CPLD-HW-0010/README.md).

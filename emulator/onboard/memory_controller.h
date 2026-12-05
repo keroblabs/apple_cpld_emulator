@@ -15,6 +15,11 @@ extern "C" {
 
 void memory_controller_init( void );
 
+// Read-only debugger inspection of the physical SRAM model. This does not
+// participate in CPU transactions or memory selection.
+bool_t memory_controller_inspect_physical( uint32_t physical_address,
+                                           uint8_t * value_out );
+
 // Check the sampled physical board drivers and bounds without mutating a
 // device.  The coordinator runs this before observers or peripheral callbacks.
 void memory_controller_validate( cpld_data_t * p_cpld, uint32_t cpu_address );

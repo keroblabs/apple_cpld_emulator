@@ -16,7 +16,6 @@ void rtl_interconnect_capture( cpld_model_t *context )
     mmu->IOSEL_N = rtl->IOSEL_N;
     mmu->IOSTB_N = rtl->IOSTB_N;
     mmu->DEVSEL_N = rtl->DEVSEL_N;
-    mmu->rom_en_n = rtl->ROM_EN_N;
     mmu->ram_en_n = rtl->RAM_EN_N;
     mmu->bus_rd_n = rtl->BUS_RD_N;
     mmu->bus_wr_n = rtl->BUS_WR_N;

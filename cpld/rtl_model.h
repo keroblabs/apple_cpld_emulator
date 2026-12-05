@@ -51,7 +51,6 @@ typedef struct cpld_model_MMU_t_
     bool_t          SW_PAGE2;
     bool_t          SW_HIRES;
     
-    bool_t rom_en_n;
     bool_t ram_en_n;
     bool_t bus_rd_n;
     bool_t bus_wr_n;
@@ -62,13 +61,11 @@ typedef struct cpld_model_MMU_t_
     bool_t cpu_driver_valid;
     bool_t cpld_driver_valid;
     bool_t ram_driver_valid;
-    bool_t rom_driver_valid;
     bool_t external_driver_valid;
     uint8_t cpu_driver_data;
     uint8_t cpld_driver_data;
     uint8_t cpld_driver_enable;
     uint8_t ram_driver_data;
-    uint8_t rom_driver_data;
     uint8_t external_driver_data;
     unsigned external_driver_owner;
 

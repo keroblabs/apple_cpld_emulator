@@ -22,10 +22,9 @@ module cpld_top(
     inout  [7:0]    DATA,
     output          DATA_EN_N,
 
-    // Physical SRAM/flash address bits A18..A8. CPU A7..A0 are wired directly.
+    // Physical SRAM address bits A18..A8. CPU A7..A0 are wired directly.
     output [18:8]   MEM_ADDR_OUT,
     output          RAM_EN_N,
-    output          ROM_EN_N,
     output          BUS_RD_N,
     output          BUS_WR_N,
 
@@ -47,23 +46,15 @@ module cpld_top(
 );
 
 // DATA_EN_N reports the selected internal CPLD data source, including the
-// optional bootstrap overlay. DATA__en still reports actual physical drive.
+// synthesized bootstrap overlay. DATA__en reports actual physical drive.
 assign          dbus_in       = DATA;
 
-wire mmu_ram_en_n, mmu_rom_en_n, mmu_bus_rd_n, mmu_bus_wr_n;
-
-`ifdef BOOT_STORAGE_POC
-// Explicitly opt-in proof of concept; retain the parallel flash for handoff.
-// Normal reset restarts the experiment. Warm-reset retention and the final
-// protected ROM bank are deliberately deferred.
-wire cpld_data_drive = ~DATA_EN_N & CPU_RW & RESET & DMA_N & PHI_0;
+wire mmu_ram_en_n, mmu_bus_rd_n, mmu_bus_wr_n;
 wire [7:0] cpld_data_out;
-assign DATA = cpld_data_drive ? cpld_data_out : 8'bzzzzzzzz;
-
 reg boot_active;
 wire boot_bus = boot_active & RESET & DMA_N;
-// One directly addressed 256-byte ROM. The old sequential block_storage
-// and its 32-byte bootstrap remain in the tree, but are not instantiated.
+// The direct 256-byte diagnostic ROM is present in every active build. The
+// old sequential block_storage and 32-byte bootstrap remain uninstantiated.
 wire boot_rom_select = boot_bus & CPU_RW & (&ADDR[15:8]);
 wire boot_exit_select = boot_bus & ~CPU_RW & (ADDR == 16'hC046);
 wire boot_select = boot_rom_select | boot_exit_select;
@@ -82,23 +73,14 @@ boot_direct_rom u_boot_rom (
 );
 
 assign DATA_EN_N = dbus_en & ~boot_select;
+wire cpld_data_drive = ~DATA_EN_N & CPU_RW & RESET & DMA_N & PHI_0;
+assign DATA = cpld_data_drive ? cpld_data_out : 8'bzzzzzzzz;
 assign cpld_data_out = boot_rom_select ? boot_instruction : dbus_out;
-// Mask both physical memory selects and their strobes, so the bootstrap
-// ROM cannot contend with the still-present flash or language-card RAM.
+// Mask the physical SRAM select and both shared strobes while the direct ROM
+// or C046 handoff owns the cycle.
 assign RAM_EN_N = mmu_ram_en_n | boot_select;
-assign ROM_EN_N = mmu_rom_en_n | boot_select;
 assign BUS_RD_N = mmu_bus_rd_n | boot_select;
 assign BUS_WR_N = mmu_bus_wr_n | boot_select;
-`else
-// Preserve the baseline physical drive expression and B07 mutation probe.
-wire iou_data_drive = ~dbus_en & CPU_RW & RESET & DMA_N & PHI_0;
-assign DATA = iou_data_drive ? dbus_out : 8'bzzzzzzzz;
-assign DATA_EN_N = dbus_en;
-assign RAM_EN_N = mmu_ram_en_n;
-assign ROM_EN_N = mmu_rom_en_n;
-assign BUS_RD_N = mmu_bus_rd_n;
-assign BUS_WR_N = mmu_bus_wr_n;
-`endif
 
 `ifndef VERILATOR_RUN
 // Hardware: the oscillator drives a free-running, registered CPU clock.
@@ -193,6 +175,7 @@ io_common u_io_common (
     .CPU_RW             (CPU_RW),
     .DMA_N              (DMA_N),
     .MODE_SEL           (MODE_SEL),
+    .BOOT_ACTIVE        (boot_active),
     .C0XX_N             (C0XX_N),
     .ADDR               (ADDR[7:0]),
 
@@ -282,6 +265,7 @@ iomem_block iomem_instance (
 spi_iface u_spi_iface (
     .reset                  (RESET),
     .integrated_mode        (MODE_SEL),
+    .boot_active            (boot_active),
     .spi_cs                 (spi_cs),
     .spi_clk                (spi_clk),
     .spi_mosi               (spi_mosi),
@@ -317,6 +301,7 @@ mmu_addr u_MMU_addr (
     .DMA_N           (DMA_N),
     .CPU_RW          (CPU_RW),
     .MODE_SEL        (MODE_SEL),
+    .BOOT_ACTIVE     (boot_active),
 
     .EXP16_BANK      (EXP16_BANK),
     .EXP16_WRITE     (EXP16_WRITE),
@@ -332,7 +317,6 @@ mmu_addr u_MMU_addr (
     .SW_PAGE2        (SW_PAGE2),
 
     .RAM_EN_N        (mmu_ram_en_n),
-    .ROM_EN_N        (mmu_rom_en_n),
     .BUS_RD_N        (mmu_bus_rd_n),
     .BUS_WR_N        (mmu_bus_wr_n),
 

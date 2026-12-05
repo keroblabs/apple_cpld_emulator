@@ -144,7 +144,6 @@ static uint8_t ram_read(uint32_t address)
     bus.MMU.bus_rd_n = FALSE;
     bus.MMU.bus_wr_n = TRUE;
     bus.MMU.ram_en_n = FALSE;
-    bus.MMU.rom_en_n = TRUE;
     bus.IOU.data_en_n = TRUE;
     bus.MMU.mem_address = address;
     return memory_controller_access(&bus, address, 0);
@@ -157,7 +156,6 @@ static bool ram_write(uint32_t address, uint8_t value)
     bus.MMU.bus_rd_n = TRUE;
     bus.MMU.bus_wr_n = FALSE;
     bus.MMU.ram_en_n = FALSE;
-    bus.MMU.rom_en_n = TRUE;
     bus.IOU.data_en_n = TRUE;
     bus.MMU.mem_address = address;
     (void)memory_controller_access(&bus, address, value);
@@ -231,8 +229,8 @@ static size_t find_prompt_row(const std::vector<std::string> &rows)
 static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld,
                      const slot_bus_device_t *external = nullptr);
 
-static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry,
-                     cpld_mode_t mode = CPLD_MODE_INTEGRATED)
+static void cpu_board_init(rtl_access_t &cpu, cpld_data_t &cpld,
+                           cpld_mode_t mode)
 {
     test_keyboard_type(nullptr);
     test_cpu_c0f1_writes = 0;
@@ -253,7 +251,56 @@ static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry,
     rtl_init_65816(&cpu);
     cpu.cpu_real_time = FALSE;
     cpu.cpu_halt = CPU_HALT_NONE;
-    cpu.exec_state = Exec_State_Fetch;
+    cpu.exec_state = Exec_State_Reset;
+    cpu.regs.e = TRUE;
+    cpu.regs.p.f_m = TRUE;
+    cpu.regs.p.f_x = TRUE;
+    cpu.regs.p.f_i = TRUE;
+    cpu.regs.sp.w = 0x01FF;
+}
+
+static bool queue_boot_keyboard_event(void)
+{
+    uint8_t keyboard_id = 0;
+    const bool queued = spi_controller_data_start(
+        SPI_REGISTER_KEYBOARD, 0x20, &keyboard_id);
+    check(queued, "queue a real SPI keyboard event for the synthesized ROM handoff");
+    return queued;
+}
+
+static bool run_boot_rom_handoff(rtl_access_t &cpu, cpld_data_t &cpld)
+{
+    cpu.exec_state = Exec_State_Reset;
+    if (!queue_boot_keyboard_event()) return false;
+
+    const uint16_t apple_vector = static_cast<uint16_t>(
+        rom_backing_read(0xFFFC, nullptr) |
+        (static_cast<uint16_t>(rom_backing_read(0xFFFD, nullptr)) << 8));
+    for (unsigned step = 0; step < 20000; ++step) {
+        if (cpu.regs.pc == apple_vector && cpu.exec_state == Exec_State_Fetch &&
+            cpu.cpu_cycles != 0) {
+            return true;
+        }
+        (void)cpu_step(cpu, cpld, nullptr);
+    }
+    return false;
+}
+
+static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry,
+                     cpld_mode_t mode = CPLD_MODE_INTEGRATED)
+{
+    cpu_board_init(cpu, cpld, mode);
+
+    // The synthesized diagnostic ROM is present in every build and owns
+    // $FFxx until its keyboard-triggered C046 handoff. Fixture entry points
+    // therefore begin only after the real CPU has executed that path.
+    const bool handed_off = run_boot_rom_handoff(cpu, cpld);
+    check(handed_off,
+          "fixture CPU reaches the Apple reset vector through the six-byte SRAM handoff");
+
+    // These fixtures intentionally start at a focused test routine after the
+    // normal handoff has completed. Keep the reset-visible processor state
+    // deterministic while retaining the RTL's released bootstrap state.
     cpu.regs.e = TRUE;
     cpu.regs.p.f_m = TRUE;
     cpu.regs.p.f_x = TRUE;
@@ -267,8 +314,8 @@ static void cpu_init_reset(rtl_access_t &cpu, cpld_data_t &cpld,
 {
     // Use the production CPU reset microsequence and the Apple ROM reset
     // vector instead of jumping directly into a peripheral entry point.
-    cpu_init(cpu, cpld, 0x0000, mode);
-    cpu.exec_state = Exec_State_Reset;
+    cpu_board_init(cpu, cpld, mode);
+    (void)queue_boot_keyboard_event();
 }
 
 static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld, const slot_bus_device_t *external)
@@ -587,7 +634,11 @@ static bool run_xa_file_output_tests(const std::string &fixture_root,
 static bool reset_mailbox_without_transport_recovery(cpld_data_t &cpld)
 {
     rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    // Keep the independent video observer aligned with the physical reset of
+    // the Apple switches before the CPU runs the diagnostic boot ROM again.
+    mmu_controller_init();
     spi_controller_init();
+    keyboard_controller_init();
     return iomem_controller_is_faulted() != FALSE;
 }
 
@@ -806,18 +857,44 @@ static void verify_cpu_transport_recovery(rtl_access_t &cpu, cpld_data_t &cpld,
         }
 
         // A mailbox reset alone and an ordinary Cn00/PR#n-style entry do not
-        // clear the per-slot latch or send a new opcode.
+        // clear the per-slot latch or send a new opcode. The physical RTL
+        // reset also restarts the direct ROM, so finish its real keyboard
+        // handoff before entering the second fixture routine.
         const bool mailbox_reset = reset_mailbox_without_transport_recovery(cpld);
+        rtl_init_65816(&cpu);
+        cpu.cpu_real_time = FALSE;
+        cpu.cpu_halt = CPU_HALT_NONE;
+        cpu.regs.e = TRUE;
+        cpu.regs.p.f_m = TRUE;
+        cpu.regs.p.f_x = TRUE;
+        cpu.regs.p.f_i = TRUE;
+        cpu.regs.sp.w = 0x01FF;
+        // The transport fault remains latched in iomem_controller. This
+        // verification-only SPI pin stall is reset so the direct ROM can
+        // receive its real keyboard event through the normal SPI path.
+        test_cpu_fault_mode = CPU_FAULT_NONE;
+        test_cpu_fault_active = false;
+        const bool mailbox_boot_handoff = run_boot_rom_handoff(cpu, cpld);
         test_cpu_c0f1_writes = 0;
         test_cpu_fault_mode = CPU_FAULT_NONE;
         test_cpu_fault_active = false;
         ram_write(0x0326, 0);
         cpu_select_entry(cpu, 0x60A0);
         const bool repeat_returned = run_until_ram_marker(cpu, cpld, 0x0326, 0x5A, 100000);
-        check(mailbox_reset && repeat_returned && ram_read(0x0323) == 0x27 &&
-              (ram_read(0x0324) & 1u) != 0 && test_cpu_c0f1_writes == 0 &&
-              ram_read(screen_hole) == TEST_TRANSPORT_LOCK &&
-              ram_read(signature_hole) == TEST_TRANSPORT_LOCK_HI,
+        const bool repeat_stays_locked = mailbox_reset && mailbox_boot_handoff &&
+            repeat_returned && ram_read(0x0323) == 0x27 &&
+            (ram_read(0x0324) & 1u) != 0 && test_cpu_c0f1_writes == 0 &&
+            ram_read(screen_hole) == TEST_TRANSPORT_LOCK &&
+            ram_read(signature_hole) == TEST_TRANSPORT_LOCK_HI;
+        if (!repeat_stays_locked) {
+            std::printf("Slot %u mailbox-reset repeat: reset=%u handoff=%u returned=%u result=%02X flags=%02X writes=%u latch=%02X/%02X marker=%02X PC=$%04X\n",
+                        slot, mailbox_reset ? 1u : 0u, mailbox_boot_handoff ? 1u : 0u,
+                        repeat_returned ? 1u : 0u, ram_read(0x0323),
+                        ram_read(0x0324), test_cpu_c0f1_writes,
+                        ram_read(screen_hole), ram_read(signature_hole),
+                        ram_read(0x0326), cpu.regs.pc);
+        }
+        check(repeat_stays_locked,
               "scratch-clobbered second call after mailbox reset stays locked before another opcode");
 
         test_cpu_c0f1_writes = 0;
@@ -1071,7 +1148,7 @@ int run_slot7_firmware_tests(const char *fixture_root, const char *original_imag
     const std::string cpu_root = std::string(fixture_root) + "/slot7-cpu";
     const std::string cpu_hdd_dir = cpu_root + "/harddrive";
     const std::string cpu_image = cpu_hdd_dir + "/hdd_01.bin";
-    const std::string flash_image = cpu_root + "/slot7-flash.bin";
+    const std::string export_image = cpu_root + "/slot7-image-export.bin";
     check(mkdir_if_missing(cpu_root) && mkdir_if_missing(cpu_hdd_dir),
           "create a separate disposable disk-image directory for CPU tests");
     check(copy_file(original_image, cpu_image),
@@ -1130,13 +1207,13 @@ int run_slot7_firmware_tests(const char *fixture_root, const char *original_imag
     check(filesys_drv_test_set_root(cpu_root.c_str()) != FALSE,
           "select only the disposable CPU-test media root");
     memory_controller_init();
-    check(rom_backing_write_image(flash_image.c_str()) == 0 &&
-          check_production_export(flash_image, slot7_image),
+    check(rom_backing_write_image(export_image.c_str()) == 0 &&
+          check_production_export(export_image, slot7_image),
           "normal 128 KiB export contains only the intended production ROM and leaves other slots reserved");
     std::memcpy(slot1_rom, export_fixture_image, sizeof(export_fixture_image));
     memory_controller_init();
-    check(rom_backing_write_image(flash_image.c_str()) == 0 &&
-          check_export(flash_image, slot7_image, export_fixture_image),
+    check(rom_backing_write_image(export_image.c_str()) == 0 &&
+          check_export(export_image, slot7_image, export_fixture_image),
           "separate verification export adds only the dedicated slot-1 fixture to production ROM");
 
     cpld_data_t cpld{};
@@ -1255,8 +1332,13 @@ int run_slot7_firmware_tests(const char *fixture_root, const char *original_imag
             }
             if (!cpu_step(cpu, cpld)) break;
         }
-        check(!booted_without_media && ram_read(0x0800) == 0xA0,
-              "missing-media boot fails closed without jumping to uninitialized $0800 RAM");
+        const uint8_t boot_trampoline[] = {0x9C, 0x46, 0xC0, 0x6C, 0xFC, 0xFF};
+        bool trampoline_intact = true;
+        for (unsigned i = 0; i < sizeof(boot_trampoline); ++i) {
+            trampoline_intact &= ram_read(0x0800u + i) == boot_trampoline[i];
+        }
+        check(!booted_without_media && trampoline_intact,
+              "missing-media boot fails closed after the real reset handoff trampoline");
         check(filesys_drv_test_set_root(cpu_root.c_str()) != FALSE,
               "restore the disposable writable media root after boot-error verification");
     }
@@ -1264,7 +1346,7 @@ int run_slot7_firmware_tests(const char *fixture_root, const char *original_imag
     // Relocate the exact production-loaded 4 KiB image to slot 4 through the
     // existing ROM buffer interface. Slot 7 is empty during alternate-slot
     // execution; no alternate assembly or image patch is performed.
-    const std::string slot4_flash_image = cpu_root + "/slot4-flash.bin";
+    const std::string slot4_export_image = cpu_root + "/slot4-image-export.bin";
     std::memcpy(slot4_rom, slot7_image, ROM_SLOT_SIZE);
     std::memset(slot7_rom, 0, ROM_SLOT_SIZE);
     rom_backing_init();
@@ -1310,14 +1392,14 @@ int run_slot7_firmware_tests(const char *fixture_root, const char *original_imag
 
     std::memset(slot1_rom, 0, ROM_SLOT_SIZE);
     rom_backing_init();
-    check(rom_backing_write_image(slot4_flash_image.c_str()) == 0 &&
-          check_single_slot_export(slot4_flash_image, 4, slot7_image),
+    check(rom_backing_write_image(slot4_export_image.c_str()) == 0 &&
+          check_single_slot_export(slot4_export_image, 4, slot7_image),
           "normal 128 KiB export maps the identical ROM only to the temporary slot-4 placement");
     std::memcpy(slot7_rom, slot7_image, ROM_SLOT_SIZE);
     std::memset(slot4_rom, 0, ROM_SLOT_SIZE);
     rom_backing_init();
-    check(rom_backing_write_image(flash_image.c_str()) == 0 &&
-          check_production_export(flash_image, slot7_image),
+    check(rom_backing_write_image(export_image.c_str()) == 0 &&
+          check_production_export(export_image, slot7_image),
           "production ROM export remains configured for slot 7 after relocation verification");
 
     // The diagnostic client occupies slot 1 while the driver tests run. Remove
@@ -1673,15 +1755,15 @@ int run_slot7_firmware_tests(const char *fixture_root, const char *original_imag
 }
 
 static bool boot_desktop_basic(rtl_access_t &cpu, cpld_data_t &cpld,
-                               const slot_bus_device_t &external, bool &spi_idle)
+                               const slot_bus_device_t &external, bool &iomem_idle)
 {
     memory_controller_init();
     cpu_init_reset(cpu, cpld, CPLD_MODE_DESKTOP);
-    spi_idle = true;
+    iomem_idle = true;
     for (unsigned step = 0; step < 500000; ++step) {
         if (!cpu_step(cpu, cpld, &external)) break;
-        spi_idle = spi_idle && !cpld.IOU.spi_pending &&
-                   cpld.IOU.spi_slave_state == SPI_SLAVE_STATE_IDLE;
+        iomem_idle = iomem_idle && test_cpu_c0f1_writes == 0 &&
+                     test_cpu_c0f2_reads == 0;
         if ((step & 0x7F) == 0) {
             const auto rows = screen_rows();
             if (find_prompt_row(rows) < rows.size()) return true;
@@ -1702,10 +1784,10 @@ static void test_desktop_basic(rtl_access_t &cpu, cpld_data_t &cpld)
 {
     ExternalCardBusFixture a2vga{};
     const auto device = a2vga.device();
-    bool spi_idle;
-    const bool basic = boot_desktop_basic(cpu, cpld, device, spi_idle);
+    bool iomem_idle;
+    const bool basic = boot_desktop_basic(cpu, cpld, device, iomem_idle);
     check(basic, "desktop Apple reset reaches ROM BASIC with no general-purpose cards installed");
-    check(spi_idle, "desktop board boot never queues an IOMEM poll or mailbox SPI frame");
+    check(iomem_idle, "desktop Apple boot makes no IOMEM poll or mailbox access");
     check(!rtl_80_columns(cpld) && !mmu_controller_read_sw_switch(SW_80COL),
           "Apple BASIC starts with 40 columns in the IOU and independent video observer");
 
@@ -1742,7 +1824,8 @@ static void test_desktop_basic(rtl_access_t &cpu, cpld_data_t &cpld)
     bool apple_c8 = false;
     for (unsigned step = 0; step < 500000 && cpu_step(cpu, cpld, &device); ++step) {
         const auto &bus = cpld.MMU;
-        if (bus.bus_rd_n == 0 && bus.rom_en_n == 0 && bus.mem_address == bus.cpu_address) {
+        if (bus.bus_rd_n == 0 && bus.ram_en_n == 0 &&
+            bus.mem_address == 0x70000u + bus.cpu_address) {
             apple_c3 |= bus.cpu_address >= 0xC300 && bus.cpu_address <= 0xC3FF;
             apple_c8 |= bus.cpu_address >= 0xC800 && bus.cpu_address <= 0xCFFF;
         }
@@ -1776,10 +1859,10 @@ static void test_desktop_card_diagnostic(rtl_access_t &cpu, cpld_data_t &cpld)
     };
     std::copy(std::begin(entry), std::end(entry), card.slot_rom.begin());
     std::copy(std::begin(expansion), std::end(expansion), card.expansion_rom.begin());
-    bool spi_idle;
-    const bool basic = boot_desktop_basic(cpu, cpld, device, spi_idle);
+    bool iomem_idle;
+    const bool basic = boot_desktop_basic(cpu, cpld, device, iomem_idle);
     check(basic && rom_backing_read(0x4000, nullptr) != entry[0],
-          "diagnostic starts in BASIC with a slot-4 ROM independent of onboard flash");
+          "diagnostic starts in BASIC with a card-local slot-4 ROM independent of onboard SRAM");
 
     const unsigned entries_before = card.slot_entries;
     const unsigned expansion_before = card.expansion_reads;

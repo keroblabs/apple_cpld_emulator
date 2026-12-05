@@ -27,8 +27,6 @@ static uint8_t *const slot_roms[8] = {
 };
 
 static uint8_t rom_space[ ROM_BACKING_SIZE ];
-static rom_backing_trace_fn rom_trace;
-static uint32_t rom_oob_reads;
 
 uint8_t *rom_backing_slot_buffer( unsigned slot )
 {
@@ -47,7 +45,6 @@ void rom_backing_init( void )
             memcpy( &rom_space[ slot * ROM_SLOT_SIZE ], slot_roms[slot], ROM_SLOT_SIZE );
         }
     }
-    rom_oob_reads = 0;
 }
 
 int rom_backing_write_image( const char *path )
@@ -103,36 +100,4 @@ uint8_t rom_backing_read( uint32_t phys_addr, int *out_of_bounds )
         *out_of_bounds = invalid_address;
     }
     return invalid_address ? 0 : rom_space[ phys_addr ];
-}
-
-void rom_backing_set_trace( rom_backing_trace_fn fn )
-{
-    rom_trace = fn;
-}
-
-uint32_t rom_backing_oob_count( void )
-{
-    return rom_oob_reads;
-}
-
-void rom_backing_oob_reset( void )
-{
-    rom_oob_reads = 0;
-}
-
-uint8_t rom_backing_read_traced( uint32_t cpu_addr, uint32_t phys_addr, int rom_en_n )
-{
-    int oob;
-    uint8_t data = rom_backing_read( phys_addr, &oob );
-
-    if( oob )
-    {
-        rom_oob_reads++;
-    }
-    if( rom_trace )
-    {
-        rom_trace( cpu_addr, phys_addr, rom_en_n, data, oob );
-    }
-
-    return data;
 }

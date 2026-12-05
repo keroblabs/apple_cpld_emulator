@@ -37,10 +37,11 @@ void test_registers(cpld_mode_t mode, const std::vector<uint8_t> &image)
     cpld_data_t cpld{};
     rtl_model_reset(&cpld, mode);
     check(access(cpld, 0xFFFC) == 0x00 &&
-          access(cpld, 0xFFFD) == 0xFF, "reset vector selects direct ROM at FF00");
+          access(cpld, 0xFFFD) == 0xFF && cpld.MMU.ram_en_n,
+          "reset vector selects direct ROM at FF00 without selecting SRAM");
     for (unsigned i = 0; i < image.size(); ++i) {
         const uint8_t data = access(cpld, static_cast<uint16_t>(0xFF00 + i));
-        if (data != image[i] || !cpld.MMU.ram_en_n || !cpld.MMU.rom_en_n ||
+        if (data != image[i] || !cpld.MMU.ram_en_n ||
             !cpld.MMU.bus_rd_n || !cpld.MMU.bus_wr_n ||
             cpld.IOU.data_en_n || cpld.MMU.cpld_driver_enable != 0xFF) {
             std::fprintf(stderr, "Direct ROM byte/ownership mismatch at $%04X\n", 0xFF00 + i);
@@ -56,16 +57,17 @@ void test_registers(cpld_mode_t mode, const std::vector<uint8_t> &image)
     }
     check(access(cpld, 0xFF00) == image[0], "legacy register accesses do not affect ROM");
     access(cpld, 0xC046); // reads must not release the overlay
-    check(access(cpld, 0xFFFC) == 0x00 && cpld.MMU.rom_en_n,
+    check(access(cpld, 0xFFFC) == 0x00 && cpld.MMU.ram_en_n,
           "only a C046 write releases overlay");
     access(cpld, 0xC046, false);
     check(access(cpld, 0xFFFC) == rom_backing_read(0xFFFC, nullptr) &&
           access(cpld, 0xFFFD) == rom_backing_read(0xFFFD, nullptr),
-          "POC handoff restores original flash vectors");
-    check(!cpld.MMU.rom_en_n && cpld.IOU.data_en_n,
-          "flash owns DATA after handoff");
+          "POC handoff reads the Apple vectors from physical SRAM bank 7");
+    check(!cpld.MMU.ram_en_n && cpld.MMU.mem_address == 0x7FFFD &&
+          cpld.MMU.ram_driver_valid && cpld.IOU.data_en_n,
+          "SRAM owns DATA after handoff at the translated ROM-bank address");
     rtl_model_reset(&cpld, mode);
-    check(access(cpld, 0xFFFC) == 0x00 && cpld.MMU.rom_en_n,
+    check(access(cpld, 0xFFFC) == 0x00 && cpld.MMU.ram_en_n,
           "reset restores direct ROM overlay");
 }
 

@@ -2,6 +2,7 @@ module mmu_addr(
     input [15:0]    ADDR,
     input [2:0]     C073_BANK_DATA,
     input           MODE_SEL,
+    input           BOOT_ACTIVE,
 
     input           EXP16_BANK,
     input           EXP16_WRITE,
@@ -24,7 +25,6 @@ module mmu_addr(
     input           CPU_RW,
 
     output          RAM_EN_N,
-    output          ROM_EN_N,
     output          BUS_RD_N,
     output          BUS_WR_N,
     output          IOSEL_N,
@@ -32,7 +32,7 @@ module mmu_addr(
     output          C0XX_N,
 
     // Physical address bits A18..A8. CPU A7..A0 connect directly to both
-    // memory devices; the emulator concatenates this field with ADDR[7:0].
+// SRAM; the emulator concatenates this field with ADDR[7:0].
     output [18:8]   MEM_ADDR_OUT
 );
 
@@ -58,8 +58,9 @@ wire        rom_enabled;
 wire        internal_cxrom;
 wire        bus_phase_valid     = RESET & DMA_N & PHI_0;
 wire        exp16_ram_en        = CPU_RW ? EXP16_RAM : EXP16_WRITE;
-wire [2:0]  aux_physical_bank   = (aux_bank_select_r == 3'd7) ? 3'd1 : (aux_bank_select_r + 3'd1);
-wire [2:0]  physical_ram_bank   = (ram_enabled & addr_16) ? aux_physical_bank : 3'd0;
+wire        aux_bank_invalid    = (aux_bank_select_r == 3'd7) |
+                                  ((aux_bank_select_r == 3'd6) & ~BOOT_ACTIVE);
+wire [2:0]  aux_physical_bank   = aux_bank_invalid ? 3'd1 : (aux_bank_select_r + 3'd1);
 wire [7:0]  ram_address_15_8    = {ADDR[15:13], addr_12, ADDR[11:8]};
 wire [7:0]  slot_address_15_8   = IOSEL_INT_map ? {1'b0, slot_index, 4'b0000} : {1'b0, slot_index, ADDR[11:8]};
 
@@ -85,28 +86,35 @@ assign C0XX_N       = ~(C0XX_INT & DMA_N);
 
 assign addr_12      = (DXXX_INT & exp16_ram_en) ? EXP16_BANK : ADDR[12];
 
-assign RAM_EN_N     = ~ram_enabled;
-
-// ROM_EN_N is the physical flash CE. In integrated mode, the onboard image
-// owns every selected slot ROM window; IOSTB is owned only while a slot is
-// latched. Internal Apple Cx and system ROM reads are common to both modes.
+// In integrated mode, the onboard image owns selected slot ROM reads;
+// IOSTB is owned only while a slot is latched. Internal Apple Cx and system
+// ROM reads are common to both modes.
 wire integrated_slot_rom_read = MODE_SEL & CPU_RW & ~internal_cxrom &
                                 (IOSEL_INT_map | (IOSTB_INT_map & (slot_index != 3'd0)));
-wire flash_read_selected = rom_enabled | integrated_slot_rom_read;
-assign ROM_EN_N = ~flash_read_selected;
+wire logical_rom_read = rom_enabled | integrated_slot_rom_read;
+wire [2:0] physical_ram_bank = logical_rom_read ? 3'd7 :
+                               (ram_enabled & addr_16) ? aux_physical_bank : 3'd0;
 
-// Existing selects remain the device chip-selects. Shared strobes only
-// qualify a granted, high PHI_0 phase. There is not yet an authorised
-// flash-program selection in this interface.
-assign BUS_RD_N = ~(bus_phase_valid & CPU_RW & (ram_enabled | ~ROM_EN_N));
-assign BUS_WR_N = ~(bus_phase_valid & ~CPU_RW & ram_enabled);
+// Bank 7 is ROM storage. Its physical WE is permitted only for a normal RAM
+// write selected as AUX6 while bootstrap is active. Include the translated
+// bank itself in the final guard so an erroneous translation cannot write it.
+wire bank7_write_allowed = BOOT_ACTIVE & ram_enabled & addr_16 &
+                           (aux_bank_select_r == 3'd6);
+wire physical_bank7 = (physical_ram_bank == 3'd7);
 
-// The flash backing uses CPU-relative Apple ROM offsets. Card IOSEL is
-// slot*0x1000 + A7..A0; card IOSTB is slot*0x1000 + A11..A0. For cycles
-// without selected memory the address remains a don't-care input value; it
-// is never forced to zero or repaired in software.
-wire [7:0] physical_address_15_8 = ram_enabled ? ram_address_15_8 :
-                                   rom_enabled ? ADDR[15:8] : integrated_slot_rom_read ? slot_address_15_8 : ADDR[15:8];
+// The single SRAM CE covers ordinary RAM and logical ROM reads. Shared
+// strobes qualify a granted, high PHI_0 phase.
+assign RAM_EN_N = ~(ram_enabled | logical_rom_read);
+assign BUS_RD_N = ~(bus_phase_valid & CPU_RW & (ram_enabled | logical_rom_read));
+assign BUS_WR_N = ~(bus_phase_valid & ~CPU_RW & ram_enabled &
+                    (~physical_bank7 | bank7_write_allowed));
+
+// Internal/system ROM uses CPU-relative offsets. Card IOSEL uses
+// slot*0x1000 + A7..A0; IOSTB uses slot*0x1000 + A11..A0. An unselected
+// address remains a don't-care and is never repaired by the emulator.
+wire [7:0] physical_address_15_8 = logical_rom_read ?
+                                   (rom_enabled ? ADDR[15:8] : slot_address_15_8) :
+                                   ram_address_15_8;
 assign MEM_ADDR_OUT = {physical_ram_bank, physical_address_15_8};
 
 memory_map u_address_signals (

@@ -15,19 +15,19 @@ static void invalid_board_bus(const cpld_data_t *cpld, const char *reason,
     const cpld_model_MMU_t *mmu = &cpld->MMU;
     fprintf(stderr,
             "Invalid physical DATA bus (%s) mode=%s CPU=$%04X physical=$%05X "
-            "phase=%u RESET=%u DMA_N=%u CPU_RW=%u RAM_EN_N=%u ROM_EN_N=%u "
+            "phase=%u RESET=%u DMA_N=%u CPU_RW=%u RAM_EN_N=%u "
             "BUS_RD_N=%u BUS_WR_N=%u DATA_EN_N=%u CPLD_OE=%02X drivers="
-            "CPU:%u SRAM:%u FLASH:%u CPLD:%u EXT:%u(owner=%u) "
-            "values CPU=%02X SRAM=%02X FLASH=%02X CPLD=%02X EXT=%02X\n",
+            "CPU:%u SRAM:%u CPLD:%u EXT:%u(owner=%u) "
+            "values CPU=%02X SRAM=%02X CPLD=%02X EXT=%02X\n",
             reason, cpld->mode == CPLD_MODE_INTEGRATED ? "integrated" : "desktop",
             (unsigned)mmu->cpu_address, (unsigned)mmu->mem_address,
             mmu->phi_0, mmu->reset_n, mmu->dma_n, mmu->cpu_rw,
-            mmu->ram_en_n, mmu->rom_en_n, mmu->bus_rd_n, mmu->bus_wr_n,
+            mmu->ram_en_n, mmu->bus_rd_n, mmu->bus_wr_n,
             cpld->IOU.data_en_n, mmu->cpld_driver_enable,
             mmu->cpu_driver_valid, mmu->ram_driver_valid,
-            mmu->rom_driver_valid, mmu->cpld_driver_valid,
+            mmu->cpld_driver_valid,
             mmu->external_driver_valid, external_owner,
-            mmu->cpu_driver_data, mmu->ram_driver_data, mmu->rom_driver_data,
+            mmu->cpu_driver_data, mmu->ram_driver_data,
             mmu->cpld_driver_data, mmu->external_driver_data);
     abort();
 }
@@ -58,8 +58,7 @@ uint8_t board_service_resolve_data_bus(cpld_data_t *cpld)
     board_service_validate_data_bus(cpld);
 
     const unsigned drivers = mmu->cpu_driver_valid + mmu->ram_driver_valid +
-                             mmu->rom_driver_valid + mmu->cpld_driver_valid +
-                             mmu->external_driver_valid;
+                             mmu->cpld_driver_valid + mmu->external_driver_valid;
     if (drivers > 1)
     {
         invalid_board_bus(cpld, "multiple physical DATA drivers", mmu->external_driver_owner);
@@ -67,7 +66,6 @@ uint8_t board_service_resolve_data_bus(cpld_data_t *cpld)
 
     if (mmu->cpu_driver_valid) return mmu->cpu_driver_data;
     if (mmu->ram_driver_valid) return mmu->ram_driver_data;
-    if (mmu->rom_driver_valid) return mmu->rom_driver_data;
     if (mmu->cpld_driver_valid) return mmu->cpld_driver_data;
     if (mmu->external_driver_valid) return mmu->external_driver_data;
 
@@ -95,7 +93,7 @@ bool_t board_service_external_access(cpld_data_t *cpld,
     };
     const bool_t selected = !cycle.devsel_n || !cycle.iosel_n ||
                             !cycle.iostb_n || !cycle.c0bx_n;
-    if (selected && (!cycle.valid || !cpld->MMU.ram_en_n || !cpld->MMU.rom_en_n ||
+    if (selected && (!cycle.valid || !cpld->MMU.ram_en_n ||
                      !cpld->MMU.bus_rd_n || !cpld->MMU.bus_wr_n || !cpld->IOU.data_en_n)) {
         fprintf(stderr, "Invalid or overlapping logical slot selection at $%04X\n", cycle.address);
         abort();

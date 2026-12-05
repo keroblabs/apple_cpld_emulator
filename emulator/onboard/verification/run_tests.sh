@@ -121,13 +121,8 @@ if [[ -r "$original_disk" ]]; then
     cp --reflink=auto -- "$original_disk" "$disk_root/discs/solo-flight.dsk"
 fi
 
-poc_defines=()
-if [[ "${BOOT_STORAGE_POC:-0}" == 1 ]]; then
-    poc_defines+=(-DBOOT_STORAGE_POC)
-fi
-
 "$verilator" --cc --exe --build -j 2 -Wall -Wno-UNUSEDPARAM --pins-inout-enables \
-    -D_DEBUG_GPIO -DEXTERNAL_CPU -DVERILATOR_RUN -DEXTERNAL_MEMORY "${poc_defines[@]}" \
+    -D_DEBUG_GPIO -DEXTERNAL_CPU -DVERILATOR_RUN -DEXTERNAL_MEMORY \
     --top-module cpld_top --Mdir "$build_dir/cpld_top" "-I$rtl_single" \
     -CFLAGS "${headers[*]} -DFILESYS_DRV_TEST -DIOMEM_CONTROLLER_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000" \
     -LDFLAGS "$build_dir/memory_controller.o $build_dir/mmu_controller.o $build_dir/sw_switch.o $build_dir/rom_backing.o $build_dir/rom_firmware.o $build_dir/iomem_controller.o $build_dir/spi_controller.o $build_dir/harddrive_controller.o $build_dir/keyboard_controller.o $build_dir/board_service.o $build_dir/onboard_transport.o $build_dir/filesys_drv.o $build_dir/disc_drive.o $build_dir/rtl_cpu_65816.o $build_dir/disasm_816.o ${xa_objects[*]}" \
@@ -156,4 +151,5 @@ else
 fi
 verify_image "$build_dir/bus-default.bin"
 bash "$repo_dir/tests/test_hw0009_data_bus_mutation.sh"
+bash "$repo_dir/tests/test_hw0010_bank7_mutation.sh"
 exit "$status"
