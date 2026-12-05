@@ -29,6 +29,11 @@ reg [7:0] paddle_count;
 reg [3:0] paddle_divider;
 reg [1:0] paddle_state;
 
+reg [7:0] paddle_value_0;
+reg [7:0] paddle_value_1;
+reg [7:0] paddle_value_2;
+reg [7:0] paddle_value_3;
+
 always @(posedge PHI_0)
 begin
     if (!RESET)
@@ -41,30 +46,38 @@ begin
         PDL2 <= FALSE;
         PDL3 <= FALSE;
     end else begin
+
         case (paddle_state)
             PADDLE_STATE_IDLE: begin
                 if (PDL_STROBE_n == FALSE) begin
                     paddle_state <= PADDLE_STATE_CHARGE;
                     paddle_count <= 0;
                     paddle_divider <= 0;
+                    
                     PDL0 <= TRUE;
                     PDL1 <= TRUE;
                     PDL2 <= TRUE;
                     PDL3 <= TRUE;
+
+                    // Latch paddle values
+                    paddle_value_0 <= PDL_VALUE_0;
+                    paddle_value_1 <= PDL_VALUE_1;
+                    paddle_value_2 <= PDL_VALUE_2;
+                    paddle_value_3 <= PDL_VALUE_3;
                 end
             end     
 
             PADDLE_STATE_CHARGE: begin
-                if (paddle_count == PDL_VALUE_0) begin
+                if (paddle_count == paddle_value_0) begin
                     PDL0 <= FALSE;
                 end 
-                if (paddle_count == PDL_VALUE_1) begin
+                if (paddle_count == paddle_value_1) begin
                     PDL1 <= FALSE;
                 end
-                if (paddle_count == PDL_VALUE_2) begin
+                if (paddle_count == paddle_value_2) begin
                     PDL2 <= FALSE;
                 end
-                if (paddle_count == PDL_VALUE_3) begin
+                if (paddle_count == paddle_value_3) begin
                     PDL3 <= FALSE;
                 end
 
