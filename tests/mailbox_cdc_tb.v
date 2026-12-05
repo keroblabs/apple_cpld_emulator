@@ -35,7 +35,12 @@ task cpu_clear;
         @(negedge phi0); #1; reg_rd_pending_clr=1; reg_kbd_pending_clr=1; end
 endtask
 task cpu_write(input [7:0] data);
-    begin @(posedge phi0); #1; reg_wr_data=data; reg_wr_pending_set=0;
+    begin @(posedge phi0); #1;
+        // Model a legal producer: the previous acknowledgement must have
+        // reached the CPU domain before its payload register can change.
+        if (reg_wr_pending_state !== 1'b0)
+            $fatal(1, "testbench attempted CPU write while TX mailbox busy");
+        reg_wr_data=data; reg_wr_pending_set=0;
         @(negedge phi0); #1; reg_wr_pending_set=1; end
 endtask
 task check(input condition, input [8*100-1:0] label);
@@ -66,6 +71,8 @@ initial begin
     spi_cs=1; wait_cpu;
     check(reg_wr_pending_state,"late TX request not acknowledged");
     exchange(0,0,response); check(response==13'h1C7,"late TX byte preserved");
+    // The SPI acknowledgement is not immediately visible to the CPU.
+    wait_cpu; check(!reg_wr_pending_state,"late TX byte acknowledged in CPU domain");
     // Publish after the CS-high status snapshot, but before selector decode.
     preamble; spi_cs=0; spi_mosi=0;
     cpu_write(8'hD8);
