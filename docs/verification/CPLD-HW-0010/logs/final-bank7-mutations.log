@@ -1,0 +1,12 @@
+bootstrap AUX6 write physical=$70200 CE_N=0 RD_N=1 WE_N=0 expected=$70200/0 PASS
+C046 handoff CE_N=1 RD_N=1 WE_N=1 PASS
+post-bootstrap AUX6 write physical=$10201 CE_N=0 RD_N=1 WE_N=0 expected=$10201/0 PASS
+bootstrap AUX6 write physical=$70200 CE_N=0 RD_N=1 WE_N=0 expected=$70200/0 PASS
+C046 handoff CE_N=1 RD_N=1 WE_N=1 PASS
+post-bootstrap AUX6 write physical=$70201 CE_N=0 RD_N=1 WE_N=1 expected=$10201/0 FAIL
+Scoped bad-alias fixture: physical bank 7 was reached, but RTL kept WE_N high
+bootstrap AUX6 write physical=$70200 CE_N=0 RD_N=1 WE_N=0 expected=$70200/0 PASS
+C046 handoff CE_N=1 RD_N=1 WE_N=1 PASS
+post-bootstrap AUX6 write physical=$70201 CE_N=0 RD_N=1 WE_N=0 expected=$10201/0 FAIL
+Scoped write-guard mutation detected: post-bootstrap bank-7 WE_N asserted
+CPLD-HW-0010 mutation checks: clean RTL passed; bad alias and bad WE guard were detected

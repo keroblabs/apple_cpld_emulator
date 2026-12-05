@@ -1,0 +1,4 @@
+SDL: allocate instance
+Asm65: Pass 1 firmware/harddrive/slot7_hdd.asm
+Asm65: Pass 2
+Wrote ROM image '/tmp/cpld-hw0010-canonical-rom-export.bin' (131072 bytes)
