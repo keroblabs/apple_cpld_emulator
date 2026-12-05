@@ -1,5 +1,7 @@
 module spi_iface (
     input           reset,
+    input           phi0,
+    
     input           spi_cs,
     input           spi_clk,
     input           spi_mosi,
@@ -18,14 +20,14 @@ module spi_iface (
     output reg      reg_sw1,
     output reg      reg_sw2,
 
-    output reg      reg_wr_pending_clr,
+    input           reg_wr_pending_set,
+    input           reg_rd_pending_clr,
+    input           reg_kbd_pending_clr,
 
-    output reg      reg_rd_pending_set,
-    output reg      reg_kbd_pending_set,
+    output          reg_wr_pending_state,
+    output          reg_rd_pending_state,
+    output          reg_kbd_pending_state
 
-    input           reg_wr_pending_state,
-    input           reg_rd_pending_state,
-    input           reg_kbd_pending_state
 );
 
 assign spi_miso    = tx_shifter_r[7];
@@ -35,6 +37,10 @@ assign reg_paddle_0 = reg_paddle_0_int;
 assign reg_paddle_1 = reg_paddle_1_int;
 assign reg_paddle_2 = reg_paddle_2_int;
 assign reg_paddle_3 = reg_paddle_3_int;
+
+assign reg_wr_pending_state = reg_wr_pending_int ^ reg_wr_pending_ext;
+assign reg_rd_pending_state = reg_rd_pending_int ^ reg_rd_pending_ext;
+assign reg_kbd_pending_state = reg_kbd_pending_int ^ reg_kbd_pending_ext;
 
 reg [7:0]  reg_rd_data_int;
 reg [6:0]  reg_kbd_data_int;
@@ -47,19 +53,19 @@ reg [3:0]  bit_count_r, bit_count_x;
 reg [7:0]  tx_shifter_r, tx_shifter_x;
 reg [12:0] rx_shifter_r, rx_shifter_x;
 
-always @(*) begin
-    reg_wr_pending_clr  = 1'b1;
-    reg_rd_pending_set = 1'b1;
-    reg_kbd_pending_set = 1'b1;
+reg        reg_wr_pending_ext, reg_wr_pending_int;
+reg        reg_rd_pending_ext, reg_rd_pending_int;
+reg        reg_kbd_pending_ext, reg_kbd_pending_int;
 
-    if (reset && ~spi_cs && (bit_count_r == 4'd13)) begin
-        case (rx_shifter_r[12:8])
-            5'd0: reg_wr_pending_clr  = 1'b0;
-            5'd1: reg_rd_pending_set = 1'b0;
-            5'd2: reg_kbd_pending_set = 1'b0;
-            default: begin
-            end
-        endcase
+always @(negedge phi0) begin
+    if (!reset) begin
+        reg_wr_pending_ext  <= 1'b0;
+        reg_rd_pending_ext <= 1'b0;
+        reg_kbd_pending_ext <= 1'b0;
+    end else begin
+        if (~reg_wr_pending_set) reg_wr_pending_ext   <= ~reg_wr_pending_ext;
+        if (~reg_rd_pending_clr) reg_rd_pending_ext   <= ~reg_rd_pending_ext;
+        if (~reg_kbd_pending_clr) reg_kbd_pending_ext <= ~reg_kbd_pending_ext;
     end
 end
 
@@ -105,6 +111,10 @@ always @(posedge spi_clk) begin
         reg_sw0 <= 1'b0;
         reg_sw1 <= 1'b0;
         reg_sw2 <= 1'b0;
+
+        reg_wr_pending_int  <= 1'b0;
+        reg_rd_pending_int  <= 1'b0;
+        reg_kbd_pending_int <= 1'b0;
     end else begin
         if (spi_cs) begin
             bit_count_r <= 4'd0;
@@ -121,10 +131,11 @@ always @(posedge spi_clk) begin
 
             if (bit_count_x == 4'd13) begin
                 case (rx_shifter_x[12:8])
-                    5'd1: reg_rd_data_int <= rx_shifter_x[7:0];
-                    5'd2: reg_kbd_data_int <= rx_shifter_x[6:0];
-                    5'd3: reg_paddle_0_int <= rx_shifter_x[7:0];
-                    5'd4: reg_paddle_1_int <= rx_shifter_x[7:0];
+                    5'd0: begin reg_wr_pending_int  <= ~reg_wr_pending_int; end
+                    5'd1: begin reg_rd_data_int  <= rx_shifter_x[7:0]; reg_rd_pending_int  <= ~reg_rd_pending_int;  end
+                    5'd2: begin reg_kbd_data_int <= rx_shifter_x[6:0]; reg_kbd_pending_int <= ~reg_kbd_pending_int; end
+                    5'd3: begin reg_paddle_0_int <= rx_shifter_x[7:0]; end
+                    5'd4: begin reg_paddle_1_int <= rx_shifter_x[7:0]; end
                     // Selector 5 is reserved for SPI_REGISTER_NONE status polls.
                     5'd6: reg_paddle_2_int <= rx_shifter_x[7:0];
                     5'd7: reg_paddle_3_int <= rx_shifter_x[7:0];

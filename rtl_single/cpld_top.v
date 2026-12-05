@@ -123,10 +123,9 @@ wire [7:0]      reg_wr_data;
 wire  [6:0]     reg_kbd_data;
 wire  [7:0]     reg_rd_data;
 
-wire            reg_wr_pending_clr;
-
-wire            reg_rd_pending_set;
-wire            reg_kbd_pending_set;
+wire            reg_wr_pending_set;
+wire            reg_rd_pending_clr;
+wire            reg_kbd_pending_clr;
 
 wire            reg_wr_pending_state;
 wire            reg_rd_pending_state;
@@ -252,10 +251,9 @@ iomem_block iomem_instance (
     .reg_kbd_data              (reg_kbd_data),
     .reg_rd_data               (reg_rd_data),
 
-    .reg_wr_pending_clr        (reg_wr_pending_clr),
-
-    .reg_rd_pending_set        (reg_rd_pending_set),
-    .reg_kbd_pending_set       (reg_kbd_pending_set),
+    .reg_wr_pending_set        (reg_wr_pending_set),
+    .reg_rd_pending_clr        (reg_rd_pending_clr),
+    .reg_kbd_pending_clr       (reg_kbd_pending_clr),
 
     .reg_wr_pending_state      (reg_wr_pending_state),
     .reg_rd_pending_state      (reg_rd_pending_state),
@@ -264,6 +262,7 @@ iomem_block iomem_instance (
 
 spi_iface u_spi_iface (
     .reset                  (RESET),
+    .phi0                   (PHI_0),
     .spi_cs                 (spi_cs),
     .spi_clk                (spi_clk),
     .spi_mosi               (spi_mosi),
@@ -281,10 +280,9 @@ spi_iface u_spi_iface (
     .reg_sw1                (reg_sw1),
     .reg_sw2                (reg_sw2),
 
-    .reg_wr_pending_clr     (reg_wr_pending_clr),
-
-    .reg_rd_pending_set     (reg_rd_pending_set),
-    .reg_kbd_pending_set    (reg_kbd_pending_set),
+    .reg_wr_pending_set     (reg_wr_pending_set),
+    .reg_rd_pending_clr     (reg_rd_pending_clr),
+    .reg_kbd_pending_clr    (reg_kbd_pending_clr),
 
     .reg_wr_pending_state   (reg_wr_pending_state),
     .reg_rd_pending_state   (reg_rd_pending_state),
