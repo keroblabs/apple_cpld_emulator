@@ -264,8 +264,6 @@ iomem_block iomem_instance (
 
 spi_iface u_spi_iface (
     .reset                  (RESET),
-    .integrated_mode        (MODE_SEL),
-    .boot_active            (boot_active),
     .spi_cs                 (spi_cs),
     .spi_clk                (spi_clk),
     .spi_mosi               (spi_mosi),
