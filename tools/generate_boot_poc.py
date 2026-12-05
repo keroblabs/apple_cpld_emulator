@@ -58,13 +58,14 @@ def main():
     if not args.legacy:
         with tempfile.TemporaryDirectory() as directory:
             temp = Path(directory)
-            diagnostic = assemble(args.xa, FW / "boot_storage_poc.asm", temp)
-            upper = assemble(args.xa, FW / "boot_direct_poc.asm", temp)
-        if not 0 < len(diagnostic) <= 128:
-            raise SystemExit("RAM diagnostic must fit the lower half of the direct ROM")
-        if len(upper) != 128 or upper[-6:] != bytes.fromhex("90 ff 80 ff 90 ff"):
-            raise SystemExit("Direct ROM upper half must be 128 bytes with the agreed vectors")
-        image = diagnostic.ljust(128, b"\x00") + upper
+            image = assemble(args.xa, FW / "boot_storage_poc.asm", temp)
+        if len(image) != 256:
+            raise SystemExit("Direct Boot ROM must be exactly 256 bytes including vectors")
+        nmi = int.from_bytes(image[250:252], "little")
+        reset = int.from_bytes(image[252:254], "little")
+        irq = int.from_bytes(image[254:256], "little")
+        if reset != 0xFF00 or nmi != irq or not 0xFF00 <= nmi < 0xFFFA:
+            raise SystemExit("Invalid direct ROM reset/NMI/IRQ vectors")
         outputs = {
             FW / "boot_direct_poc.hex": "".join(f"{b:02x}\n" for b in image),
             RTL / "boot_direct_rom.v": render_rom("boot_direct_rom", 8, image),
@@ -75,7 +76,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
         stage0 = assemble(args.xa, FW / "boot_rom.asm", temp)
-        stage1 = assemble(args.xa, FW / "boot_storage_poc.asm", temp)
+        stage1 = assemble(args.xa, FW / "legacy/boot_storage_poc.asm", temp)
     if len(stage0) != 32 or stage0[-6:] != bytes.fromhex("f8 ff e0 ff f8 ff"):
         raise SystemExit("Stage 0 must be exactly 32 bytes with the agreed vectors")
     if not 0 < len(stage1) <= 256:

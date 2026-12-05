@@ -36,8 +36,8 @@ void test_registers(cpld_mode_t mode, const std::vector<uint8_t> &image)
 {
     cpld_data_t cpld{};
     rtl_model_reset(&cpld, mode);
-    check(access(cpld, 0xFFFC) == 0x80 &&
-          access(cpld, 0xFFFD) == 0xFF, "reset vector selects direct ROM at FF80");
+    check(access(cpld, 0xFFFC) == 0x00 &&
+          access(cpld, 0xFFFD) == 0xFF, "reset vector selects direct ROM at FF00");
     for (unsigned i = 0; i < image.size(); ++i) {
         const uint8_t data = access(cpld, static_cast<uint16_t>(0xFF00 + i));
         if (data != image[i] || !cpld.MMU.ram_en_n || !cpld.MMU.rom_en_n ||
@@ -56,7 +56,7 @@ void test_registers(cpld_mode_t mode, const std::vector<uint8_t> &image)
     }
     check(access(cpld, 0xFF00) == image[0], "legacy register accesses do not affect ROM");
     access(cpld, 0xC046); // reads must not release the overlay
-    check(access(cpld, 0xFFFC) == 0x80 && cpld.MMU.rom_en_n,
+    check(access(cpld, 0xFFFC) == 0x00 && cpld.MMU.rom_en_n,
           "only a C046 write releases overlay");
     access(cpld, 0xC046, false);
     check(access(cpld, 0xFFFC) == rom_backing_read(0xFFFC, nullptr) &&
@@ -65,7 +65,7 @@ void test_registers(cpld_mode_t mode, const std::vector<uint8_t> &image)
     check(!cpld.MMU.rom_en_n && cpld.IOU.data_en_n,
           "flash owns DATA after handoff");
     rtl_model_reset(&cpld, mode);
-    check(access(cpld, 0xFFFC) == 0x80 && cpld.MMU.rom_en_n,
+    check(access(cpld, 0xFFFC) == 0x00 && cpld.MMU.rom_en_n,
           "reset restores direct ROM overlay");
 }
 
@@ -80,24 +80,34 @@ void test_cpu(cpld_mode_t mode, const std::vector<uint8_t> &image)
     iomem_controller_init();
     rtl_init_65816(&cpu);
     cpu.cpu_real_time = FALSE;
+    // Capture the original MAIN SRAM page through the real bus.
+    uint8_t before[256];
+    for (unsigned i = 0; i < 256; ++i)
+        before[i] = access(cpld, static_cast<uint16_t>(0x0800 + i));
     bool printed = false;
+    bool early_page_write = false;
     for (unsigned i = 0; i < 50000; ++i) {
         board_service_cpu_cycle(&cpu, &cpld, nullptr);
+        if (!cpld.MMU.cpu_rw && !cpld.MMU.bus_wr_n &&
+            cpld.MMU.mem_address >= 0x0800 && cpld.MMU.mem_address <= 0x08FF)
+            early_page_write = true;
         if (cpld.MMU.cpu_address == 0x040E && !cpld.MMU.cpu_rw &&
             !cpld.MMU.bus_wr_n && cpld.MMU.data_in == 0xCB) {
             printed = true;
             break;
         }
     }
-    check(printed, "CPU reset copied direct ROM and executed diagnostic through actual bus");
+    check(printed, "CPU reset executed diagnostic directly in synthesized ROM");
+    check(!early_page_write, "no SRAM page copy before diagnostic");
+    check(cpu.regs.pc >= 0xFF00, "diagnostic executes in ROM");
     if (!printed) {
         std::fprintf(stderr, "Diagnostic did not reach screen marker: PC=$%04X\n",
                      static_cast<unsigned>(cpu.regs.pc));
         return;
     }
     for (unsigned i = 0; i < image.size(); ++i)
-        if (access(cpld, static_cast<uint16_t>(0x0800 + i)) != image[i]) {
-            std::fprintf(stderr, "SRAM differs at $%04X\n", 0x0800 + i);
+        if (access(cpld, static_cast<uint16_t>(0x0800 + i)) != before[i]) {
+            std::fprintf(stderr, "Unexpected pre-handoff SRAM change at $%04X\n", 0x0800 + i);
             ++failures;
         }
     const char message[] = "BOOT STORAGE OK";
@@ -119,7 +129,12 @@ void test_cpu(cpld_mode_t mode, const std::vector<uint8_t> &image)
             break;
         }
     }
-    check(handed_off, "downloaded diagnostic releases overlay and jumps via Apple vector");
+    check(handed_off, "six-byte SRAM trampoline releases overlay and jumps via Apple vector");
+    const uint8_t trampoline[] = {0x9C, 0x46, 0xC0, 0x6C, 0xFC, 0xFF};
+    for (unsigned i = 0; i < 256; ++i)
+        check(access(cpld, static_cast<uint16_t>(0x0800 + i)) ==
+              (i < sizeof(trampoline) ? trampoline[i] : before[i]),
+              "only six trampoline bytes are copied into SRAM");
     std::printf("Direct boot ROM CPU mode %u: %s\n", static_cast<unsigned>(mode),
                 printed && handed_off ? "executed and handed off" : "failed");
 }

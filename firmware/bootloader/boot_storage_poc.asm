@@ -1,8 +1,13 @@
-; Temporary Stage 1 diagnostic, NOT the production IOMEM downloader.
-; Executed from MAIN SRAM after the permanent bootstrap copies 256 bytes.
-        .org $0800
+; Direct 256-byte synthesised Boot ROM - executes at FF00.
+; Only the six-byte overlay-release trampoline executes from SRAM.
+        * = $FF00
+
+boot_entry_point:
+        SEI
+        CLD
         LDX #$FF
         TXS
+
         BIT $C051          ; text mode
         BIT $C054          ; page 1
         STZ $C00C          ; 40 columns
@@ -18,7 +23,28 @@ wait_key:
         BIT $C000
         BPL wait_key
         STZ $C010          ; acknowledge keyboard
-        STZ $C046          ; POC-only overlay release (write any value)
-        JMP ($FFFC)        ; original parallel Apple ROM vector
+
+        LDX #$05
+copy_handoff:
+        LDA boot_handoff,X
+        STA $0800,X
+        DEX
+        BPL copy_handoff
+        JMP $0800
+
+; This position-independent routine must execute from MAIN SRAM.
+boot_handoff:
+        STZ $C046          ; release the overlay
+        JMP ($FFFC)        ; original Apple reset vector
+
+boot_failed:
+        BRA boot_failed
+
 message:
         .byt $42,$4F,$4F,$54,$20,$53,$54,$4F,$52,$41,$47,$45,$20,$4F,$4B
+
+boot_end:
+        .dsb $FFFA-boot_end,$00
+        .word boot_failed
+        .word boot_entry_point
+        .word boot_failed
