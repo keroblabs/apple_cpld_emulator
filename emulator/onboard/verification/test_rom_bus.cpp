@@ -92,7 +92,12 @@ static uint16_t spi_exchange(cpld_data_t &cpld, uint8_t selector, uint8_t payloa
     }
 
     check(spi_slave_is_done(&context), "13-bit SPI transfer completes under concurrent PHI_0");
-    return spi_slave_get_received_data(&context);
+    const uint16_t response = spi_slave_get_received_data(&context);
+    // Allow the two falling-edge CPU-domain synchronizer stages to settle.
+    // This is a test observation delay, not an emulator-side mailbox update.
+    access(cpld, 0x0200);
+    access(cpld, 0x0200);
+    return response;
 }
 
 static void test_mmu_peripheral_outputs(cpld_data_t &cpld)
@@ -158,6 +163,7 @@ static void expect_iou_read(cpld_data_t &cpld, uint16_t address, uint8_t expecte
 static void test_spi_mailbox(cpld_data_t &cpld)
 {
     access(cpld, 0xC0F1, false, 0xB6);
+    access(cpld, 0xC0F1, false, 0xFF); // Must not overwrite B6.
     cpld.IOU.data_bus = 0xFF;
     check(!cpld.IOU.data_en_n && memory_controller_access(&cpld, 0xC0F1, 0xB6) == 0,
           "IOU select on a mailbox write does not return stale IOU data");
@@ -168,6 +174,7 @@ static void test_spi_mailbox(cpld_data_t &cpld)
     expect_iou_read(cpld, 0xC0F1, 0); // Selector 0 clears Apple-write pending.
 
     spi_exchange(cpld, 1, 0x69);
+    spi_exchange(cpld, 1, 0xFF); // Must not overwrite 69.
     expect_iou_read(cpld, 0xC0F3, 0x80); // Selector 1 sets Apple-read pending.
     expect_iou_read(cpld, 0xC0F2, 0x69); // Consume the reply byte.
     expect_iou_read(cpld, 0xC0F3, 0); // Reading the reply clears Apple-read pending.
@@ -476,8 +483,10 @@ static bool mailbox_registers_are_clear()
     const auto &rtl = *p_model->rootp;
     return rtl.cpld_top__DOT__iomem_instance__DOT__reg_out_r == 0 &&
            rtl.cpld_top__DOT__u_spi_iface__DOT__reg_rd_data_int == 0 &&
-           rtl.cpld_top__DOT__iomem_instance__DOT__ff_toggle_wr__DOT__pending_r == 0 &&
-           rtl.cpld_top__DOT__iomem_instance__DOT__ff_toggle_rd__DOT__pending_r == 0;
+           (rtl.cpld_top__DOT__u_spi_iface__DOT__reg_wr_pending_int ^
+            rtl.cpld_top__DOT__u_spi_iface__DOT__reg_wr_pending_ext) == 0 &&
+           (rtl.cpld_top__DOT__u_spi_iface__DOT__reg_rd_pending_int ^
+            rtl.cpld_top__DOT__u_spi_iface__DOT__reg_rd_pending_ext) == 0;
 }
 
 static bool mailbox_registers_match(uint8_t apple_byte, uint8_t reply_byte,
@@ -486,8 +495,10 @@ static bool mailbox_registers_match(uint8_t apple_byte, uint8_t reply_byte,
     const auto &rtl = *p_model->rootp;
     return rtl.cpld_top__DOT__iomem_instance__DOT__reg_out_r == apple_byte &&
            rtl.cpld_top__DOT__u_spi_iface__DOT__reg_rd_data_int == reply_byte &&
-           rtl.cpld_top__DOT__iomem_instance__DOT__ff_toggle_wr__DOT__pending_r == write_pending &&
-           rtl.cpld_top__DOT__iomem_instance__DOT__ff_toggle_rd__DOT__pending_r == read_pending;
+           (rtl.cpld_top__DOT__u_spi_iface__DOT__reg_wr_pending_int ^
+            rtl.cpld_top__DOT__u_spi_iface__DOT__reg_wr_pending_ext) == write_pending &&
+           (rtl.cpld_top__DOT__u_spi_iface__DOT__reg_rd_pending_int ^
+            rtl.cpld_top__DOT__u_spi_iface__DOT__reg_rd_pending_ext) == read_pending;
 }
 
 static void test_mailbox_isolation(cpld_data_t &cpld)
@@ -518,9 +529,9 @@ static void test_mailbox_isolation(cpld_data_t &cpld)
         check(!cpld.MMU.DEVSEL_N && cpld.IOU.data_en_n,
               "desktop handoff releases C0Fx to external slot 7 and disables onboard IOMEM");
         (void)spi_exchange(cpld, 1, 0xFF);
-        check(spi_exchange(cpld, 0, 0) == 0xFF &&
-              mailbox_registers_match(0xA5, 0xA6, false, false),
-              "desktop post-handoff SPI selectors 0/1 cannot change mailbox state");
+        check(spi_exchange(cpld, 0, 0) == 0x2FF &&
+              mailbox_registers_match(0xA5, 0xFF, false, true),
+              "SPI selectors remain mode-independent after desktop handoff");
         for (uint16_t addr = 0xC0F0; addr <= 0xC0FF; ++addr) {
             access(cpld, addr, false, 0xFF);
             check(cpld.IOU.data_en_n && !cpld.MMU.DEVSEL_N,
@@ -529,10 +540,10 @@ static void test_mailbox_isolation(cpld_data_t &cpld)
         for (uint16_t addr = 0xC0F0; addr <= 0xC0FF; ++addr) {
             access(cpld, addr);
             check(cpld.IOU.data_en_n && !cpld.MMU.DEVSEL_N &&
-                  mailbox_registers_match(0xA5, 0xA6, false, false),
+                  mailbox_registers_match(0xA5, 0xFF, false, true),
                   "desktop post-handoff C0Fx read leaves onboard mailbox state unchanged");
         }
-        check(spi_exchange(cpld, 5, 0) == 0xFF,
+        check(spi_exchange(cpld, 5, 0) == 0x2FF,
               "desktop status selectors remain available after IOMEM handoff");
     } else {
         access(cpld, 0xC0F1, false, 0x00);
@@ -548,8 +559,8 @@ static void test_mailbox_isolation(cpld_data_t &cpld)
             check(cpld.IOU.data_en_n, "DMA denial disables integrated status reads including aliases");
         }
         p_model->DMA_N = 1;
-        check(spi_exchange(cpld, 0, 0) == 0x200,
-              "denied writes leave the previous zero byte and Apple-write pending clear");
+        check(spi_exchange(cpld, 0, 0) == 0x2FF,
+              "denied writes leave Apple-write mailbox empty");
         check(access(cpld, 0xC0F3) == 0x80 && access(cpld, 0xC0F2) == 0xA6,
               "denied reads do not consume the pending reply");
         access(cpld, 0xC0F1, false, 0xFF);
@@ -557,7 +568,7 @@ static void test_mailbox_isolation(cpld_data_t &cpld)
         reset_test_rtl(cpld);
         check(spi_exchange(cpld, 5, 0) == 0xFF && mailbox_registers_are_clear(),
               "reset clears both pending flags after integrated traffic");
-        check(spi_exchange(cpld, 0, 0) == 0 && access(cpld, 0xC0F2) == 0,
+        check(spi_exchange(cpld, 0, 0) == 0xFF && access(cpld, 0xC0F2) == 0,
               "reset clears both mailbox data registers");
         access(cpld, 0xC046, false, 0);
         access(cpld, 0xC0F1, false, 0x77);

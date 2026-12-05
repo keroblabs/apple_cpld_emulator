@@ -41,6 +41,9 @@ assign          dbus_en             = dbus_en_int;
 
 reg [7:0]       reg_out_r,          reg_out_x;
 reg [7:0]       dbus_out_r,         dbus_out_x;
+// Retain the last valid keyboard value after clearing the strobe. Never
+// sample a new asynchronous payload before its synchronized request.
+reg [6:0]       kbd_data_last;
 
 wire            D7_status_en        = ~(C01X_N & C06X_N & DHIRES_state_n);
 
@@ -78,8 +81,8 @@ always @(*) begin
         end else if (ADDR[1:0] == 2'b10) begin
             if (CPU_RW) begin
                 dbus_en_int         = 1'b0;
-                dbus_out_x          = reg_rd_data;
-                reg_rd_pending_clr  = 1'b0;
+                dbus_out_x          = reg_rd_pending_state ? reg_rd_data : 8'd0;
+                reg_rd_pending_clr  = ~reg_rd_pending_state;
             end
         end else if (ADDR[1:0] == 2'b11) begin
             if (CPU_RW) begin
@@ -91,7 +94,8 @@ always @(*) begin
         if (CPU_RW) begin
             dbus_en_int             = 1'b0;
             //$display("kdb %x", reg_kbd_data);
-            dbus_out_x              = { reg_kbd_pending_state, reg_kbd_data };
+            dbus_out_x              = { reg_kbd_pending_state,
+                                              reg_kbd_pending_state ? reg_kbd_data : kbd_data_last };
         end
     end else begin  
         if (CPU_RW) begin
@@ -110,9 +114,11 @@ end
 always @(posedge PHI_0) begin
     if (~RESET) begin
         dbus_out_r          <= 8'b0;
-
+        kbd_data_last       <= 7'd0;
     end else begin
         dbus_out_r          <= dbus_out_x;
+        if (reg_kbd_pending_state)
+            kbd_data_last <= reg_kbd_data;
     end
 end
 

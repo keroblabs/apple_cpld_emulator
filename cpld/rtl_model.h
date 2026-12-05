@@ -106,6 +106,7 @@ typedef struct cpld_model_IOU_t_
     uint8_t  spi_bit_index;
     uint8_t  spi_slave_state;
     uint8_t  spi_clock_div;
+    uint8_t  spi_init_clocks;
     uint8_t  spi_miso_latched;
     uint8_t  spi_id;
 

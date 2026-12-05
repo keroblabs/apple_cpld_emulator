@@ -3,6 +3,8 @@
 // Four scheduler ticks per SPI half-clock, matching the PHI_0 half-period.
 // This keeps the serial link independent from a CPU request's control flow.
 #define SPI_HALF_PERIOD_TICKS 4
+// Two reset-release edges, two toggle synchronizer edges, one status load.
+#define SPI_INIT_CLOCKS 5
 
 void spi_slave_process( cpld_model_t *context )
 {
@@ -12,6 +14,7 @@ void spi_slave_process( cpld_model_t *context )
     if( iou->spi_slave_state == SPI_SLAVE_STATE_IDLE && iou->spi_pending )
     {
         iou->spi_data_rcvr = 0;
+        iou->spi_init_clocks = SPI_INIT_CLOCKS;
         iou->spi_bit_index = 12; // 5 command/status bits + 8 data bits
         iou->spi_clock_div = 0;
         iou->spi_miso_latched = 0;
@@ -29,8 +32,7 @@ void spi_slave_process( cpld_model_t *context )
             break;
 
         case SPI_SLAVE_STATE_RESET_HIGH:
-            // IOU_spi_iface loads the status shift register on a rising
-            // SPI clock with CS deasserted; CS alone is not sufficient.
+            // Synchronize remote toggles and load status while CS is high.
             rtl->spi_cs = TRUE;
             rtl->spi_clk = TRUE;
             rtl->spi_mosi = FALSE;
@@ -95,7 +97,10 @@ void spi_slave_latch( cpld_model_t *context )
             break;
 
         case SPI_SLAVE_STATE_RESET_HIGH:
-            iou->spi_slave_state = SPI_SLAVE_STATE_SHIFT_LOW;
+            if (--iou->spi_init_clocks != 0)
+                iou->spi_slave_state = SPI_SLAVE_STATE_RESET_LOW;
+            else
+                iou->spi_slave_state = SPI_SLAVE_STATE_SHIFT_LOW;
             break;
 
         case SPI_SLAVE_STATE_SHIFT_LOW:
@@ -168,4 +173,5 @@ void spi_slave_reset( cpld_model_t *context )
     iou->spi_miso_latched = 0;
     iou->spi_data_rcvr = 0;
     iou->spi_bit_index = 0;
+    iou->spi_init_clocks = 0;
 }
