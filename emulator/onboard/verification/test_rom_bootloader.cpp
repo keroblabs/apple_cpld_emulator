@@ -9,6 +9,9 @@
 #include <vector>
 
 #include "board_service.h"
+#include "boot_stage1_controller.h"
+#include "boot_stage1_image.h"
+#include "boot_stage1_stream.h"
 #include "external_card_fixture.h"
 #include "filesys_drv.h"
 #include "iomem_controller.h"
@@ -115,10 +118,20 @@ static void run_mode(cpld_mode_t mode, const char *name)
     bool spi_backpressure_queued = true;
     bool spi_backpressure_released = false;
     std::vector<uint32_t> bank7_writes;
+    std::array<uint8_t, BOOT_STAGE1_IMAGE_SIZE> stage1_write_data{};
+    std::array<uint8_t, BOOT_STAGE1_IMAGE_SIZE> stage1_write_counts{};
+    std::vector<uint8_t> mailbox_rx_data;
+    std::vector<uint8_t> request_opcodes;
     uint64_t cpu_to_cpu_cycles = 0;
     uint64_t f1_writes = 0;
     uint64_t f2_reads = 0;
+    uint64_t stage1_rx_reads = 0;
+    uint64_t rom_rx_reads = 0;
+    uint64_t stage1_main_writes = 0;
+    uint64_t stage1_main_reads = 0;
     uint64_t c046_writes = 0;
+    bool stage1_jump_after_complete = false;
+    bool wrong_stage1_main_mapping = false;
     bool last_f1_write = false;
     bool last_f2_read = false;
     bool last_c046_write = false;
@@ -143,6 +156,11 @@ static void run_mode(cpld_mode_t mode, const char *name)
     mmu_controller_init();
     check(onboard_transport_startup(&cpld) != FALSE,
           "production controller services start before CPU reset execution");
+#ifdef IOMEM_CONTROLLER_TEST
+    if (mode == CPLD_MODE_INTEGRATED) {
+        iomem_controller_test_delay_next_response(256u);
+    }
+#endif
     if (mode == CPLD_MODE_DESKTOP) {
         for (uint8_t &id : spi_backpressure_ids) {
             if (!spi_controller_data_start(SPI_REGISTER_NONE, 0, &id)) {
@@ -156,8 +174,10 @@ static void run_mode(cpld_mode_t mode, const char *name)
 
     uint8_t poison = 0;
     check(read_physical(0x70000u, &poison) && poison == 0xA0u &&
-          read_physical(0x7FFFCu, &poison) && poison == 0xA0u,
-          "bank 7 starts poisoned; no seed or initialized Apple vector is present");
+          read_physical(0x7FFFCu, &poison) && poison == 0xA0u &&
+          read_physical(0x00800u, &poison) && poison == 0xA0u &&
+          read_physical(0x008FFu, &poison) && poison == 0xA0u,
+          "MAIN Stage 1 page and physical bank 7 start poisoned with no boot preload");
 
     constexpr uint64_t kMaximumCycles = 30000000u;
     const auto started = std::chrono::steady_clock::now();
@@ -175,6 +195,14 @@ static void run_mode(cpld_mode_t mode, const char *name)
         if (f1_write && !last_f1_write) ++f1_writes;
         if (f2_read && !last_f2_read) ++f2_reads;
         if (c046_write && !last_c046_write) ++c046_writes;
+        if (f1_write && !last_f1_write) request_opcodes.push_back(mmu.data_in);
+        if (f2_read && !last_f2_read) {
+            mailbox_rx_data.push_back(mmu.data_out);
+            if (request_opcodes.size() == 1u && request_opcodes[0] == 0x11u)
+                ++stage1_rx_reads;
+            else if (request_opcodes.size() >= 2u && request_opcodes[1] == 0x10u)
+                ++rom_rx_reads;
+        }
         last_f1_write = f1_write;
         last_f2_read = f2_read;
         last_c046_write = c046_write;
@@ -182,6 +210,34 @@ static void run_mode(cpld_mode_t mode, const char *name)
         if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
             mmu.mem_address >= 0x70000u && mmu.mem_address <= 0x7FFFFu) {
             bank7_writes.push_back(mmu.mem_address);
+        }
+        if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
+            mmu.cpu_address >= 0x0800u && mmu.cpu_address <= 0x08FFu) {
+            const uint32_t offset = mmu.cpu_address - 0x0800u;
+            ++stage1_main_writes;
+            if (mmu.mem_address != mmu.cpu_address || mmu.ram_en_n ||
+                !mmu.bus_rd_n || mmu.cpld_driver_valid ||
+                mmu.external_driver_valid || !mmu.cpu_driver_valid ||
+                mmu.cpu_driver_data != mmu.data_in ||
+                offset >= BOOT_STAGE1_IMAGE_SIZE) {
+                wrong_stage1_main_mapping = true;
+            } else {
+                ++stage1_write_counts[offset];
+                stage1_write_data[offset] = mmu.data_in;
+            }
+        }
+        if (mmu.cpu_bus_valid && mmu.cpu_rw &&
+            mmu.cpu_address >= 0x0800u && mmu.cpu_address <= 0x08FFu) {
+            ++stage1_main_reads;
+            if (mmu.mem_address != mmu.cpu_address || mmu.ram_en_n ||
+                mmu.bus_rd_n || !mmu.bus_wr_n || !cpld.IOU.data_en_n) {
+                wrong_stage1_main_mapping = true;
+            }
+        }
+
+        if (cpu.exec_state == Exec_State_Fetch && cpu.regs.pc == 0x0800u) {
+            stage1_jump_after_complete = stage1_main_writes == BOOT_STAGE1_IMAGE_SIZE &&
+                                         stage1_rx_reads == 260u;
         }
 
         if (mode == CPLD_MODE_DESKTOP && spi_backpressure_queued &&
@@ -215,10 +271,41 @@ static void run_mode(cpld_mode_t mode, const char *name)
 
     check(reached_apple_vector,
           "reset vector enters the downloaded Apple system ROM through real handoff");
-    check(f1_writes == 1u, "W65C02 issues exactly one BOOT_DOWNLOAD request");
-    check(f2_reads == 57367u,
-          "W65C02 consumes ACK, envelope, all 57,363 payload bytes and END exactly once");
+    check(f1_writes == 2u && request_opcodes.size() == 2u &&
+          request_opcodes[0] == 0x11u && request_opcodes[1] == 0x10u,
+          "actual Stage 0 requests BOOT_STAGE1 before Stage 1 requests BOOT_DOWNLOAD");
+    check(stage1_rx_reads == 260u && rom_rx_reads == 57367u &&
+          f2_reads == 57627u && mailbox_rx_data.size() == 57627u,
+          "CPU consumes exactly 260 Stage 1 bytes and all 57,367 ROM bytes");
+    bool stage1_response_matches = mailbox_rx_data.size() >= 260u &&
+        mailbox_rx_data[0] == 0x60u && mailbox_rx_data[1] == 0x00u &&
+        mailbox_rx_data[2] == 0x01u && mailbox_rx_data[3] == 0x00u;
+    for (unsigned index = 0; index < BOOT_STAGE1_IMAGE_SIZE && stage1_response_matches;
+         ++index) {
+        stage1_response_matches = mailbox_rx_data[4u + index] == boot_stage1_image[index];
+    }
+    check(stage1_response_matches,
+          "real Stage 0 receives ACK 60, status 00, length 0100 and all Stage 1 bytes");
+    bool stage1_page_matches = stage1_main_writes == BOOT_STAGE1_IMAGE_SIZE &&
+                               !wrong_stage1_main_mapping;
+    for (unsigned index = 0; index < BOOT_STAGE1_IMAGE_SIZE; ++index) {
+        uint8_t actual = 0;
+        if (stage1_write_counts[index] != 1u ||
+            stage1_write_data[index] != boot_stage1_image[index] ||
+            !read_physical(0x00800u + index, &actual) ||
+            actual != boot_stage1_image[index]) {
+            stage1_page_matches = false;
+        }
+    }
+    check(stage1_page_matches,
+          "exactly 256 actual CPU SRAM writes populate MAIN $0800-$08FF byte-for-byte");
+    check(stage1_jump_after_complete,
+          "the first execution fetch at $0800 occurs only after the complete Stage 1 page write");
+    check(stage1_main_reads != 0u && !wrong_stage1_main_mapping,
+          "Stage 1 instruction and data reads use physical MAIN SRAM while boot remains active");
     check(c046_writes == 1u, "overlay is released once, after complete stream validation");
+    check(screen_contains("1ST BOOT - WAIT"),
+          "Stage 1 initializes text display and prints the existing boot progress message");
 
     uint32_t downloaded_writes = 0;
     bool write_set_valid = true;
@@ -263,14 +350,14 @@ static void run_mode(cpld_mode_t mode, const char *name)
     }
     check(slot3_preserved, "reserved slot 3 remains poisoned and unwritten");
 
-    const uint8_t handoff[] = {0x9C, 0x46, 0xC0, 0x6C, 0xFC, 0xFF};
-    bool trampoline_matches = true;
-    for (uint32_t i = 0; i < sizeof(handoff); ++i) {
-        uint8_t value = 0;
-        trampoline_matches = trampoline_matches &&
-            read_physical(0x0800u + i, &value) && value == handoff[i];
-    }
-    check(trampoline_matches, "six-byte MAIN SRAM trampoline is copied after restoring MMU modes");
+    std::printf("Two-stage boot %s: requests=%02X,%02X RX=%llu (Stage 1=%llu, ROM=%llu) MAIN writes=%llu reads=%llu\n",
+                name, request_opcodes.size() > 0 ? request_opcodes[0] : 0,
+                request_opcodes.size() > 1 ? request_opcodes[1] : 0,
+                static_cast<unsigned long long>(f2_reads),
+                static_cast<unsigned long long>(stage1_rx_reads),
+                static_cast<unsigned long long>(rom_rx_reads),
+                static_cast<unsigned long long>(stage1_main_writes),
+                static_cast<unsigned long long>(stage1_main_reads));
 
     bool cold_start_reached = false;
     bool integrated_slot7 = false;
@@ -335,6 +422,9 @@ static uint8_t probe_board_read(cpld_data_t &cpld, uint16_t address)
     return board_service_resolve_data_bus(&cpld);
 }
 
+static bool reset_production_cpu(cpld_data_t &cpld, rtl_access_t &cpu,
+                                 cpld_mode_t mode, bool clear_sram);
+
 static void run_boot_fault_case(const char *name,
                                 rom_download_test_fault_t fault,
                                 uint16_t payload_offset,
@@ -348,6 +438,10 @@ static void run_boot_fault_case(const char *name,
     uint64_t mailbox_reads = 0;
     uint64_t request_writes = 0;
     uint64_t overlay_release_writes = 0;
+    std::vector<uint8_t> request_opcodes;
+    uint64_t stage1_main_writes = 0;
+    uint64_t stage1_other_writes = 0;
+    uint32_t first_stage1_physical = 0;
     bool last_read = false;
     bool last_request = false;
     bool last_release = false;
@@ -359,8 +453,8 @@ static void run_boot_fault_case(const char *name,
     mmu_controller_init();
     started = onboard_transport_startup(&cpld) != FALSE;
     if (started) {
-        rom_download_controller_test_set_fault(fault, payload_offset);
         if (override_ack) iomem_controller_test_override_ack(ack_value);
+        else rom_download_controller_test_set_fault(fault, payload_offset);
     }
 
     rtl_init_65816(&cpu);
@@ -379,8 +473,111 @@ static void run_boot_fault_case(const char *name,
           "fault case begins with a poisoned downloaded reset vector");
 
     const uint64_t maximum_cycles = fault == ROM_DOWNLOAD_TEST_FAULT_EARLY_END
-                                  ? 1000000u : 250000u;
+                                  ? 4000000u : 2000000u;
     for (uint64_t cycle = 0; cycle < maximum_cycles && started; ++cycle) {
+        board_service_cpu_cycle(&cpu, &cpld, nullptr);
+        const cpld_model_MMU_t &mmu = cpld.MMU;
+        const bool mailbox_read = mmu.cpu_bus_valid && mmu.cpu_address == 0xC0F2u &&
+                                  mmu.cpu_rw;
+        const bool request_write = mmu.cpu_bus_valid && mmu.cpu_address == 0xC0F1u &&
+                                   !mmu.cpu_rw;
+        const bool release_write = mmu.cpu_bus_valid && mmu.cpu_address == 0xC046u &&
+                                   !mmu.cpu_rw;
+        if (mailbox_read && !last_read) ++mailbox_reads;
+        if (request_write && !last_request) {
+            ++request_writes;
+            request_opcodes.push_back(mmu.data_in);
+        }
+        if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
+            mmu.cpu_address >= 0x0800u && mmu.cpu_address <= 0x08FFu) {
+            if (stage1_main_writes + stage1_other_writes == 0u)
+                first_stage1_physical = mmu.mem_address;
+            if (mmu.mem_address == mmu.cpu_address) ++stage1_main_writes;
+            else ++stage1_other_writes;
+        }
+        if (release_write && !last_release) ++overlay_release_writes;
+        last_read = mailbox_read;
+        last_request = request_write;
+        last_release = release_write;
+
+        if (mailbox_reads >= minimum_mailbox_reads) {
+            if (++settle_cycles >= 128u) break;
+        }
+    }
+
+    const bool request_order_ok = override_ack
+        ? request_opcodes.size() == 1u && request_opcodes[0] == 0x11u
+        : request_opcodes.size() == 2u && request_opcodes[0] == 0x11u &&
+          request_opcodes[1] == 0x10u;
+    const bool request_result_ok = request_writes == (override_ack ? 1u : 2u) &&
+                                   request_order_ok &&
+                                   mailbox_reads >= minimum_mailbox_reads;
+    check(request_result_ok,
+          "real CPU receives the selected $11 or downstream $10 fault over the SPI/IOMEM pins");
+    check(overlay_release_writes == 0u,
+          "invalid or unavailable response never writes C046 to release the overlay");
+    check(read_physical(0x7FFFCu, &physical_vector) && physical_vector == 0xA0u,
+          "faulted download leaves the Apple reset vector invalid in physical SRAM");
+    const uint8_t boot_vector_low = probe_board_read(cpld, 0xFFFCu);
+    const uint8_t boot_vector_high = probe_board_read(cpld, 0xFFFDu);
+    check(boot_vector_low == 0xC0u && boot_vector_high == 0xFFu &&
+          cpld.MMU.ram_en_n && !cpld.IOU.data_en_n,
+          "synthesized boot ROM still owns the reset vector after the fault");
+    uint8_t stage1_first = 0;
+    uint8_t stage1_last = 0;
+    uint8_t stage1_aux0_first = 0;
+    uint8_t stage1_aux6_first = 0;
+    (void)read_physical(0x00800u, &stage1_first);
+    (void)read_physical(0x008FFu, &stage1_last);
+    (void)read_physical(0x10800u, &stage1_aux0_first);
+    (void)read_physical(0x70800u, &stage1_aux6_first);
+    std::printf("Production boot fault %s: PC=$%04X state=%u page=%02X/%02X aux=%02X/%02X writes=%llu/%llu first=$%05X AUXbank=%u switches=%u/%u/%u IOMEM_fault=%u requests=%llu",
+                name, static_cast<unsigned>(cpu.regs.pc),
+                static_cast<unsigned>(cpu.exec_state), stage1_first, stage1_last,
+                stage1_aux0_first, stage1_aux6_first,
+                static_cast<unsigned long long>(stage1_main_writes),
+                static_cast<unsigned long long>(stage1_other_writes), first_stage1_physical,
+                static_cast<unsigned>(mmu_controller_read_sw_switch(SW_AUX_BANK)),
+                static_cast<unsigned>(mmu_controller_read_sw_switch(SW_RAMRD)),
+                static_cast<unsigned>(mmu_controller_read_sw_switch(SW_RAMWR)),
+                static_cast<unsigned>(mmu_controller_read_sw_switch(SW_ALTZP)),
+                iomem_controller_is_faulted() ? 1u : 0u,
+                static_cast<unsigned long long>(request_writes));
+    for (uint8_t opcode : request_opcodes) std::printf(" %02X", opcode);
+    std::printf(" RX=%llu minimum=%u order=%u result=%u, C046 writes=%llu\n",
+                static_cast<unsigned long long>(mailbox_reads),
+                minimum_mailbox_reads, request_order_ok ? 1u : 0u,
+                request_result_ok ? 1u : 0u,
+                static_cast<unsigned long long>(overlay_release_writes));
+}
+
+static void run_stage1_fault_case(const char *name,
+                                  boot_stage1_test_fault_t fault,
+                                  uint16_t payload_offset,
+                                  bool override_ack,
+                                  uint8_t ack_value,
+                                  uint64_t expected_mailbox_reads)
+{
+    cpld_data_t cpld{};
+    rtl_access_t cpu{};
+    uint64_t mailbox_reads = 0;
+    uint64_t request_writes = 0;
+    uint64_t stage1_writes = 0;
+    uint64_t overlay_release_writes = 0;
+    uint32_t settle_cycles = 0;
+    bool last_read = false;
+    bool last_request = false;
+    bool last_release = false;
+    bool entered_stage1 = false;
+
+    test_input_driver_clear();
+    const bool started = reset_production_cpu(cpld, cpu, CPLD_MODE_INTEGRATED, true);
+    check(started, "Stage 1 fault case starts the actual reset-vector board service");
+    if (!started) return;
+    if (override_ack) iomem_controller_test_override_ack(ack_value);
+    boot_stage1_controller_test_set_fault(fault, payload_offset);
+
+    for (uint64_t cycle = 0; cycle < 100000u; ++cycle) {
         board_service_cpu_cycle(&cpu, &cpld, nullptr);
         const cpld_model_MMU_t &mmu = cpld.MMU;
         const bool mailbox_read = mmu.cpu_bus_valid && mmu.cpu_address == 0xC0F2u &&
@@ -392,28 +589,42 @@ static void run_boot_fault_case(const char *name,
         if (mailbox_read && !last_read) ++mailbox_reads;
         if (request_write && !last_request) ++request_writes;
         if (release_write && !last_release) ++overlay_release_writes;
+        if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
+            mmu.cpu_address >= 0x0800u && mmu.cpu_address <= 0x08FFu &&
+            mmu.mem_address == mmu.cpu_address) ++stage1_writes;
+        if (cpu.exec_state == Exec_State_Fetch && cpu.regs.pc >= 0x0800u &&
+            cpu.regs.pc <= 0x08FFu) entered_stage1 = true;
         last_read = mailbox_read;
         last_request = request_write;
         last_release = release_write;
 
-        if (mailbox_reads >= minimum_mailbox_reads) {
+        if (mailbox_reads >= expected_mailbox_reads) {
             if (++settle_cycles >= 128u) break;
         }
     }
 
-    check(request_writes == 1u && mailbox_reads >= minimum_mailbox_reads,
-          "real W65C02 receives the injected service fault over the SPI/IOMEM pins");
+    const uint64_t maximum_stage1_writes = fault == BOOT_STAGE1_TEST_FAULT_TRUNCATE
+                                         ? payload_offset : 0u;
+    check(request_writes == 1u && mailbox_reads == expected_mailbox_reads,
+          "real CPU receives the expected Stage 0 failure boundary over IOMEM");
+    check(!entered_stage1 && stage1_writes <= maximum_stage1_writes,
+          "failed Stage 1 transfer never executes the incomplete SRAM image");
     check(overlay_release_writes == 0u,
-          "invalid or unavailable response never writes C046 to release the overlay");
-    check(read_physical(0x7FFFCu, &physical_vector) && physical_vector == 0xA0u,
-          "faulted download leaves the Apple reset vector invalid in physical SRAM");
-    const uint8_t boot_vector_low = probe_board_read(cpld, 0xFFFCu);
-    const uint8_t boot_vector_high = probe_board_read(cpld, 0xFFFDu);
-    check(boot_vector_low == 0x00u && boot_vector_high == 0xFFu &&
+          "failed Stage 1 transfer keeps the bootstrap overlay enabled");
+    uint8_t poison = 0;
+    check(read_physical(0x00800u, &poison) &&
+          (stage1_writes == 0u ? poison == 0xA0u : poison == boot_stage1_image[0]),
+          "Stage 0 failure leaves MAIN SRAM poisoned or containing only the received prefix");
+    check(probe_board_read(cpld, 0xFFFCu) == 0xC0u &&
+          probe_board_read(cpld, 0xFFFDu) == 0xFFu &&
           cpld.MMU.ram_en_n && !cpld.IOU.data_en_n,
-          "synthesized boot ROM still owns the reset vector after the fault");
-    std::printf("Production boot fault %s: RX=%llu, C046 writes=%llu\n", name,
-                static_cast<unsigned long long>(mailbox_reads),
+          "synthesized Stage 0 still owns RESET after the failed response");
+    std::printf("Production Stage 1 fault %s: RX=%llu expected=%llu requests=%llu writes=%llu entry=%u C046=%llu\n",
+                name, static_cast<unsigned long long>(mailbox_reads),
+                static_cast<unsigned long long>(expected_mailbox_reads),
+                static_cast<unsigned long long>(request_writes),
+                static_cast<unsigned long long>(stage1_writes),
+                entered_stage1 ? 1u : 0u,
                 static_cast<unsigned long long>(overlay_release_writes));
 }
 
@@ -421,22 +632,33 @@ static void run_boot_fault_tests(void)
 {
     const unsigned previous_checks = checks;
     const unsigned previous_failures = failures;
-    run_boot_fault_case("wrong ACK", ROM_DOWNLOAD_TEST_FAULT_NONE, 0,
-                        true, 0x61u, 1u);
+    run_stage1_fault_case("wrong ACK", BOOT_STAGE1_TEST_FAULT_NONE, 0,
+                          true, 0x61u, 1u);
+    run_stage1_fault_case("missing response", BOOT_STAGE1_TEST_FAULT_NO_RESPONSE, 0,
+                          false, 0, 1u);
+    run_stage1_fault_case("error status", BOOT_STAGE1_TEST_FAULT_STATUS, 0,
+                          false, 0, 2u);
+    run_stage1_fault_case("wrong length high", BOOT_STAGE1_TEST_FAULT_LENGTH_HIGH, 0,
+                          false, 0, 3u);
+    run_stage1_fault_case("wrong length low", BOOT_STAGE1_TEST_FAULT_LENGTH_LOW, 0,
+                          false, 0, 4u);
+    run_stage1_fault_case("truncated image", BOOT_STAGE1_TEST_FAULT_TRUNCATE, 32u,
+                          false, 0, 36u);
+
     run_boot_fault_case("missing response", ROM_DOWNLOAD_TEST_FAULT_NO_RESPONSE, 0,
-                        false, 0, 1u);
+                        false, 0, 261u);
     run_boot_fault_case("error status", ROM_DOWNLOAD_TEST_FAULT_STATUS, 0,
-                        false, 0, 2u);
+                        false, 0, 262u);
     run_boot_fault_case("wrong length", ROM_DOWNLOAD_TEST_FAULT_LENGTH, 0,
-                        false, 0, 4u);
+                        false, 0, 264u);
     run_boot_fault_case("unknown record", ROM_DOWNLOAD_TEST_FAULT_RECORD, 0,
-                        false, 0, 5u);
+                        false, 0, 265u);
     run_boot_fault_case("invalid page count", ROM_DOWNLOAD_TEST_FAULT_PAGE_COUNT, 0,
-                        false, 0, 7u);
+                        false, 0, 267u);
     run_boot_fault_case("early END", ROM_DOWNLOAD_TEST_FAULT_EARLY_END, 4099u,
-                        false, 0, 4104u);
+                        false, 0, 4364u);
     run_boot_fault_case("truncated stream", ROM_DOWNLOAD_TEST_FAULT_TRUNCATE, 128u,
-                        false, 0, 132u);
+                        false, 0, 392u);
     std::printf("Production boot failure handling: %u checks, %u failures\n",
                 checks - previous_checks, failures - previous_failures);
 }
@@ -462,7 +684,9 @@ static bool reset_production_cpu(cpld_data_t &cpld, rtl_access_t &cpu,
 }
 
 static void run_reset_recovery_case(const char *name, uint64_t request_target,
-                                   uint64_t mailbox_target)
+                                   uint64_t mailbox_target,
+                                   bool reset_before_stage1_entry = false,
+                                   bool reset_during_stage1_execution = false)
 {
     cpld_data_t cpld{};
     rtl_access_t cpu{};
@@ -471,6 +695,7 @@ static void run_reset_recovery_case(const char *name, uint64_t request_target,
     uint64_t first_reads = 0;
     uint64_t first_requests = 0;
     uint64_t first_releases = 0;
+    uint64_t first_stage1_writes = 0;
     uint64_t second_reads = 0;
     uint64_t second_requests = 0;
     uint64_t second_releases = 0;
@@ -490,7 +715,7 @@ static void run_reset_recovery_case(const char *name, uint64_t request_target,
     check(started, "coordinated reset test starts the normal integrated board service");
     if (!started || image == nullptr) return;
 
-    for (; first_cycles < 30000000u; ++first_cycles) {
+    for (; first_cycles < 6000000u; ++first_cycles) {
         board_service_cpu_cycle(&cpu, &cpld, nullptr);
         const cpld_model_MMU_t &mmu = cpld.MMU;
         const bool read = mmu.cpu_bus_valid && mmu.cpu_address == 0xC0F2u && mmu.cpu_rw;
@@ -503,10 +728,22 @@ static void run_reset_recovery_case(const char *name, uint64_t request_target,
         first_last_request = request;
         first_last_release = release;
 
+        if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
+            mmu.cpu_address >= 0x0800u && mmu.cpu_address <= 0x08FFu &&
+            mmu.mem_address == mmu.cpu_address) {
+            ++first_stage1_writes;
+        }
+
         const bool request_phase = request_target != 0 && first_requests >= request_target &&
                                    first_reads == mailbox_target;
-        const bool mailbox_phase = request_target == 0 && first_reads >= mailbox_target;
-        if (request_phase || mailbox_phase) {
+        const bool mailbox_phase = request_target == 0 && mailbox_target != 0 &&
+                                   first_reads >= mailbox_target;
+        const bool completed_before_entry = reset_before_stage1_entry &&
+            first_stage1_writes == BOOT_STAGE1_IMAGE_SIZE &&
+            cpu.exec_state == Exec_State_Fetch && cpu.regs.pc == 0x0800u;
+        const bool executing_stage1 = reset_during_stage1_execution &&
+            first_requests >= 2u && first_reads == BOOT_STAGE1_IMAGE_SIZE + 4u;
+        if (request_phase || mailbox_phase || completed_before_entry || executing_stage1) {
             reset_point_reached = true;
             break;
         }
@@ -517,7 +754,7 @@ static void run_reset_recovery_case(const char *name, uint64_t request_target,
           "the boot overlay remains active before each coordinated mid-download reset");
     const uint8_t vector_before_reset = read_physical(0x7FFFCu, &physical_vector)
                                       ? physical_vector : 0;
-    check((mailbox_target == 57367u)
+    check((mailbox_target == 57627u)
               ? vector_before_reset == image[0xFFFC]
               : vector_before_reset == 0xA0u,
           "reset point has either the expected partial or complete physical vector state");
@@ -525,14 +762,14 @@ static void run_reset_recovery_case(const char *name, uint64_t request_target,
     const bool restarted = reset_production_cpu(cpld, cpu, CPLD_MODE_INTEGRATED, false);
     check(restarted, "hardware reset reinitializes the CPU, RTL mailbox and controller");
     if (!restarted) return;
-    check(probe_board_read(cpld, 0xFFFCu) == 0x00u &&
+    check(probe_board_read(cpld, 0xFFFCu) == 0xC0u &&
           probe_board_read(cpld, 0xFFFDu) == 0xFFu &&
           cpld.MMU.ram_en_n && !cpld.IOU.data_en_n,
           "hardware reset re-enables the synthesized boot overlay over retained SRAM");
 
     const uint16_t apple_vector = static_cast<uint16_t>(
         image[0xFFFC] | (static_cast<uint16_t>(image[0xFFFD]) << 8));
-    for (; second_cycles < 30000000u; ++second_cycles) {
+    for (; second_cycles < 6000000u; ++second_cycles) {
         board_service_cpu_cycle(&cpu, &cpld, nullptr);
         const cpld_model_MMU_t &mmu = cpld.MMU;
         const bool read = mmu.cpu_bus_valid && mmu.cpu_address == 0xC0F2u && mmu.cpu_rw;
@@ -551,16 +788,28 @@ static void run_reset_recovery_case(const char *name, uint64_t request_target,
         }
     }
 
-    check(second_requests == 1u && second_reads == 57367u && second_releases == 1u,
-          "restarted firmware consumes one complete fresh stream before releasing C046");
+    check(second_requests == 2u && second_reads == 57627u && second_releases == 1u,
+          "restarted two-stage firmware consumes both complete fresh streams before C046");
     check(recovered_to_apple,
           "repeated cold boot from retained partial SRAM reaches the downloaded Apple vector");
     check(read_physical(0x7FFFCu, &physical_vector) &&
           physical_vector == image[0xFFFC],
           "recovered reset vector is the downloaded Apple image byte");
-    std::printf("Production reset recovery %s: first RX=%llu, recovery RX=%llu, cycles=%llu/%llu\n",
+    bool recovered_stage1_page = true;
+    for (unsigned index = 0; index < BOOT_STAGE1_IMAGE_SIZE; ++index) {
+        uint8_t value = 0;
+        if (!read_physical(0x00800u + index, &value) ||
+            value != boot_stage1_image[index]) recovered_stage1_page = false;
+    }
+    std::printf("Production reset recovery %s: first RX=%llu, recovery RX=%llu, requests=%llu, PC=$%04X state=%u page=%u SW=%u/%u/%u cycles=%llu/%llu\n",
                 name, static_cast<unsigned long long>(first_reads),
                 static_cast<unsigned long long>(second_reads),
+                static_cast<unsigned long long>(second_requests),
+                static_cast<unsigned>(cpu.regs.pc),
+                static_cast<unsigned>(cpu.exec_state), recovered_stage1_page ? 1u : 0u,
+                static_cast<unsigned>(mmu_controller_read_sw_switch(SW_RAMRD)),
+                static_cast<unsigned>(mmu_controller_read_sw_switch(SW_RAMWR)),
+                static_cast<unsigned>(mmu_controller_read_sw_switch(SW_ALTZP)),
                 static_cast<unsigned long long>(first_cycles),
                 static_cast<unsigned long long>(second_cycles));
 }
@@ -569,10 +818,13 @@ static void run_boot_reset_tests(void)
 {
     const unsigned previous_checks = checks;
     const unsigned previous_failures = failures;
-    run_reset_recovery_case("command", 1u, 0u);
-    run_reset_recovery_case("response header", 0u, 2u);
-    run_reset_recovery_case("payload", 0u, 20u);
-    run_reset_recovery_case("pre-handoff", 0u, 57367u);
+    run_reset_recovery_case("Stage 0 command", 1u, 0u);
+    run_reset_recovery_case("Stage 1 response header", 0u, 2u);
+    run_reset_recovery_case("Stage 1 payload", 0u, 20u);
+    run_reset_recovery_case("Stage 1 complete before execution", 0u, 0u, true);
+    run_reset_recovery_case("Stage 1 executing", 0u, 0u, false, true);
+    run_reset_recovery_case("Apple ROM payload", 0u, 280u);
+    run_reset_recovery_case("pre-handoff", 0u, 57627u);
     std::printf("Production boot reset recovery: %u checks, %u failures\n",
                 checks - previous_checks, failures - previous_failures);
 }
@@ -589,6 +841,15 @@ int run_production_rom_boot_tests(const char *image_root)
     if (rom_backing_data() == nullptr) {
         std::printf("Production boot: no prepared controller image\n");
         return 1;
+    }
+
+    if (std::getenv("ROM_BOOT_FAULTS_ONLY") != nullptr) {
+        run_boot_fault_tests();
+        return failures != 0;
+    }
+    if (std::getenv("ROM_BOOT_RESET_ONLY") != nullptr) {
+        run_boot_reset_tests();
+        return failures != 0;
     }
 
     const char *requested_mode = std::getenv("ROM_BOOT_MODE");

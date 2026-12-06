@@ -1,0 +1,12 @@
+PASS  python3 tools/generate_boot_poc.py --check
+PASS  python3 tools/generate_boot_poc.py --legacy-direct --check
+PASS  python3 tools/generate_boot_poc.py --legacy --check
+PASS  bash tests/test_remote_maxii_build.sh (mock flow only; no Quartus compilation)
+PASS  Verilator build using rtl_single/*.v listed by quartus/maxii/cpld_top.qsf
+PASS  cmake -S cmake -B cmake/build
+PASS  cmake --build cmake/build --parallel 4
+PASS  ROM_BOOT_TEST_ONLY=1 bash emulator/onboard/verification/run_tests.sh
+PASS  bash emulator/onboard/verification/run_tests.sh (exit 0)
+FAIL  bash tests/test_mailbox_cdc.sh: stopped-clock reset assertion at tests/mailbox_cdc_tb.v:47; see current mailbox log and HW-0013 parent comparison evidence
+NOT TESTED  bash scripts/build-maxii.sh epm570: SSH config permission rejection; direct user-config retry could not resolve devel-rtl
+NOT TESTED  physical EPM570T100C5 board timing/operation

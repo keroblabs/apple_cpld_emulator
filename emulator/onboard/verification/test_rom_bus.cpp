@@ -751,6 +751,9 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
     check(dma_strobe_inactive && cpld.MMU.mem_address == 0x6BFFFu && after_dma == 0xFD,
           "DMA-owned C073 writes neither capture nor assert BUS_WR_N");
     const bool reset_strobe_inactive = drive_unqualified_c073_write(7, true, true);
+    // RESET also clears the physical RAMRD soft switch. Re-select AUX before
+    // observing that the auxiliary bank register itself reset to logical 0.
+    (void)access(cpld, 0xC003, false); // RAMRD -> AUX
     const uint8_t after_reset = access(cpld, 0xBFFF);
     check(reset_strobe_inactive && cpld.MMU.mem_address == 0x1BFFFu,
           "reset forces the agreed logical bank zero despite a concurrent C073 write");
@@ -1416,7 +1419,7 @@ static void test_single_sram_bank7_cpu_writer(cpld_data_t &cpld, cpld_mode_t mod
             ++boot_vector_reads;
             if (bus.ram_en_n && bus.bus_rd_n && !bus.ram_driver_valid &&
                 bus.cpld_driver_valid && bus.cpld_driver_enable == 0xFF &&
-                bus.cpld_driver_data == 0x00 && bus.mem_address == 0x7FFFCu &&
+                bus.cpld_driver_data == 0xC0 && bus.mem_address == 0x7FFFCu &&
                 !cpld.IOU.data_en_n)
                 ++boot_vector_drive_ok;
         }
@@ -1460,7 +1463,7 @@ static void test_single_sram_bank7_cpu_writer(cpld_data_t &cpld, cpld_mode_t mod
     check(handoff_writes == 1 && post_handoff_bank7_writes == 0,
           "C046 handoff masks its cycle and prevents subsequent writes to physical bank 7");
     check(boot_vector_reads == 1 && boot_vector_drive_ok == 1,
-          "CPU still reads the synthesized FFfc vector while bank-7 bytes are written beneath it");
+          "CPU still reads the synthesized Stage 0 reset vector while bank-7 bytes are written beneath it");
 
     static const std::pair<uint32_t, uint8_t> boundaries[] = {
         {0x0000, 0x00}, {0x01FF, 0xFF}, {0x0200, 0x01}, {0x0FFF, 0x02},

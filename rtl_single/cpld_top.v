@@ -53,10 +53,9 @@ wire mmu_ram_en_n, mmu_bus_rd_n, mmu_bus_wr_n;
 wire [7:0] cpld_data_out;
 reg boot_active;
 wire boot_bus = boot_active & RESET & DMA_N;
-// The direct 256-byte W65C02 IOMEM downloader is present in every active
-// build. The old sequential block_storage and 32-byte bootstrap remain
-// uninstantiated.
-wire boot_rom_select = boot_bus & CPU_RW & (&ADDR[15:8]);
+// Only the synthesised 64-byte Stage 0 ROM overlays $FFC0-$FFFF. Stage 1 is
+// downloaded into MAIN SRAM and executes below this range while boot is active.
+wire boot_rom_select = boot_bus & CPU_RW & (&ADDR[15:6]);
 wire boot_exit_select = boot_bus & ~CPU_RW & (ADDR == 16'hC046);
 wire boot_select = boot_rom_select | boot_exit_select;
 wire [7:0] boot_instruction;
@@ -68,8 +67,8 @@ always @(negedge PHI_0) begin
         boot_active <= 1'b0;
 end
 
-boot_direct_rom u_boot_rom (
-    .addr(ADDR[7:0]),
+boot_stage0_rom u_boot_rom (
+    .addr(ADDR[5:0]),
     .data(boot_instruction)
 );
 

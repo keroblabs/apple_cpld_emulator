@@ -24,11 +24,11 @@ bash tests/test_remote_maxii_build.sh
 bash scripts/build-maxii.sh epm570
 ```
 
-The mock test validates target selection, source transfer, configuration, failure propagation and report retrieval. It is not Quartus evidence. The real run must use `EPM570T100C5`, the current eleven address outputs, and the synthesized direct bootstrap ROM.
+The mock test validates target selection, source transfer, configuration, failure propagation and report retrieval. It is not Quartus evidence. The real run must use `EPM570T100C5`, the current eleven address outputs, and the synthesized 64-byte Stage 0 ROM at `$FFC0–$FFFF`.
 
 ## Report review limits
 
-Retain the exact `sources.sha256`, Quartus versions, compile log, map and fit reports, pin report, and timing report. Confirm the high SRAM address outputs remain functional, the fitted design contains the direct bootstrap ROM, bank 7 is selected for logical ROM reads, and the physical SRAM address reaches `$7FFFF`. Check the four active peripheral selects against the [ownership interface](peripheral-ownership.md).
+Retain the exact `sources.sha256`, Quartus versions, compile log, map and fit reports, pin report, and timing report. Confirm the high SRAM address outputs remain functional, the fitted design contains only `boot_stage0_rom` for bootstrap, bank 7 is selected for logical ROM reads, and the physical SRAM address reaches `$7FFFF`. Stage 1 is controller firmware delivered through IOMEM and does not add a second synthesized ROM. Check the four active peripheral selects against the [ownership interface](peripheral-ownership.md).
 
 The tracked SDC describes nominal clocks only. It has no board-specific input/output delay, pin, voltage, reset, or PCB timing data. A successful fit and timing report therefore show implementation feasibility, not PCB timing closure, electrical compatibility, or hardware validation.
 

@@ -38,6 +38,7 @@ void iomem_controller_process( void );
 uint32_t iomem_controller_test_timeout_remaining( void );
 void iomem_controller_test_override_ack( uint8_t ack );
 void iomem_controller_test_clear_ack_override( void );
+void iomem_controller_test_delay_next_response( uint32_t service_cycles );
 #endif
 
 //////////////////////////////////////////////////////////////////////////////////////

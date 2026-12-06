@@ -22,6 +22,10 @@ static uint16_t stage1_image_size = BOOT_STAGE1_SIZE;
 static uint8_t response_status;
 static uint16_t response_length;
 static uint16_t response_index;
+#ifdef IOMEM_CONTROLLER_TEST
+static boot_stage1_test_fault_t test_fault;
+static uint16_t test_fault_payload_offset;
+#endif
 
 static uint16_t boot_stage1_start(uint8_t opcode)
 {
@@ -52,6 +56,14 @@ static bool_t boot_stage1_next(uint8_t *next_byte)
 {
     if (next_byte == NULL) return FALSE;
 
+#ifdef IOMEM_CONTROLLER_TEST
+    if (test_fault == BOOT_STAGE1_TEST_FAULT_NO_RESPONSE && response_index == 0u)
+        return FALSE;
+    if (test_fault == BOOT_STAGE1_TEST_FAULT_TRUNCATE && response_index >=
+        (uint16_t)(BOOT_STAGE1_ENVELOPE_SIZE + test_fault_payload_offset))
+        return FALSE;
+#endif
+
     if (response_index == 0u) {
         *next_byte = response_status;
     } else if (response_index == 1u) {
@@ -64,6 +76,16 @@ static bool_t boot_stage1_next(uint8_t *next_byte)
     } else {
         return FALSE;
     }
+
+#ifdef IOMEM_CONTROLLER_TEST
+    if (test_fault == BOOT_STAGE1_TEST_FAULT_STATUS && response_index == 0u) {
+        *next_byte = 0x01u;
+    } else if (test_fault == BOOT_STAGE1_TEST_FAULT_LENGTH_HIGH && response_index == 1u) {
+        *next_byte = 0x00u;
+    } else if (test_fault == BOOT_STAGE1_TEST_FAULT_LENGTH_LOW && response_index == 2u) {
+        *next_byte = 0x01u;
+    }
+#endif
 
     ++response_index;
     return TRUE;
@@ -83,6 +105,10 @@ bool_t boot_stage1_controller_init(void)
     response_status = BOOT_STAGE1_STATUS_UNAVAILABLE;
     response_length = 0;
     response_index = 0;
+#ifdef IOMEM_CONTROLLER_TEST
+    test_fault = BOOT_STAGE1_TEST_FAULT_NONE;
+    test_fault_payload_offset = 0;
+#endif
     stage1_image = boot_stage1_image;
     stage1_image_size = BOOT_STAGE1_SIZE;
     return iomem_register_command(&boot_stage1_command);
@@ -94,5 +120,12 @@ void boot_stage1_controller_test_set_image(const uint8_t *image,
 {
     stage1_image = image;
     stage1_image_size = image_size;
+}
+
+void boot_stage1_controller_test_set_fault(boot_stage1_test_fault_t fault,
+                                           uint16_t payload_offset)
+{
+    test_fault = fault;
+    test_fault_payload_offset = payload_offset;
 }
 #endif

@@ -147,7 +147,7 @@ fi
 "$build_dir/cpld_top/Vcpld_top" --rom-download-stream "$fixture_root" || exit $?
 "$build_dir/cpld_top/Vcpld_top" --rom-download "$fixture_root" || exit $?
 "$build_dir/cpld_top/Vcpld_top" --boot-stage1 "$repo_dir/firmware/bootloader/boot_stage1.hex" || exit $?
-"$build_dir/cpld_top/Vcpld_top" --boot-rom-registers "$repo_dir/firmware/bootloader/boot_production.hex" || exit $?
+"$build_dir/cpld_top/Vcpld_top" --boot-rom-registers "$repo_dir/firmware/bootloader/boot_stage0.hex" || exit $?
 ROM_BOOT_MODE=integrated "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/images" || exit $?
 ROM_BOOT_MODE=desktop "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/images" || exit $?
 if [[ "${ROM_BOOT_TEST_ONLY:-0}" == 1 ]]; then

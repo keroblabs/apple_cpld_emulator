@@ -124,3 +124,21 @@ checkpoint.
 The pre-existing owner files `docs/sdl_module_code_review_2026-03-14.md`,
 `quartus/hardware/`, `quartus/maxii/cpld_top.pin`, and `rtl_uart/` were left
 untouched and are not part of this checkpoint.
+
+## FW-0004 integrated verification follow-up
+
+After this HW-0013 checkpoint was committed, FW-0004 added the 64-byte
+synthesized Stage 0 and completed the full two-stage production boot. The
+integrated and desktop cold boots from poisoned SRAM consume exactly 57,627
+mailbox bytes, write and verify all 256 Stage 1 bytes in MAIN, write and verify
+all 57,344 ROM bytes in the approved physical bank-7 ranges, and reach the
+downloaded Apple startup. Stage 0/Stage 1 faults and seven coordinated reset
+points pass. The evidence, exact cycle counts, reset model correction, full
+regression, and NOT TESTED Quartus attempt are in the
+[CPLD-FW-0004 report](../CPLD-FW-0004/README.md).
+
+The dedicated mailbox CDC test still fails the preserved owner reset change's
+stopped-clock assertion; the parent RTL comparison passes. The Stage 0 work did
+not modify the SPI reset synchronizer. The asynchronous 74LS259 clear model
+change addresses the separate reset-state retention found during Stage 0 MAIN
+SRAM recovery and is covered by the reset and MMU regressions.

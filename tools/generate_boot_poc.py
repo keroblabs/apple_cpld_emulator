@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the active 256-byte production ROM from XA assembly.
+"""Generate the active Stage 0 ROM and controller-side Stage 1 image from XA.
 
 The original two-stage storage experiment is preserved via --legacy.
 Normal builds use committed generated files and need no runtime file lookup.
@@ -106,23 +106,51 @@ def main():
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--legacy", action="store_true",
                         help="regenerate the preserved 32-byte/256-byte sequential POC")
+    parser.add_argument("--legacy-direct", action="store_true",
+                        help="regenerate the archived single-stage 256-byte direct ROM")
     args = parser.parse_args()
-    if not args.legacy:
+    if args.legacy and args.legacy_direct:
+        raise SystemExit("Choose either --legacy or --legacy-direct")
+    if args.legacy_direct:
         with tempfile.TemporaryDirectory() as directory:
             temp = Path(directory)
-            image, labels = assemble(args.xa, FW / "boot_download.asm", temp)
-            stage1, stage1_labels = assemble(args.xa, FW / "boot_stage1.asm", temp)
+            image, labels = assemble(args.xa, FW / "legacy/boot_download_direct.asm", temp)
         if len(image) != 256:
-            raise SystemExit("Direct Boot ROM must be exactly 256 bytes including vectors")
+            raise SystemExit("Archived direct ROM must be exactly 256 bytes including vectors")
         nmi = int.from_bytes(image[250:252], "little")
         reset = int.from_bytes(image[252:254], "little")
         irq = int.from_bytes(image[254:256], "little")
         if reset != 0xFF00 or nmi != irq or not 0xFF00 <= nmi < 0xFFFA:
-            raise SystemExit("Invalid direct ROM reset/NMI/IRQ vectors")
-        rom_end = label_value(labels, "rom_end")
-        used_bytes = rom_end - 0xFF00
+            raise SystemExit("Invalid archived direct ROM reset/NMI/IRQ vectors")
+        used_bytes = label_value(labels, "rom_end") - 0xFF00
         if not 0 < used_bytes <= 250:
-            raise SystemExit(f"Production code/data size is invalid: {used_bytes} bytes")
+            raise SystemExit(f"Archived direct ROM code/data size is invalid: {used_bytes} bytes")
+        outputs = {
+            FW / "legacy/boot_production_direct.hex": "".join(f"{b:02x}\n" for b in image),
+            RTL / "legacy/boot_direct_rom.v": render_production_rom(image),
+        }
+        write_outputs(outputs, args.check)
+        print(f"Archived direct ROM: {used_bytes} code/data bytes; 6 vector bytes; 256 total")
+        return
+    if not args.legacy:
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            stage0, stage0_labels = assemble(args.xa, FW / "boot_stage0.asm", temp)
+            stage1, stage1_labels = assemble(args.xa, FW / "boot_stage1.asm", temp)
+        if len(stage0) != 64:
+            raise SystemExit("Stage 0 image must be exactly 64 bytes including six vectors")
+        if label_value(stage0_labels, "stage0_entry_point") != 0xFFC0:
+            raise SystemExit("Stage 0 entry point must be linked at $FFC0")
+        nmi = int.from_bytes(stage0[58:60], "little")
+        reset = int.from_bytes(stage0[60:62], "little")
+        irq = int.from_bytes(stage0[62:64], "little")
+        failed = label_value(stage0_labels, "boot_failed")
+        if reset != 0xFFC0 or nmi != failed or irq != failed or not 0xFFC0 <= failed < 0xFFFA:
+            raise SystemExit("Stage 0 vectors must reset to $FFC0 and fail safely for NMI/IRQ")
+        stage0_used_end = label_value(stage0_labels, "boot_failed") + 2
+        stage0_used_bytes = stage0_used_end - 0xFFC0
+        if stage0_used_bytes != 58 or failed != 0xFFF8:
+            raise SystemExit("Stage 0 must use 58 code bytes and place vectors at $FFFA")
         if len(stage1) != 256:
             raise SystemExit("Stage 1 image must be exactly 256 bytes including padding")
         if label_value(stage1_labels, "stage1_entry_point") != 0x0800:
@@ -151,13 +179,13 @@ def main():
         if bytes((0x6C, 0xFC, 0xFF)) not in stage1:
             raise SystemExit("Stage 1 must jump through the downloaded reset vector")
         outputs = {
-            FW / "boot_production.hex": "".join(f"{b:02x}\n" for b in image),
-            RTL / "boot_direct_rom.v": render_production_rom(image),
+            FW / "boot_stage0.hex": "".join(f"{b:02x}\n" for b in stage0),
+            RTL / "boot_stage0_rom.v": render_rom("boot_stage0_rom", 6, stage0),
             FW / "boot_stage1.hex": "".join(f"{b:02x}\n" for b in stage1),
             ROOT / "emulator/onboard/boot_stage1_image.h": render_stage1_header(stage1),
         }
         write_outputs(outputs, args.check)
-        print(f"Production IOMEM Boot ROM: {used_bytes} code/data bytes; 6 vector bytes; 256 total")
+        print(f"BOOT_STAGE0 at $FFC0: {stage0_used_bytes} code bytes; 6 vector bytes; 64 total")
         print(f"BOOT_STAGE1 at $0800: {stage1_used_bytes} code/data bytes; 256 total; no vectors")
         return
     with tempfile.TemporaryDirectory() as directory:

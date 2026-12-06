@@ -40,20 +40,24 @@ language-card state independently selects RAM reads and writes and the D-page
 bank. The existing translation applies before the physical bank selection.
 
 Logical Apple ROM reads and integrated slot ROM reads use physical bank 7.
-The synthesized 256-byte bootstrap ROM directly drives reads at `$FF00–$FFFF`
-while bootstrap is active. A CPU write to `$C046` ends bootstrap; RTL masks
-that handoff cycle. Bank 7 then remains read-only through the ordinary CPU
-memory map. Before handoff, bank 7 can be written only through the existing
-AUX6 and language-card paths. The RTL suppresses physical `BUS_WR_N` for
-bank 7 on all other cycles.
+The synthesized 64-byte Stage 0 ROM directly drives reads at `$FFC0–$FFFF`
+while bootstrap is active. Its reset vector enters Stage 0 at `$FFC0`; NMI and
+IRQ/BRK point to the safe failure loop. A CPU write to `$C046` ends bootstrap;
+RTL masks that handoff cycle. Bank 7 then remains read-only through the ordinary
+CPU memory map. Before handoff, bank 7 can be written only through the existing
+AUX6 and language-card paths. The RTL suppresses physical `BUS_WR_N` for bank 7
+on all other cycles.
 
-The 256-byte W65C02 ROM in `rtl_single/boot_direct_rom.v` is generated from
-`firmware/bootloader/boot_download.asm`. It requests IOMEM `$10`, validates the
-response envelope and six approved page records, writes the image to bank 7
-through normal AUX6/language-card CPU accesses, consumes END, restores the
-normal mapping, and uses the six-byte SRAM handoff at `$0800` to release the
-overlay and enter the downloaded reset vector. Validation failures leave the
-overlay active.
+The synthesized image is generated from `firmware/bootloader/boot_stage0.asm`
+into `boot_stage0_rom.v`. It requests IOMEM `$11` and validates the ACK, status
+and exact 256-byte length before writing Stage 1 to MAIN `$0800–$08FF`. Stage 1
+executes from that MAIN page, requests `$10`, validates the existing ROM stream
+and six approved records, writes the image to bank 7 through normal
+AUX6/language-card CPU accesses, consumes END, restores normal mapping, releases
+the overlay once through `$C046`, and enters the downloaded reset vector.
+Failure in either stage leaves the overlay active. The retired 256-byte direct
+ROM source and generated image are archived outside the active Quartus and
+Verilator designs.
 
 ## Independent video observer
 
@@ -67,11 +71,12 @@ translation remain exclusively in RTL.
 
 `memory_controller_init()` initializes the SRAM model with a deterministic
 `0xA0` poison pattern. It does not prepare or copy ROM data. `rom_firmware_init()`
-assembles the assigned slot firmware and publishes a controller-side image;
-the `$10` `BOOT_DOWNLOAD` IOMEM service streams its six approved records from
-that image in integrated and desktop modes. The service never translates
-destinations or accesses modeled SRAM. The W65C02 receiver and poisoned-SRAM
-boot acceptance are complete; see [CPLD-FW-0003 verification](verification/CPLD-FW-0003/README.md).
+assembles the assigned slot firmware and publishes a controller-side image.
+The `$11` Stage 1 service streams the generated 256-byte image and `$10`
+`BOOT_DOWNLOAD` streams the six approved records in integrated and desktop
+modes. Neither service translates destinations or accesses modeled SRAM. The
+production CPU performs both SRAM writes; see
+[CPLD-FW-0004 verification](verification/CPLD-FW-0004/README.md).
 
 Legacy ROM and MMU regressions use explicitly isolated test fixtures that
 program bank 7 through CPU-visible soft switches, RTL cycles and the modeled

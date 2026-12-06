@@ -29,17 +29,19 @@ source files, ROM inputs, and Quartus reports under `build/rtl-maxii/` alone:
 rm -rf rtl_single/obj_dir cmake/build
 ```
 
-## Generate the synthesized boot ROM
+## Generate the two-stage bootstrap images
 
-[`firmware/bootloader/boot_download.asm`](../firmware/bootloader/boot_download.asm)
-is the authoritative W65C02 bootloader source. It is assembled into a 256-byte
-image, then [`tools/generate_boot_poc.py`](../tools/generate_boot_poc.py)
-generates both:
+[`firmware/bootloader/boot_stage0.asm`](../firmware/bootloader/boot_stage0.asm)
+is assembled into the active 64-byte ROM at `$FFC0–$FFFF`, including its six
+interrupt and reset vector bytes. The controller-delivered Stage 1 source is
+[`firmware/bootloader/boot_stage1.asm`](../firmware/bootloader/boot_stage1.asm);
+it is assembled and padded to exactly 256 bytes for MAIN SRAM `$0800–$08FF`.
+[`tools/generate_boot_poc.py`](../tools/generate_boot_poc.py) generates:
 
-- `firmware/bootloader/boot_production.hex`, a byte-oriented generated image
-  for inspection and comparison.
-- `rtl_single/boot_direct_rom.v`, the Verilog ROM that is compiled into the
-  CPLD design.
+- `firmware/bootloader/boot_stage0.hex` and
+  `rtl_single/boot_stage0_rom.v` for the synthesized Stage 0 ROM.
+- `firmware/bootloader/boot_stage1.hex` and
+  `emulator/onboard/boot_stage1_image.h` for the `$11` `BOOT_STAGE1` service.
 
 Run the generator and verify its outputs:
 
@@ -48,11 +50,13 @@ python3 tools/generate_boot_poc.py
 python3 tools/generate_boot_poc.py --check
 ```
 
-Do not edit `boot_production.hex` or `boot_direct_rom.v` by hand. Edit the
-assembly source, then regenerate. The Quartus project lists
-`rtl_single/boot_direct_rom.v` directly, and `rtl_single/cpld_top.v` instantiates
-it as `boot_direct_rom`. The assembly file itself is not passed to Quartus.
-The Verilator emulator uses that same generated Verilog model.
+Do not edit generated files by hand. Edit the XA source, then regenerate.
+Quartus lists `rtl_single/boot_stage0_rom.v` and the RTL instantiates that ROM
+only over `$FFC0–$FFFF`. Stage 1 is served by the existing IOMEM/SPI controller
+and is never synthesized into the CPLD. The earlier direct single-stage ROM is
+archived under `firmware/bootloader/legacy/` and `rtl_single/legacy/`;
+`--legacy-direct` checks or regenerates those historical artifacts without
+adding them to the active Quartus project.
 
 ## Build the Verilated RTL model
 
@@ -105,8 +109,8 @@ cmake --build cmake/build --clean-first --parallel 4
 
 ## When changing the bootloader
 
-After editing `firmware/bootloader/boot_download.asm`, run the ROM generator,
-rebuild the Verilator model, and rebuild the emulator in that order:
+After editing either active Stage 0 or Stage 1 assembly file, run the image
+generator, rebuild the Verilator model, and rebuild the emulator in that order:
 
 ```sh
 python3 tools/generate_boot_poc.py
@@ -115,8 +119,8 @@ python3 tools/generate_boot_poc.py --check
 cmake --build cmake/build --parallel 4
 ```
 
-`--check` verifies that the committed generated image and Verilog match the
-assembly source; it does not regenerate either output.
+`--check` verifies that both committed images, the embedded Stage 1 C array,
+and Stage 0 Verilog match their XA sources; it does not regenerate outputs.
 
 ## Optional MAX II fit
 

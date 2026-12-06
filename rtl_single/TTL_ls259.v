@@ -7,7 +7,11 @@ module TTL_ls259 (
     output reg Q0, Q1, Q2, Q3, Q4, Q5, Q6, Q7
 );
 
-    always @(negedge E_N) begin
+    // The physical 74LS259 clear input is asynchronous. Model its reset edge
+    // directly so coordinated board reset clears the Apple soft-switch latches
+    // even when the CPU is not making a write cycle.
+    /* verilator lint_off SYNCASYNCNET */
+    always @(negedge E_N or negedge C_N) begin
         if (!C_N) begin
             Q0 <= 1'b0;
             Q1 <= 1'b0;
@@ -32,5 +36,6 @@ module TTL_ls259 (
             endcase
         end
     end
+    /* verilator lint_on SYNCASYNCNET */
 
 endmodule

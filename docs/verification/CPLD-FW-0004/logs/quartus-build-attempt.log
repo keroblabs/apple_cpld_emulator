@@ -1,0 +1,13 @@
+Requested actual fit command:
+$ bash scripts/build-maxii.sh epm570
+Exit: 255
+Output:
+Bad owner or permissions on /etc/ssh/ssh_config.d/20-systemd-ssh-proxy.conf
+
+Direct connection diagnostic with the user SSH configuration:
+$ ssh -F /home/marcio/.ssh/config -o BatchMode=yes devel-rtl 'hostname; ~/Tools/intelFPGA_lite/25.1std/quartus/bin/quartus_sh --version'
+Exit: 255
+Output:
+ssh: Could not resolve hostname devel-rtl: Temporary failure in name resolution
+
+No remote compile, fitter, LE report, timing report, or POF was produced.

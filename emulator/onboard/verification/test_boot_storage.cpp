@@ -1,4 +1,4 @@
-// CPLD-FW-0003 synthesized production-ROM and C046 ownership checks.
+// CPLD-FW-0004 synthesized 64-byte Stage 0 overlay and C046 ownership checks.
 #include <cstdio>
 #include <fstream>
 #include <vector>
@@ -37,19 +37,27 @@ static void run_mode(cpld_mode_t mode, const std::vector<uint8_t> &image)
     rtl_model_reset(&cpld, mode);
     mmu_controller_init();
 
-    check(access(cpld, 0xFFFC) == 0x00 && access(cpld, 0xFFFD) == 0xFF &&
+    check(access(cpld, 0xFFFC) == 0xC0 && access(cpld, 0xFFFD) == 0xFF &&
           cpld.MMU.ram_en_n,
-          "reset vector is synthesized as FF00 while overlay owns reads");
+          "reset vector is synthesized as FFC0 while overlay owns reads");
     for (unsigned offset = 0; offset < image.size(); ++offset) {
-        const uint16_t address = static_cast<uint16_t>(0xFF00u + offset);
+        const uint16_t address = static_cast<uint16_t>(0xFFC0u + offset);
         const uint8_t actual = access(cpld, address);
         if (actual != image[offset] || !cpld.MMU.ram_en_n ||
             !cpld.MMU.bus_rd_n || !cpld.MMU.bus_wr_n ||
             cpld.IOU.data_en_n || cpld.MMU.cpld_driver_enable != 0xFF) {
-            std::printf("Production ROM ownership mismatch at $%04X\n", address);
+            std::printf("Stage 0 ROM ownership mismatch at $%04X\n", address);
             ++failures;
         }
         ++checks;
+    }
+
+    for (uint16_t address : {0xFF00u, 0xFFBFu}) {
+        const uint8_t actual = access(cpld, address);
+        check(actual == 0xA0u && !cpld.MMU.ram_en_n &&
+              !cpld.MMU.bus_rd_n && cpld.IOU.data_en_n &&
+              cpld.MMU.mem_address == (0x7FF00u | (address & 0xFFu)),
+              "addresses below $FFC0 read physical SRAM rather than the Stage 0 overlay");
     }
 
     for (uint16_t address : {0xC044u, 0xC045u}) {
@@ -59,7 +67,7 @@ static void run_mode(cpld_mode_t mode, const std::vector<uint8_t> &image)
               "legacy UFM registers do not own DATA");
     }
     access(cpld, 0xC046); // A read cannot release the overlay.
-    check(access(cpld, 0xFFFC) == 0x00 && cpld.MMU.ram_en_n,
+    check(access(cpld, 0xFFFC) == 0xC0 && cpld.MMU.ram_en_n,
           "C046 read leaves synthesized ROM active");
 
     access(cpld, 0xC046, false, 0);
@@ -69,7 +77,7 @@ static void run_mode(cpld_mode_t mode, const std::vector<uint8_t> &image)
           "C046 write exposes physical bank-7 SRAM rather than host image bytes");
 
     rtl_model_reset(&cpld, mode);
-    check(access(cpld, 0xFFFC) == 0x00 && cpld.MMU.ram_en_n,
+    check(access(cpld, 0xFFFC) == 0xC0 && cpld.MMU.ram_en_n,
           "hardware reset re-enables the synthesized production overlay");
 }
 }
@@ -83,8 +91,8 @@ int run_boot_rom_register_tests(const char *path)
         if (byte > 0xFFu) return 1;
         image.push_back(static_cast<uint8_t>(byte));
     }
-    if (!input.eof() || image.size() != 256) {
-        std::fprintf(stderr, "Expected generated 256-byte production ROM: %s\n", path);
+    if (!input.eof() || image.size() != 64) {
+        std::fprintf(stderr, "Expected generated 64-byte Stage 0 ROM: %s\n", path);
         return 1;
     }
 
@@ -92,6 +100,6 @@ int run_boot_rom_register_tests(const char *path)
     failures = 0;
     run_mode(CPLD_MODE_INTEGRATED, image);
     run_mode(CPLD_MODE_DESKTOP, image);
-    std::printf("Synthesized production ROM: %u checks, %u failures\n", checks, failures);
+    std::printf("Synthesized production Stage 0: %u checks, %u failures\n", checks, failures);
     return static_cast<int>(failures);
 }

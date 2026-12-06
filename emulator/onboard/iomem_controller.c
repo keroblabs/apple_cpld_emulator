@@ -55,6 +55,7 @@ static iomem_cmd_t *iomem_active_command;
 #ifdef IOMEM_CONTROLLER_TEST
 static bool_t iomem_test_ack_override;
 static uint8_t iomem_test_ack_value;
+static uint32_t iomem_test_response_delay;
 #endif
 
 //////////////////////////////////////////////////////////////////////////////////////
@@ -182,6 +183,7 @@ void iomem_controller_init(void)
 #ifdef IOMEM_CONTROLLER_TEST
     iomem_test_ack_override = FALSE;
     iomem_test_ack_value = IOMEM_COMMAND_ACK;
+    iomem_test_response_delay = 0;
 #endif
 }
 
@@ -192,6 +194,13 @@ void iomem_controller_process(void)
     // A phase completes or changes only after this check, so the Nth call after
     // its start faults unless the phase completed within the preceding N-1.
     if (iomem_state == IOMEM_STATE_FAULT || iomem_timeout_expired()) return;
+
+#ifdef IOMEM_CONTROLLER_TEST
+    if (iomem_state == IOMEM_STATE_RESPONSE_NEXT && iomem_test_response_delay != 0u) {
+        --iomem_test_response_delay;
+        return;
+    }
+#endif
 
     switch (iomem_state) {
         case IOMEM_STATE_IDLE:
@@ -335,5 +344,10 @@ void iomem_controller_test_clear_ack_override(void)
 {
     iomem_test_ack_override = FALSE;
     iomem_test_ack_value = IOMEM_COMMAND_ACK;
+}
+
+void iomem_controller_test_delay_next_response(uint32_t service_cycles)
+{
+    iomem_test_response_delay = service_cycles;
 }
 #endif

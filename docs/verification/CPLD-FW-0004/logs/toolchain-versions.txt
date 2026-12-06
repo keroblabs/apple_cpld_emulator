@@ -1,0 +1,7 @@
+Engineering host: Linux x86_64, Europe/London, 2026-12-06
+XA assembler: xa (xa65) 2.4.1
+Verilator: 5.045 devel rev v5.044-96-g30e6cd909
+CMake: 3.31.6
+GCC/G++: 15.2.1 (20260123, Red Hat)
+Python: 3.13.11
+Target requested: EPM570T100C5
