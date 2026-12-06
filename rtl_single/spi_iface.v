@@ -78,7 +78,7 @@ reg [1:0] spi_reset_sync;
 wire spi_reset_n = spi_reset_sync[1];
 reg tx_read_valid;
 
-always @(posedge spi_clk or negedge reset) begin
+always @(posedge spi_clk) begin
     if (!reset)
         spi_reset_sync <= 2'b00;
     else
