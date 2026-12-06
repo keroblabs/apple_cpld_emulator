@@ -1,5 +1,6 @@
 #include "onboard_transport.h"
 
+#include "boot_stage1_controller.h"
 #include "harddrive_controller.h"
 #include "iomem_controller.h"
 #include "keyboard_controller.h"
@@ -15,6 +16,7 @@ bool_t onboard_transport_startup(cpld_data_t *cpld)
     // available in both modes; HDD remains integrated-mode functionality.
     iomem_controller_init();
     keyboard_controller_init();
+    if (!boot_stage1_controller_init()) return FALSE;
     if (!rom_download_controller_init()) return FALSE;
     if (cpld->mode == CPLD_MODE_INTEGRATED && !harddrive_controller_init()) return FALSE;
 

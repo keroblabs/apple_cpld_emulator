@@ -1,0 +1,2 @@
+Production IOMEM Boot ROM: 248 code/data bytes; 6 vector bytes; 256 total
+BOOT_STAGE1 at $0800: 237 code/data bytes; 256 total; no vectors

@@ -1625,6 +1625,7 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
 
 int run_boot_rom_register_tests(const char *path);
 int run_production_rom_boot_tests(const char *image_root);
+int run_boot_stage1_tests(const char *hex_path);
 
 int main(int argc, char **argv)
 {
@@ -1634,6 +1635,10 @@ int main(int argc, char **argv)
     if (argc == 3 && std::strcmp(argv[1], "--rom-download") == 0) {
         rtl_model_init();
         return run_iomem_rom_download_tests(argv[2]);
+    }
+    if (argc == 3 && std::strcmp(argv[1], "--boot-stage1") == 0) {
+        rtl_model_init();
+        return run_boot_stage1_tests(argv[2]);
     }
     if (argc == 3 && std::strcmp(argv[1], "--boot-rom-registers") == 0) {
         rtl_model_init();

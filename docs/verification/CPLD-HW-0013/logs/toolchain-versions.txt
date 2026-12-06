@@ -1,0 +1,6 @@
+XA 2.4.1 (/usr/bin/xa)
+Verilator 5.045 devel rev v5.044-96-g30e6cd909
+cmake version 3.31.6
+gcc (GCC) 15.2.1 20260123 (Red Hat 15.2.1-7)
+g++ (GCC) 15.2.1 20260123 (Red Hat 15.2.1-7)
+Python 3.13.11
