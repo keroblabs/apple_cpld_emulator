@@ -105,3 +105,16 @@ complete cold boot from poisoned SRAM without the verification fixture, and
 produce the final combined verification and fitting evidence. The mock MAX II
 script is not a Quartus fit. No physical board or timing qualification is
 claimed here.
+
+## Final integration follow-up
+
+The initial HW-0012 checkpoint above is historical: its diagnostic ROM did not
+request the stream. The authorized FW-0003 follow-up has now completed the
+production W65C02 receiver and jointly verified both integrated and desktop
+cold boots from poisoned SRAM through the real controller, SPI/IOMEM RTL, CPU,
+MMU and SRAM model. The final implementation, complete regression, and actual
+EPM570 fit/STA evidence are recorded in
+[`CPLD-FW-0003/README.md`](../CPLD-FW-0003/README.md). The final source revisions
+and both tickets' REVIEW status are recorded in their Commits tables. The
+EPM570 fit passes, but STA timing requirements are not met and board I/O is
+unconstrained; no physical board qualification is claimed.

@@ -1,0 +1,4 @@
+Quartus built EPM570T100C5; timing and pinout NOT approved.
+MAX II EPM570T100C5 reports and POF: /tmp/fw0003-finalfit/build/rtl-maxii/EPM570T100C5_20261206_141726
+Remote workspace retained: /home/marcio/rtl-build/src/maxii.cpld_top.NJTwyxgC
+NOTE: Without final board pins/I-O delays/CDC constraints, timing is NOT signed off.

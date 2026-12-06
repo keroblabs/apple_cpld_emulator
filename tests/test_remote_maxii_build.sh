@@ -52,31 +52,37 @@ case "${1:-}" in
         printf 'set_global_assignment -name DEVICE %s\n' "$3" >> cpld_top.qsf
         echo 'mock configuration passed'
         exit 0 ;;
-    --flow)
-        [[ ${2:-} == compile && ${3:-} == cpld_top ]] || exit 52
-        [[ -f ../../rtl_single/cpld_top.v ]] || exit 53
-        mkdir -p output_files
-        if [[ ${MOCK_COMPILER_FAIL:-0} != 0 ]]; then
-            echo 'mock fitter failed' > output_files/cpld_top.fit.rpt
-            echo 'mock compile failed' >&2
-            exit 54
-        fi
-        echo 'mock fitter passed' > output_files/cpld_top.fit.rpt
-        echo 'mock STA (not signoff)' > output_files/cpld_top.sta.rpt
-        if [[ ${MOCK_MISSING_POF:-0} == 0 ]]; then
-            echo 'mock MAX II POF' > output_files/cpld_top.pof
-        fi
-        echo 'mock compile passed'
-        exit 0 ;;
 esac
 exit 55
 SH
-for exe in quartus_map quartus_fit quartus_sta; do
-    cat > "$tmp/bin/$exe" <<'SH'
+cat > "$tmp/bin/quartus_mock" <<'SH'
 #!/usr/bin/env bash
-[[ ${1:-} == --version ]] || exit 60
-echo "Quartus MOCK"
+set -e
+tool=${0##*/}
+if [[ ${1:-} == --version ]]; then echo 'Quartus MOCK'; exit 0; fi
+[[ ${1:-} == cpld_top ]] || exit 60
+mkdir -p output_files
+case "$tool" in
+    quartus_map)
+        [[ -f ../../rtl_single/cpld_top.v ]] || exit 61
+        echo 'mock map passed' ;;
+    quartus_fit)
+        if [[ ${MOCK_COMPILER_FAIL:-0} != 0 ]]; then
+            echo 'mock fitter failed' > output_files/cpld_top.fit.rpt
+            exit 54
+        fi
+        echo 'mock fitter passed' > output_files/cpld_top.fit.rpt ;;
+    quartus_asm)
+        if [[ ${MOCK_MISSING_POF:-0} == 0 ]]; then
+            echo 'mock MAX II POF' > output_files/cpld_top.pof
+        fi ;;
+    quartus_sta)
+        echo 'mock STA (not signoff)' > output_files/cpld_top.sta.rpt ;;
+    *) exit 62 ;;
+esac
 SH
+for exe in quartus_map quartus_fit quartus_asm quartus_sta; do
+    ln -s quartus_mock "$tmp/bin/$exe"
 done
 chmod +x "$tmp/bin/"*
 

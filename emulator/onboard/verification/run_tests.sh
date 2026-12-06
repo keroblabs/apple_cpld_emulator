@@ -132,16 +132,23 @@ fi
     "$tests_dir/test_external_peripherals.cpp" \
     "$tests_dir/test_peripheral_pins.cpp" "$tests_dir/test_iomem_hdd.cpp" "$tests_dir/test_slot7_firmware.cpp" \
     "$tests_dir/test_boot_storage.cpp" "$tests_dir/test_rom_download.cpp" \
+    "$tests_dir/test_rom_bootloader.cpp" \
     "$cpld/rtl_model.cpp" "$cpld/rtl_interface.cpp" "$cpld/rtl_cpu_bus.cpp" \
     "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
 
-if [[ "${BOOT_STORAGE_POC:-0}" == 1 ]]; then
-    "$build_dir/cpld_top/Vcpld_top" --boot-storage-poc "$repo_dir/firmware/bootloader/boot_direct_poc.hex"
-    exit $?
+if [[ "${LEGACY_DESKTOP_ONLY:-0}" == 1 ]]; then
+    "$build_dir/cpld_top/Vcpld_top" --desktop-cpu basic
+    exit 0
 fi
 
 "$build_dir/cpld_top/Vcpld_top" --rom-download-stream "$fixture_root" || exit $?
 "$build_dir/cpld_top/Vcpld_top" --rom-download "$fixture_root" || exit $?
+"$build_dir/cpld_top/Vcpld_top" --boot-rom-registers "$repo_dir/firmware/bootloader/boot_production.hex" || exit $?
+ROM_BOOT_MODE=integrated "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/images" || exit $?
+ROM_BOOT_MODE=desktop "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/images" || exit $?
+if [[ "${ROM_BOOT_TEST_ONLY:-0}" == 1 ]]; then
+    exit 0
+fi
 
 printf 'Consolidated single-interface cpld_top integration (MEM_ADDR_OUT A18..A8)\n'
 status=0

@@ -84,6 +84,24 @@ inline bool matches_canonical_image(void)
     return true;
 }
 
+inline bool release_overlay(cpld_data_t &cpld)
+{
+    // Legacy peripheral regressions start from an explicitly seeded test
+    // image. Retire the synthesized bootstrap only through its real CPU bus
+    // cycle; production cold-boot acceptance never calls this fixture.
+    return cpu_cycle(cpld, 0xC046, false, 0);
+}
+
+inline bool write_handoff_trampoline(cpld_data_t &cpld)
+{
+    static constexpr uint8_t bytes[] = {0x9C, 0x46, 0xC0, 0x6C, 0xFC, 0xFF};
+    for (uint16_t offset = 0; offset < sizeof(bytes); ++offset) {
+        if (!cpu_cycle(cpld, static_cast<uint16_t>(0x0800u + offset), false,
+                       bytes[offset])) return false;
+    }
+    return true;
+}
+
 } // namespace test_rom_bank_fixture
 
 #endif

@@ -1,0 +1,1164 @@
+Timing Analyzer report for cpld_top
+Sun Dec  6 14:17:38 2026
+Quartus Prime Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
+
+
+---------------------
+; Table of Contents ;
+---------------------
+  1. Legal Notice
+  2. Timing Analyzer Summary
+  3. Parallel Compilation
+  4. SDC File List
+  5. Clocks
+  6. Fmax Summary
+  7. Setup Summary
+  8. Hold Summary
+  9. Recovery Summary
+ 10. Removal Summary
+ 11. Minimum Pulse Width Summary
+ 12. Setup: 'SPI_CLK'
+ 13. Setup: 'PHI_0'
+ 14. Setup: 'CLK_14M'
+ 15. Hold: 'PHI_0'
+ 16. Hold: 'SPI_CLK'
+ 17. Hold: 'CLK_14M'
+ 18. Recovery: 'SPI_CLK'
+ 19. Removal: 'SPI_CLK'
+ 20. Setup Transfers
+ 21. Hold Transfers
+ 22. Recovery Transfers
+ 23. Removal Transfers
+ 24. Report TCCS
+ 25. Report RSKM
+ 26. Unconstrained Paths Summary
+ 27. Clock Status Summary
+ 28. Unconstrained Input Ports
+ 29. Unconstrained Output Ports
+ 30. Unconstrained Input Ports
+ 31. Unconstrained Output Ports
+ 32. Timing Analyzer Messages
+
+
+
+----------------
+; Legal Notice ;
+----------------
+Copyright (C) 2025  Altera Corporation. All rights reserved.
+Your use of Altera Corporation's design tools, logic functions
+and other software and tools, and any partner logic
+functions, and any output files from any of the foregoing
+(including device programming or simulation files), and any
+associated documentation or information are expressly subject
+to the terms and conditions of the Altera Program License
+Subscription Agreement, the Altera Quartus Prime License Agreement,
+the Altera IP License Agreement, or other applicable license
+agreement, including, without limitation, that your use is for
+the sole purpose of programming logic devices manufactured by
+Altera and sold by Altera or its authorized distributors.  Please
+refer to the Altera Software License Subscription Agreements
+on the Quartus Prime software download page.
+
+
+
++---------------------------------------------------------------------------------+
+; Timing Analyzer Summary                                                         ;
++-----------------------+---------------------------------------------------------+
+; Quartus Prime Version ; Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition ;
+; Timing Analyzer       ; Legacy Timing Analyzer                                  ;
+; Revision Name         ; cpld_top                                                ;
+; Device Family         ; MAX II                                                  ;
+; Device Name           ; EPM570T100C5                                            ;
+; Timing Models         ; Final                                                   ;
+; Delay Model           ; Slow Model                                              ;
+; Rise/Fall Delays      ; Unavailable                                             ;
++-----------------------+---------------------------------------------------------+
+
+
++------------------------------------------+
+; Parallel Compilation                     ;
++----------------------------+-------------+
+; Processors                 ; Number      ;
++----------------------------+-------------+
+; Number detected on machine ; 8           ;
+; Maximum allowed            ; 8           ;
+;                            ;             ;
+; Average used               ; 1.00        ;
+; Maximum used               ; 2           ;
+;                            ;             ;
+; Usage by Processor         ; % Time Used ;
+;     Processor 1            ; 100.0%      ;
+;     Processor 2            ;   0.0%      ;
++----------------------------+-------------+
+
+
++---------------------------------------------------+
+; SDC File List                                     ;
++---------------+--------+--------------------------+
+; SDC File Path ; Status ; Read at                  ;
++---------------+--------+--------------------------+
+; cpld_top.sdc  ; OK     ; Sun Dec  6 14:17:38 2026 ;
++---------------+--------+--------------------------+
+
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+; Clocks                                                                                                                                                                                                                 ;
++------------+-----------+----------+-----------+-------+----------+------------+-----------+-------------+-------+--------+-----------+------------+----------+---------+---------+-------------------------------------+
+; Clock Name ; Type      ; Period   ; Frequency ; Rise  ; Fall     ; Duty Cycle ; Divide by ; Multiply by ; Phase ; Offset ; Edge List ; Edge Shift ; Inverted ; Master  ; Source  ; Targets                             ;
++------------+-----------+----------+-----------+-------+----------+------------+-----------+-------------+-------+--------+-----------+------------+----------+---------+---------+-------------------------------------+
+; CLK_14M    ; Base      ; 69.841   ; 14.32 MHz ; 0.000 ; 34.920   ;            ;           ;             ;       ;        ;           ;            ;          ;         ;         ; { CLK_14M }                         ;
+; PHI_0      ; Generated ; 977.774  ; 1.02 MHz  ; 0.000 ; 488.887  ;            ; 14        ; 1           ;       ;        ;           ;            ; false    ; CLK_14M ; CLK_14M ; { clock_block:u_clock_block|PHI_0 } ;
+; SPI_CLK    ; Base      ; 8000.000 ; 0.13 MHz  ; 0.000 ; 4000.000 ;            ;           ;             ;       ;        ;           ;            ;          ;         ;         ; { spi_clk }                         ;
++------------+-----------+----------+-----------+-------+----------+------------+-----------+-------------+-------+--------+-----------+------------+----------+---------+---------+-------------------------------------+
+
+
++-----------------------------------------------------------------------------------------------------------+
+; Fmax Summary                                                                                              ;
++------------+-----------------+------------+---------------------------------------------------------------+
+; Fmax       ; Restricted Fmax ; Clock Name ; Note                                                          ;
++------------+-----------------+------------+---------------------------------------------------------------+
+; 21.08 MHz  ; 21.08 MHz       ; PHI_0      ;                                                               ;
+; 41.73 MHz  ; 41.73 MHz       ; SPI_CLK    ;                                                               ;
+; 352.86 MHz ; 304.04 MHz      ; CLK_14M    ; limit due to minimum period restriction (max I/O toggle rate) ;
++------------+-----------------+------------+---------------------------------------------------------------+
+This panel reports FMAX for every clock in the design, regardless of the user-specified clock periods.  FMAX is only computed for paths where the source and destination registers or ports are driven by the same clock.  Paths of different clocks, including generated clocks, are ignored.  For paths between a clock and its inversion, FMAX is computed as if the rising and falling edges are scaled along with FMAX, such that the duty cycle (in terms of a percentage) is maintained. Altera recommends that you always use clock constraints and other slack reports for sign-off analysis.
+
+
++----------------------------------+
+; Setup Summary                    ;
++---------+--------+---------------+
+; Clock   ; Slack  ; End Point TNS ;
++---------+--------+---------------+
+; SPI_CLK ; -7.815 ; -74.310       ;
+; PHI_0   ; -5.223 ; -5.223        ;
+; CLK_14M ; 67.007 ; 0.000         ;
++---------+--------+---------------+
+
+
++----------------------------------+
+; Hold Summary                     ;
++---------+--------+---------------+
+; Clock   ; Slack  ; End Point TNS ;
++---------+--------+---------------+
+; PHI_0   ; -2.782 ; -111.323      ;
+; SPI_CLK ; 1.374  ; 0.000         ;
+; CLK_14M ; 1.661  ; 0.000         ;
++---------+--------+---------------+
+
+
++------------------------------------+
+; Recovery Summary                   ;
++---------+----------+---------------+
+; Clock   ; Slack    ; End Point TNS ;
++---------+----------+---------------+
+; SPI_CLK ; 7991.997 ; 0.000         ;
++---------+----------+---------------+
+
+
++---------------------------------+
+; Removal Summary                 ;
++---------+-------+---------------+
+; Clock   ; Slack ; End Point TNS ;
++---------+-------+---------------+
+; SPI_CLK ; 2.971 ; 0.000         ;
++---------+-------+---------------+
+
+
++------------------------------------+
+; Minimum Pulse Width Summary        ;
++---------+----------+---------------+
+; Clock   ; Slack    ; End Point TNS ;
++---------+----------+---------------+
+; CLK_14M ; 34.654   ; 0.000         ;
+; PHI_0   ; 488.621  ; 0.000         ;
+; SPI_CLK ; 3999.734 ; 0.000         ;
++---------+----------+---------------+
+
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+; Setup: 'SPI_CLK'                                                                                                                                                               ;
++----------+-------------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; Slack    ; From Node                                 ; To Node                                           ; Launch Clock ; Latch Clock ; Relationship ; Clock Skew ; Data Delay ;
++----------+-------------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; -7.815   ; iomem_block:iomem_instance|reg_out_r[0]   ; spi_iface:u_spi_iface|tx_shifter_r[0]             ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 3.322      ;
+; -6.905   ; iomem_block:iomem_instance|reg_out_r[3]   ; spi_iface:u_spi_iface|tx_shifter_r[3]             ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 2.412      ;
+; -6.876   ; iomem_block:iomem_instance|reg_out_r[5]   ; spi_iface:u_spi_iface|tx_shifter_r[5]             ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 2.383      ;
+; -6.872   ; iomem_block:iomem_instance|reg_out_r[4]   ; spi_iface:u_spi_iface|tx_shifter_r[4]             ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 2.379      ;
+; -6.816   ; iomem_block:iomem_instance|reg_out_r[2]   ; spi_iface:u_spi_iface|tx_shifter_r[2]             ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 2.323      ;
+; -6.774   ; iomem_block:iomem_instance|reg_out_r[1]   ; spi_iface:u_spi_iface|tx_shifter_r[1]             ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 2.281      ;
+; -6.512   ; spi_iface:u_spi_iface|reg_kbd_pending_ext ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[0] ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 2.019      ;
+; -6.500   ; spi_iface:u_spi_iface|reg_wr_pending_ext  ; spi_iface:u_spi_iface|reg_wr_pending_ext_sync[0]  ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 2.007      ;
+; -6.488   ; spi_iface:u_spi_iface|reg_rd_pending_ext  ; spi_iface:u_spi_iface|reg_rd_pending_ext_sync[0]  ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 1.995      ;
+; -6.377   ; iomem_block:iomem_instance|reg_out_r[6]   ; spi_iface:u_spi_iface|tx_shifter_r[6]             ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 1.884      ;
+; -6.375   ; iomem_block:iomem_instance|reg_out_r[7]   ; spi_iface:u_spi_iface|tx_shifter_r[7]             ; PHI_0        ; SPI_CLK     ; 0.001        ; -4.161     ; 1.882      ;
+; 7976.034 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_0_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 23.633     ;
+; 7976.034 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_0_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 23.633     ;
+; 7976.910 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_0_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 22.757     ;
+; 7976.910 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_0_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 22.757     ;
+; 7977.449 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_0_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 22.218     ;
+; 7977.449 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_0_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 22.218     ;
+; 7978.045 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_0_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 21.622     ;
+; 7978.045 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_0_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 21.622     ;
+; 7978.045 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_0_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 21.622     ;
+; 7978.048 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_0_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 21.619     ;
+; 7978.048 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_0_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 21.619     ;
+; 7978.048 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_0_int[7]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 21.619     ;
+; 7978.290 ; spi_iface:u_spi_iface|bit_count_r[3]      ; spi_iface:u_spi_iface|reg_paddle_0_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 21.377     ;
+; 7978.290 ; spi_iface:u_spi_iface|bit_count_r[3]      ; spi_iface:u_spi_iface|reg_paddle_0_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 21.377     ;
+; 7978.921 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_0_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.746     ;
+; 7978.921 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_0_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.746     ;
+; 7978.921 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_0_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.746     ;
+; 7978.924 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_0_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.743     ;
+; 7978.924 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_0_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.743     ;
+; 7978.924 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_0_int[7]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.743     ;
+; 7979.460 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_0_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.207     ;
+; 7979.460 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_0_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.207     ;
+; 7979.460 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_0_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.207     ;
+; 7979.463 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_0_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.204     ;
+; 7979.463 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_0_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.204     ;
+; 7979.463 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_0_int[7]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 20.204     ;
+; 7979.808 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_kbd_data_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.859     ;
+; 7979.808 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_kbd_data_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.859     ;
+; 7979.808 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_kbd_data_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.859     ;
+; 7979.808 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_kbd_data_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.859     ;
+; 7979.808 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_kbd_data_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.859     ;
+; 7979.808 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_kbd_data_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.859     ;
+; 7979.808 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_kbd_data_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.859     ;
+; 7980.301 ; spi_iface:u_spi_iface|bit_count_r[3]      ; spi_iface:u_spi_iface|reg_paddle_0_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.366     ;
+; 7980.301 ; spi_iface:u_spi_iface|bit_count_r[3]      ; spi_iface:u_spi_iface|reg_paddle_0_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.366     ;
+; 7980.301 ; spi_iface:u_spi_iface|bit_count_r[3]      ; spi_iface:u_spi_iface|reg_paddle_0_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.366     ;
+; 7980.304 ; spi_iface:u_spi_iface|bit_count_r[3]      ; spi_iface:u_spi_iface|reg_paddle_0_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.363     ;
+; 7980.304 ; spi_iface:u_spi_iface|bit_count_r[3]      ; spi_iface:u_spi_iface|reg_paddle_0_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.363     ;
+; 7980.304 ; spi_iface:u_spi_iface|bit_count_r[3]      ; spi_iface:u_spi_iface|reg_paddle_0_int[7]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.363     ;
+; 7980.476 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_2_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.191     ;
+; 7980.600 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_2_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.067     ;
+; 7980.600 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_2_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.067     ;
+; 7980.600 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_2_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.067     ;
+; 7980.600 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_2_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.067     ;
+; 7980.607 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_2_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.060     ;
+; 7980.657 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_rd_data_int[6]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.010     ;
+; 7980.657 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_rd_data_int[5]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 19.010     ;
+; 7980.684 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_kbd_data_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.983     ;
+; 7980.684 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_kbd_data_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.983     ;
+; 7980.684 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_kbd_data_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.983     ;
+; 7980.684 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_kbd_data_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.983     ;
+; 7980.684 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_kbd_data_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.983     ;
+; 7980.684 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_kbd_data_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.983     ;
+; 7980.684 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_kbd_data_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.983     ;
+; 7980.731 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_2_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.936     ;
+; 7980.731 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_2_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.936     ;
+; 7980.731 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_2_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.936     ;
+; 7980.731 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_2_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.936     ;
+; 7980.768 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_2_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.899     ;
+; 7980.788 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_rd_data_int[6]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.879     ;
+; 7980.788 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_rd_data_int[5]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.879     ;
+; 7980.892 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_2_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.775     ;
+; 7980.892 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_2_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.775     ;
+; 7980.892 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_2_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.775     ;
+; 7980.892 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_2_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.775     ;
+; 7980.949 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_rd_data_int[6]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.718     ;
+; 7980.949 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_rd_data_int[5]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.718     ;
+; 7981.007 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_3_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.660     ;
+; 7981.007 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_3_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.660     ;
+; 7981.007 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_3_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.660     ;
+; 7981.007 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_paddle_3_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.660     ;
+; 7981.138 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_3_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.529     ;
+; 7981.138 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_3_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.529     ;
+; 7981.138 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_3_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.529     ;
+; 7981.138 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_paddle_3_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.529     ;
+; 7981.223 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_kbd_data_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.444     ;
+; 7981.223 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_kbd_data_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.444     ;
+; 7981.223 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_kbd_data_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.444     ;
+; 7981.223 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_kbd_data_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.444     ;
+; 7981.223 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_kbd_data_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.444     ;
+; 7981.223 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_kbd_data_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.444     ;
+; 7981.223 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_kbd_data_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.444     ;
+; 7981.299 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_3_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.368     ;
+; 7981.299 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_3_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.368     ;
+; 7981.299 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_3_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.368     ;
+; 7981.299 ; spi_iface:u_spi_iface|bit_count_r[2]      ; spi_iface:u_spi_iface|reg_paddle_3_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.368     ;
+; 7981.332 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_rd_data_int[0]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.335     ;
+; 7981.332 ; spi_iface:u_spi_iface|bit_count_r[1]      ; spi_iface:u_spi_iface|reg_rd_data_int[3]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.335     ;
+; 7981.463 ; spi_iface:u_spi_iface|bit_count_r[0]      ; spi_iface:u_spi_iface|reg_rd_data_int[0]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 18.204     ;
++----------+-------------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+
+
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+; Setup: 'PHI_0'                                                                                                                                                                                          ;
++---------+-------------------------------------------------------------+-----------------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; Slack   ; From Node                                                   ; To Node                                                   ; Launch Clock ; Latch Clock ; Relationship ; Clock Skew ; Data Delay ;
++---------+-------------------------------------------------------------+-----------------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; -5.223  ; spi_iface:u_spi_iface|reg_sw2                               ; iomem_block:iomem_instance|dbus_out_r[7]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 9.053      ;
+; -4.691  ; spi_iface:u_spi_iface|reg_sw1                               ; iomem_block:iomem_instance|dbus_out_r[7]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 8.521      ;
+; -4.186  ; spi_iface:u_spi_iface|reg_sw0                               ; iomem_block:iomem_instance|dbus_out_r[7]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 8.016      ;
+; -2.429  ; spi_iface:u_spi_iface|reg_rd_data_int[7]                    ; iomem_block:iomem_instance|dbus_out_r[7]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 6.259      ;
+; 0.403   ; spi_iface:u_spi_iface|reg_kbd_data_int[0]                   ; iomem_block:iomem_instance|kbd_data_last[0]               ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 3.427      ;
+; 0.427   ; spi_iface:u_spi_iface|reg_kbd_data_int[3]                   ; iomem_block:iomem_instance|kbd_data_last[3]               ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 3.403      ;
+; 0.596   ; spi_iface:u_spi_iface|reg_kbd_data_int[6]                   ; iomem_block:iomem_instance|kbd_data_last[6]               ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 3.234      ;
+; 0.659   ; spi_iface:u_spi_iface|reg_paddle_1_int[0]                   ; paddle_block:u_paddle_block|paddle_value_1[0]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 3.171      ;
+; 0.681   ; spi_iface:u_spi_iface|reg_rd_data_int[1]                    ; iomem_block:iomem_instance|dbus_out_r[1]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 3.149      ;
+; 0.930   ; spi_iface:u_spi_iface|reg_rd_data_int[5]                    ; iomem_block:iomem_instance|dbus_out_r[5]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.900      ;
+; 0.932   ; spi_iface:u_spi_iface|reg_kbd_data_int[3]                   ; iomem_block:iomem_instance|dbus_out_r[3]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.898      ;
+; 0.964   ; spi_iface:u_spi_iface|reg_rd_data_int[2]                    ; iomem_block:iomem_instance|dbus_out_r[2]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.866      ;
+; 0.989   ; spi_iface:u_spi_iface|reg_kbd_data_int[2]                   ; iomem_block:iomem_instance|kbd_data_last[2]               ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.841      ;
+; 1.008   ; spi_iface:u_spi_iface|reg_kbd_data_int[1]                   ; iomem_block:iomem_instance|kbd_data_last[1]               ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.822      ;
+; 1.054   ; spi_iface:u_spi_iface|reg_kbd_data_int[4]                   ; iomem_block:iomem_instance|kbd_data_last[4]               ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.776      ;
+; 1.056   ; spi_iface:u_spi_iface|reg_kbd_data_int[5]                   ; iomem_block:iomem_instance|kbd_data_last[5]               ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.774      ;
+; 1.072   ; spi_iface:u_spi_iface|reg_rd_data_int[3]                    ; iomem_block:iomem_instance|dbus_out_r[3]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.758      ;
+; 1.082   ; spi_iface:u_spi_iface|reg_paddle_1_int[2]                   ; paddle_block:u_paddle_block|paddle_value_1[2]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.748      ;
+; 1.084   ; spi_iface:u_spi_iface|reg_rd_data_int[6]                    ; iomem_block:iomem_instance|dbus_out_r[6]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.746      ;
+; 1.231   ; spi_iface:u_spi_iface|reg_rd_data_int[4]                    ; iomem_block:iomem_instance|dbus_out_r[4]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.599      ;
+; 1.494   ; spi_iface:u_spi_iface|reg_kbd_data_int[2]                   ; iomem_block:iomem_instance|dbus_out_r[2]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.336      ;
+; 1.513   ; spi_iface:u_spi_iface|reg_kbd_data_int[1]                   ; iomem_block:iomem_instance|dbus_out_r[1]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.317      ;
+; 1.549   ; spi_iface:u_spi_iface|reg_kbd_data_int[6]                   ; iomem_block:iomem_instance|dbus_out_r[6]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.281      ;
+; 1.559   ; spi_iface:u_spi_iface|reg_kbd_data_int[4]                   ; iomem_block:iomem_instance|dbus_out_r[4]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.271      ;
+; 1.561   ; spi_iface:u_spi_iface|reg_kbd_data_int[5]                   ; iomem_block:iomem_instance|dbus_out_r[5]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.269      ;
+; 1.566   ; spi_iface:u_spi_iface|reg_paddle_0_int[7]                   ; paddle_block:u_paddle_block|paddle_value_0[7]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.264      ;
+; 1.573   ; spi_iface:u_spi_iface|reg_kbd_data_int[0]                   ; iomem_block:iomem_instance|dbus_out_r[0]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.257      ;
+; 1.654   ; spi_iface:u_spi_iface|reg_kbd_pending_int                   ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[0]         ; SPI_CLK      ; PHI_0       ; 0.001        ; 4.161      ; 2.175      ;
+; 1.700   ; spi_iface:u_spi_iface|reg_paddle_2_int[6]                   ; paddle_block:u_paddle_block|paddle_value_2[6]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.130      ;
+; 1.751   ; spi_iface:u_spi_iface|reg_paddle_0_int[3]                   ; paddle_block:u_paddle_block|paddle_value_0[3]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.079      ;
+; 1.782   ; spi_iface:u_spi_iface|reg_paddle_0_int[5]                   ; paddle_block:u_paddle_block|paddle_value_0[5]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.048      ;
+; 1.802   ; spi_iface:u_spi_iface|reg_paddle_1_int[4]                   ; paddle_block:u_paddle_block|paddle_value_1[4]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.028      ;
+; 1.808   ; spi_iface:u_spi_iface|reg_paddle_0_int[0]                   ; paddle_block:u_paddle_block|paddle_value_0[0]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.022      ;
+; 1.829   ; spi_iface:u_spi_iface|reg_rd_data_int[0]                    ; iomem_block:iomem_instance|dbus_out_r[0]                  ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 2.001      ;
+; 1.855   ; spi_iface:u_spi_iface|reg_paddle_0_int[6]                   ; paddle_block:u_paddle_block|paddle_value_0[6]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.975      ;
+; 1.914   ; spi_iface:u_spi_iface|reg_wr_pending_int                    ; spi_iface:u_spi_iface|reg_wr_pending_int_sync[0]          ; SPI_CLK      ; PHI_0       ; 0.001        ; 4.161      ; 1.915      ;
+; 1.926   ; spi_iface:u_spi_iface|reg_rd_pending_int                    ; spi_iface:u_spi_iface|reg_rd_pending_int_sync[0]          ; SPI_CLK      ; PHI_0       ; 0.001        ; 4.161      ; 1.903      ;
+; 1.954   ; spi_iface:u_spi_iface|reg_paddle_3_int[1]                   ; paddle_block:u_paddle_block|paddle_value_3[1]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.876      ;
+; 1.956   ; spi_iface:u_spi_iface|reg_paddle_3_int[6]                   ; paddle_block:u_paddle_block|paddle_value_3[6]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.874      ;
+; 1.956   ; spi_iface:u_spi_iface|reg_paddle_2_int[1]                   ; paddle_block:u_paddle_block|paddle_value_2[1]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.874      ;
+; 1.956   ; spi_iface:u_spi_iface|reg_paddle_1_int[6]                   ; paddle_block:u_paddle_block|paddle_value_1[6]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.874      ;
+; 1.957   ; spi_iface:u_spi_iface|reg_paddle_3_int[4]                   ; paddle_block:u_paddle_block|paddle_value_3[4]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.873      ;
+; 1.959   ; spi_iface:u_spi_iface|reg_paddle_1_int[7]                   ; paddle_block:u_paddle_block|paddle_value_1[7]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.871      ;
+; 1.964   ; spi_iface:u_spi_iface|reg_paddle_3_int[3]                   ; paddle_block:u_paddle_block|paddle_value_3[3]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.866      ;
+; 1.965   ; spi_iface:u_spi_iface|reg_paddle_2_int[2]                   ; paddle_block:u_paddle_block|paddle_value_2[2]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.865      ;
+; 1.965   ; spi_iface:u_spi_iface|reg_paddle_1_int[3]                   ; paddle_block:u_paddle_block|paddle_value_1[3]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.865      ;
+; 2.205   ; spi_iface:u_spi_iface|reg_paddle_1_int[1]                   ; paddle_block:u_paddle_block|paddle_value_1[1]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.625      ;
+; 2.207   ; spi_iface:u_spi_iface|reg_paddle_2_int[0]                   ; paddle_block:u_paddle_block|paddle_value_2[0]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.623      ;
+; 2.208   ; spi_iface:u_spi_iface|reg_paddle_0_int[2]                   ; paddle_block:u_paddle_block|paddle_value_0[2]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.622      ;
+; 2.211   ; spi_iface:u_spi_iface|reg_paddle_2_int[5]                   ; paddle_block:u_paddle_block|paddle_value_2[5]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.619      ;
+; 2.213   ; spi_iface:u_spi_iface|reg_paddle_1_int[5]                   ; paddle_block:u_paddle_block|paddle_value_1[5]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.617      ;
+; 2.214   ; spi_iface:u_spi_iface|reg_paddle_2_int[3]                   ; paddle_block:u_paddle_block|paddle_value_2[3]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.616      ;
+; 2.216   ; spi_iface:u_spi_iface|reg_paddle_3_int[0]                   ; paddle_block:u_paddle_block|paddle_value_3[0]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.614      ;
+; 2.218   ; spi_iface:u_spi_iface|reg_paddle_0_int[4]                   ; paddle_block:u_paddle_block|paddle_value_0[4]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.612      ;
+; 2.218   ; spi_iface:u_spi_iface|reg_paddle_3_int[5]                   ; paddle_block:u_paddle_block|paddle_value_3[5]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.612      ;
+; 2.223   ; spi_iface:u_spi_iface|reg_paddle_3_int[7]                   ; paddle_block:u_paddle_block|paddle_value_3[7]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.607      ;
+; 2.223   ; spi_iface:u_spi_iface|reg_paddle_2_int[7]                   ; paddle_block:u_paddle_block|paddle_value_2[7]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.607      ;
+; 2.224   ; spi_iface:u_spi_iface|reg_paddle_0_int[1]                   ; paddle_block:u_paddle_block|paddle_value_0[1]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.606      ;
+; 2.224   ; spi_iface:u_spi_iface|reg_paddle_2_int[4]                   ; paddle_block:u_paddle_block|paddle_value_2[4]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.606      ;
+; 2.230   ; spi_iface:u_spi_iface|reg_paddle_3_int[2]                   ; paddle_block:u_paddle_block|paddle_value_3[2]             ; SPI_CLK      ; PHI_0       ; 0.002        ; 4.161      ; 1.600      ;
+; 465.163 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|dbus_out_r[7]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 23.391     ;
+; 466.611 ; spi_iface:u_spi_iface|reg_kbd_pending_ext                   ; iomem_block:iomem_instance|dbus_out_r[7]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 21.943     ;
+; 472.980 ; boot_active                                                 ; iomem_block:iomem_instance|dbus_out_r[4]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 15.574     ;
+; 472.980 ; boot_active                                                 ; iomem_block:iomem_instance|dbus_out_r[2]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 15.574     ;
+; 472.980 ; boot_active                                                 ; iomem_block:iomem_instance|dbus_out_r[1]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 15.574     ;
+; 472.980 ; boot_active                                                 ; iomem_block:iomem_instance|dbus_out_r[0]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 15.574     ;
+; 473.451 ; io_common:u_io_common|mem_exp16:u_io_exp16|exp16_bank_r     ; iomem_block:iomem_instance|dbus_out_r[7]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 15.103     ;
+; 473.608 ; boot_active                                                 ; iomem_block:iomem_instance|dbus_out_r[6]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 14.946     ;
+; 473.608 ; boot_active                                                 ; iomem_block:iomem_instance|dbus_out_r[5]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 14.946     ;
+; 473.608 ; boot_active                                                 ; iomem_block:iomem_instance|dbus_out_r[3]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 14.946     ;
+; 473.978 ; io_common:u_io_common|mem_exp16:u_io_exp16|exp16_ram_r      ; iomem_block:iomem_instance|dbus_out_r[7]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 14.576     ;
+; 474.705 ; boot_active                                                 ; iomem_block:iomem_instance|dbus_out_r[7]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 13.849     ;
+; 476.504 ; io_common:u_io_common|mem_exp16:u_io_exp16|exp16_ram_r      ; mmu_addr:u_MMU_addr|mmu_addr16:u_mmu_addr16|addr_16_reg_r ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 12.050     ;
+; 477.183 ; io_common:u_io_common|mem_exp16:u_io_exp16|exp16_write_r[1] ; mmu_addr:u_MMU_addr|mmu_addr16:u_mmu_addr16|addr_16_reg_r ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 11.371     ;
+; 477.766 ; spi_iface:u_spi_iface|reg_rd_pending_ext                    ; iomem_block:iomem_instance|dbus_out_r[7]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 10.788     ;
+; 477.818 ; spi_iface:u_spi_iface|reg_rd_pending_int_sync[1]            ; iomem_block:iomem_instance|dbus_out_r[7]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 10.736     ;
+; 478.388 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|kbd_data_last[0]               ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 10.166     ;
+; 478.896 ; spi_iface:u_spi_iface|reg_rd_pending_ext                    ; iomem_block:iomem_instance|dbus_out_r[4]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.658      ;
+; 478.896 ; spi_iface:u_spi_iface|reg_rd_pending_ext                    ; iomem_block:iomem_instance|dbus_out_r[2]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.658      ;
+; 478.896 ; spi_iface:u_spi_iface|reg_rd_pending_ext                    ; iomem_block:iomem_instance|dbus_out_r[1]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.658      ;
+; 478.896 ; spi_iface:u_spi_iface|reg_rd_pending_ext                    ; iomem_block:iomem_instance|dbus_out_r[0]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.658      ;
+; 478.948 ; spi_iface:u_spi_iface|reg_rd_pending_int_sync[1]            ; iomem_block:iomem_instance|dbus_out_r[4]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.606      ;
+; 478.948 ; spi_iface:u_spi_iface|reg_rd_pending_int_sync[1]            ; iomem_block:iomem_instance|dbus_out_r[2]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.606      ;
+; 478.948 ; spi_iface:u_spi_iface|reg_rd_pending_int_sync[1]            ; iomem_block:iomem_instance|dbus_out_r[1]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.606      ;
+; 478.948 ; spi_iface:u_spi_iface|reg_rd_pending_int_sync[1]            ; iomem_block:iomem_instance|dbus_out_r[0]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.606      ;
+; 479.003 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|kbd_data_last[6]               ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.551      ;
+; 479.050 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|kbd_data_last[4]               ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.504      ;
+; 479.058 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|kbd_data_last[2]               ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.496      ;
+; 479.060 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|kbd_data_last[1]               ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.494      ;
+; 479.444 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|kbd_data_last[3]               ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.110      ;
+; 479.453 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|kbd_data_last[5]               ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 9.101      ;
+; 479.677 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|dbus_out_r[4]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 8.877      ;
+; 479.680 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|dbus_out_r[0]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 8.874      ;
+; 479.685 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|dbus_out_r[2]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 8.869      ;
+; 479.687 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|dbus_out_r[1]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 8.867      ;
+; 479.836 ; spi_iface:u_spi_iface|reg_kbd_pending_ext                   ; iomem_block:iomem_instance|kbd_data_last[0]               ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 8.718      ;
+; 480.071 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|dbus_out_r[3]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 8.483      ;
+; 480.078 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|dbus_out_r[6]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 8.476      ;
+; 480.080 ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]           ; iomem_block:iomem_instance|dbus_out_r[5]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 8.474      ;
+; 480.408 ; spi_iface:u_spi_iface|reg_rd_pending_ext                    ; iomem_block:iomem_instance|dbus_out_r[6]                  ; PHI_0        ; PHI_0       ; 488.887      ; 0.000      ; 8.146      ;
++---------+-------------------------------------------------------------+-----------------------------------------------------------+--------------+-------------+--------------+------------+------------+
+
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+; Setup: 'CLK_14M'                                                                                                                                                   ;
++--------+------------------------------------------+------------------------------------------+--------------+-------------+--------------+------------+------------+
+; Slack  ; From Node                                ; To Node                                  ; Launch Clock ; Latch Clock ; Relationship ; Clock Skew ; Data Delay ;
++--------+------------------------------------------+------------------------------------------+--------------+-------------+--------------+------------+------------+
+; 67.007 ; clock_block:u_clock_block|clock_count[0] ; clock_block:u_clock_block|clock_count[1] ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 2.501      ;
+; 67.008 ; clock_block:u_clock_block|clock_count[0] ; clock_block:u_clock_block|clock_count[2] ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 2.500      ;
+; 67.010 ; clock_block:u_clock_block|clock_count[0] ; clock_block:u_clock_block|clock_count[0] ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 2.498      ;
+; 67.012 ; clock_block:u_clock_block|clock_count[1] ; clock_block:u_clock_block|PHI_0          ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 2.496      ;
+; 67.110 ; clock_block:u_clock_block|clock_count[2] ; clock_block:u_clock_block|PHI_0          ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 2.398      ;
+; 67.321 ; clock_block:u_clock_block|clock_count[2] ; clock_block:u_clock_block|clock_count[1] ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 2.187      ;
+; 67.323 ; clock_block:u_clock_block|clock_count[0] ; clock_block:u_clock_block|PHI_0          ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 2.185      ;
+; 67.323 ; clock_block:u_clock_block|clock_count[2] ; clock_block:u_clock_block|clock_count[0] ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 2.185      ;
+; 67.324 ; clock_block:u_clock_block|clock_count[2] ; clock_block:u_clock_block|clock_count[2] ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 2.184      ;
+; 67.586 ; clock_block:u_clock_block|clock_count[1] ; clock_block:u_clock_block|clock_count[0] ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 1.922      ;
+; 67.587 ; clock_block:u_clock_block|clock_count[1] ; clock_block:u_clock_block|clock_count[2] ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 1.921      ;
+; 67.588 ; clock_block:u_clock_block|clock_count[1] ; clock_block:u_clock_block|clock_count[1] ; CLK_14M      ; CLK_14M     ; 69.841       ; 0.000      ; 1.920      ;
+; 67.626 ; clock_block:u_clock_block|PHI_0          ; clock_block:u_clock_block|PHI_0          ; PHI_0        ; CLK_14M     ; 69.841       ; -0.376     ; 1.882      ;
+; 67.626 ; clock_block:u_clock_block|PHI_0          ; clock_block:u_clock_block|PHI_0          ; PHI_0        ; CLK_14M     ; 69.841       ; -0.376     ; 1.882      ;
++--------+------------------------------------------+------------------------------------------+--------------+-------------+--------------+------------+------------+
+
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+; Hold: 'PHI_0'                                                                                                                                                                                                ;
++--------+---------------------------------------------------------------+---------------------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; Slack  ; From Node                                                     ; To Node                                                       ; Launch Clock ; Latch Clock ; Relationship ; Clock Skew ; Data Delay ;
++--------+---------------------------------------------------------------+---------------------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; -2.782 ; spi_iface:u_spi_iface|reg_paddle_3_int[2]                     ; paddle_block:u_paddle_block|paddle_value_3[2]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.600      ;
+; -2.776 ; spi_iface:u_spi_iface|reg_paddle_0_int[1]                     ; paddle_block:u_paddle_block|paddle_value_0[1]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.606      ;
+; -2.776 ; spi_iface:u_spi_iface|reg_paddle_2_int[4]                     ; paddle_block:u_paddle_block|paddle_value_2[4]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.606      ;
+; -2.775 ; spi_iface:u_spi_iface|reg_paddle_3_int[7]                     ; paddle_block:u_paddle_block|paddle_value_3[7]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.607      ;
+; -2.775 ; spi_iface:u_spi_iface|reg_paddle_2_int[7]                     ; paddle_block:u_paddle_block|paddle_value_2[7]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.607      ;
+; -2.770 ; spi_iface:u_spi_iface|reg_paddle_0_int[4]                     ; paddle_block:u_paddle_block|paddle_value_0[4]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.612      ;
+; -2.770 ; spi_iface:u_spi_iface|reg_paddle_3_int[5]                     ; paddle_block:u_paddle_block|paddle_value_3[5]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.612      ;
+; -2.768 ; spi_iface:u_spi_iface|reg_paddle_3_int[0]                     ; paddle_block:u_paddle_block|paddle_value_3[0]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.614      ;
+; -2.766 ; spi_iface:u_spi_iface|reg_paddle_2_int[3]                     ; paddle_block:u_paddle_block|paddle_value_2[3]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.616      ;
+; -2.765 ; spi_iface:u_spi_iface|reg_paddle_1_int[5]                     ; paddle_block:u_paddle_block|paddle_value_1[5]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.617      ;
+; -2.763 ; spi_iface:u_spi_iface|reg_paddle_2_int[5]                     ; paddle_block:u_paddle_block|paddle_value_2[5]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.619      ;
+; -2.760 ; spi_iface:u_spi_iface|reg_paddle_0_int[2]                     ; paddle_block:u_paddle_block|paddle_value_0[2]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.622      ;
+; -2.759 ; spi_iface:u_spi_iface|reg_paddle_2_int[0]                     ; paddle_block:u_paddle_block|paddle_value_2[0]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.623      ;
+; -2.757 ; spi_iface:u_spi_iface|reg_paddle_1_int[1]                     ; paddle_block:u_paddle_block|paddle_value_1[1]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.625      ;
+; -2.517 ; spi_iface:u_spi_iface|reg_paddle_2_int[2]                     ; paddle_block:u_paddle_block|paddle_value_2[2]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.865      ;
+; -2.517 ; spi_iface:u_spi_iface|reg_paddle_1_int[3]                     ; paddle_block:u_paddle_block|paddle_value_1[3]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.865      ;
+; -2.516 ; spi_iface:u_spi_iface|reg_paddle_3_int[3]                     ; paddle_block:u_paddle_block|paddle_value_3[3]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.866      ;
+; -2.511 ; spi_iface:u_spi_iface|reg_paddle_1_int[7]                     ; paddle_block:u_paddle_block|paddle_value_1[7]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.871      ;
+; -2.509 ; spi_iface:u_spi_iface|reg_paddle_3_int[4]                     ; paddle_block:u_paddle_block|paddle_value_3[4]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.873      ;
+; -2.508 ; spi_iface:u_spi_iface|reg_paddle_3_int[6]                     ; paddle_block:u_paddle_block|paddle_value_3[6]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.874      ;
+; -2.508 ; spi_iface:u_spi_iface|reg_paddle_2_int[1]                     ; paddle_block:u_paddle_block|paddle_value_2[1]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.874      ;
+; -2.508 ; spi_iface:u_spi_iface|reg_paddle_1_int[6]                     ; paddle_block:u_paddle_block|paddle_value_1[6]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.874      ;
+; -2.506 ; spi_iface:u_spi_iface|reg_paddle_3_int[1]                     ; paddle_block:u_paddle_block|paddle_value_3[1]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.876      ;
+; -2.478 ; spi_iface:u_spi_iface|reg_rd_pending_int                      ; spi_iface:u_spi_iface|reg_rd_pending_int_sync[0]              ; SPI_CLK      ; PHI_0       ; -0.001       ; 4.161      ; 1.903      ;
+; -2.466 ; spi_iface:u_spi_iface|reg_wr_pending_int                      ; spi_iface:u_spi_iface|reg_wr_pending_int_sync[0]              ; SPI_CLK      ; PHI_0       ; -0.001       ; 4.161      ; 1.915      ;
+; -2.407 ; spi_iface:u_spi_iface|reg_paddle_0_int[6]                     ; paddle_block:u_paddle_block|paddle_value_0[6]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 1.975      ;
+; -2.381 ; spi_iface:u_spi_iface|reg_rd_data_int[0]                      ; iomem_block:iomem_instance|dbus_out_r[0]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.001      ;
+; -2.360 ; spi_iface:u_spi_iface|reg_paddle_0_int[0]                     ; paddle_block:u_paddle_block|paddle_value_0[0]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.022      ;
+; -2.354 ; spi_iface:u_spi_iface|reg_paddle_1_int[4]                     ; paddle_block:u_paddle_block|paddle_value_1[4]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.028      ;
+; -2.334 ; spi_iface:u_spi_iface|reg_paddle_0_int[5]                     ; paddle_block:u_paddle_block|paddle_value_0[5]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.048      ;
+; -2.303 ; spi_iface:u_spi_iface|reg_paddle_0_int[3]                     ; paddle_block:u_paddle_block|paddle_value_0[3]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.079      ;
+; -2.252 ; spi_iface:u_spi_iface|reg_paddle_2_int[6]                     ; paddle_block:u_paddle_block|paddle_value_2[6]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.130      ;
+; -2.206 ; spi_iface:u_spi_iface|reg_kbd_pending_int                     ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[0]             ; SPI_CLK      ; PHI_0       ; -0.001       ; 4.161      ; 2.175      ;
+; -2.125 ; spi_iface:u_spi_iface|reg_kbd_data_int[0]                     ; iomem_block:iomem_instance|dbus_out_r[0]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.257      ;
+; -2.118 ; spi_iface:u_spi_iface|reg_paddle_0_int[7]                     ; paddle_block:u_paddle_block|paddle_value_0[7]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.264      ;
+; -2.113 ; spi_iface:u_spi_iface|reg_kbd_data_int[5]                     ; iomem_block:iomem_instance|dbus_out_r[5]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.269      ;
+; -2.111 ; spi_iface:u_spi_iface|reg_kbd_data_int[4]                     ; iomem_block:iomem_instance|dbus_out_r[4]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.271      ;
+; -2.101 ; spi_iface:u_spi_iface|reg_kbd_data_int[6]                     ; iomem_block:iomem_instance|dbus_out_r[6]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.281      ;
+; -2.065 ; spi_iface:u_spi_iface|reg_kbd_data_int[1]                     ; iomem_block:iomem_instance|dbus_out_r[1]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.317      ;
+; -2.046 ; spi_iface:u_spi_iface|reg_kbd_data_int[2]                     ; iomem_block:iomem_instance|dbus_out_r[2]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.336      ;
+; -1.783 ; spi_iface:u_spi_iface|reg_rd_data_int[4]                      ; iomem_block:iomem_instance|dbus_out_r[4]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.599      ;
+; -1.636 ; spi_iface:u_spi_iface|reg_rd_data_int[6]                      ; iomem_block:iomem_instance|dbus_out_r[6]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.746      ;
+; -1.634 ; spi_iface:u_spi_iface|reg_paddle_1_int[2]                     ; paddle_block:u_paddle_block|paddle_value_1[2]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.748      ;
+; -1.624 ; spi_iface:u_spi_iface|reg_rd_data_int[3]                      ; iomem_block:iomem_instance|dbus_out_r[3]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.758      ;
+; -1.608 ; spi_iface:u_spi_iface|reg_kbd_data_int[5]                     ; iomem_block:iomem_instance|kbd_data_last[5]                   ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.774      ;
+; -1.606 ; spi_iface:u_spi_iface|reg_kbd_data_int[4]                     ; iomem_block:iomem_instance|kbd_data_last[4]                   ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.776      ;
+; -1.560 ; spi_iface:u_spi_iface|reg_kbd_data_int[1]                     ; iomem_block:iomem_instance|kbd_data_last[1]                   ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.822      ;
+; -1.541 ; spi_iface:u_spi_iface|reg_kbd_data_int[2]                     ; iomem_block:iomem_instance|kbd_data_last[2]                   ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.841      ;
+; -1.516 ; spi_iface:u_spi_iface|reg_rd_data_int[2]                      ; iomem_block:iomem_instance|dbus_out_r[2]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.866      ;
+; -1.484 ; spi_iface:u_spi_iface|reg_kbd_data_int[3]                     ; iomem_block:iomem_instance|dbus_out_r[3]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.898      ;
+; -1.482 ; spi_iface:u_spi_iface|reg_rd_data_int[5]                      ; iomem_block:iomem_instance|dbus_out_r[5]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 2.900      ;
+; -1.233 ; spi_iface:u_spi_iface|reg_rd_data_int[1]                      ; iomem_block:iomem_instance|dbus_out_r[1]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 3.149      ;
+; -1.211 ; spi_iface:u_spi_iface|reg_paddle_1_int[0]                     ; paddle_block:u_paddle_block|paddle_value_1[0]                 ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 3.171      ;
+; -1.148 ; spi_iface:u_spi_iface|reg_kbd_data_int[6]                     ; iomem_block:iomem_instance|kbd_data_last[6]                   ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 3.234      ;
+; -0.979 ; spi_iface:u_spi_iface|reg_kbd_data_int[3]                     ; iomem_block:iomem_instance|kbd_data_last[3]                   ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 3.403      ;
+; -0.955 ; spi_iface:u_spi_iface|reg_kbd_data_int[0]                     ; iomem_block:iomem_instance|kbd_data_last[0]                   ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 3.427      ;
+; 1.078  ; paddle_block:u_paddle_block|PDL3                              ; paddle_block:u_paddle_block|PDL3                              ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.299      ;
+; 1.078  ; paddle_block:u_paddle_block|PDL0                              ; paddle_block:u_paddle_block|PDL0                              ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.299      ;
+; 1.078  ; paddle_block:u_paddle_block|PDL2                              ; paddle_block:u_paddle_block|PDL2                              ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.299      ;
+; 1.078  ; paddle_block:u_paddle_block|PDL1                              ; paddle_block:u_paddle_block|PDL1                              ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.299      ;
+; 1.640  ; boot_active                                                   ; boot_active                                                   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.861      ;
+; 1.642  ; spi_iface:u_spi_iface|reg_rd_pending_int_sync[0]              ; spi_iface:u_spi_iface|reg_rd_pending_int_sync[1]              ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.863      ;
+; 1.649  ; spi_iface:u_spi_iface|reg_wr_pending_ext                      ; spi_iface:u_spi_iface|reg_wr_pending_ext                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.870      ;
+; 1.650  ; io_common:u_io_common|ff_toggle_d:spk_toggle|state_r          ; io_common:u_io_common|ff_toggle_d:spk_toggle|state_r          ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.871      ;
+; 1.659  ; spi_iface:u_spi_iface|reg_rd_pending_ext                      ; spi_iface:u_spi_iface|reg_rd_pending_ext                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.880      ;
+; 1.666  ; spi_iface:u_spi_iface|reg_kbd_pending_ext                     ; spi_iface:u_spi_iface|reg_kbd_pending_ext                     ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.887      ;
+; 1.698  ; paddle_block:u_paddle_block|paddle_state.PADDLE_STATE_IDLE    ; paddle_block:u_paddle_block|paddle_state.PADDLE_STATE_IDLE    ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.919      ;
+; 1.704  ; paddle_block:u_paddle_block|paddle_divider[2]                 ; paddle_block:u_paddle_block|paddle_divider[2]                 ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.925      ;
+; 1.747  ; paddle_block:u_paddle_block|paddle_divider[0]                 ; paddle_block:u_paddle_block|paddle_divider[0]                 ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.968      ;
+; 1.749  ; paddle_block:u_paddle_block|paddle_divider[0]                 ; paddle_block:u_paddle_block|paddle_divider[1]                 ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 1.970      ;
+; 1.877  ; spi_iface:u_spi_iface|reg_rd_data_int[7]                      ; iomem_block:iomem_instance|dbus_out_r[7]                      ; SPI_CLK      ; PHI_0       ; 0.000        ; 4.161      ; 6.259      ;
+; 1.906  ; spi_iface:u_spi_iface|reg_wr_pending_int_sync[0]              ; spi_iface:u_spi_iface|reg_wr_pending_int_sync[1]              ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.127      ;
+; 1.919  ; paddle_block:u_paddle_block|paddle_divider[3]                 ; paddle_block:u_paddle_block|paddle_divider[3]                 ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.140      ;
+; 1.921  ; iomem_block:iomem_instance|dbus_out_r[7]                      ; iomem_block:iomem_instance|dbus_out_r[7]                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.142      ;
+; 1.970  ; paddle_block:u_paddle_block|paddle_divider[1]                 ; paddle_block:u_paddle_block|paddle_divider[1]                 ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.191      ;
+; 1.976  ; paddle_block:u_paddle_block|paddle_divider[1]                 ; paddle_block:u_paddle_block|paddle_divider[2]                 ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.197      ;
+; 2.116  ; io_common:u_io_common|mem_exp16:u_io_exp16|exp16_write_r[1]   ; io_common:u_io_common|mem_exp16:u_io_exp16|exp16_write_r[1]   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.337      ;
+; 2.117  ; paddle_block:u_paddle_block|paddle_count[2]                   ; paddle_block:u_paddle_block|paddle_count[2]                   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.338      ;
+; 2.117  ; paddle_block:u_paddle_block|paddle_count[1]                   ; paddle_block:u_paddle_block|paddle_count[1]                   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.338      ;
+; 2.117  ; iomem_block:iomem_instance|kbd_data_last[3]                   ; iomem_block:iomem_instance|dbus_out_r[3]                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.338      ;
+; 2.118  ; iomem_block:iomem_instance|kbd_data_last[1]                   ; iomem_block:iomem_instance|dbus_out_r[1]                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.339      ;
+; 2.120  ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[0]             ; spi_iface:u_spi_iface|reg_kbd_pending_int_sync[1]             ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.341      ;
+; 2.121  ; iomem_block:iomem_instance|kbd_data_last[0]                   ; iomem_block:iomem_instance|dbus_out_r[0]                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.342      ;
+; 2.127  ; iomem_block:iomem_instance|kbd_data_last[4]                   ; iomem_block:iomem_instance|dbus_out_r[4]                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.348      ;
+; 2.127  ; iomem_block:iomem_instance|kbd_data_last[2]                   ; iomem_block:iomem_instance|dbus_out_r[2]                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.348      ;
+; 2.128  ; iomem_block:iomem_instance|kbd_data_last[5]                   ; iomem_block:iomem_instance|dbus_out_r[5]                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.349      ;
+; 2.133  ; paddle_block:u_paddle_block|paddle_count[0]                   ; paddle_block:u_paddle_block|paddle_count[0]                   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.354      ;
+; 2.135  ; iomem_block:iomem_instance|kbd_data_last[6]                   ; iomem_block:iomem_instance|dbus_out_r[6]                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.356      ;
+; 2.136  ; paddle_block:u_paddle_block|paddle_count[7]                   ; paddle_block:u_paddle_block|paddle_count[7]                   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.357      ;
+; 2.176  ; paddle_block:u_paddle_block|paddle_divider[2]                 ; paddle_block:u_paddle_block|paddle_divider[3]                 ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.397      ;
+; 2.184  ; paddle_block:u_paddle_block|paddle_state.PADDLE_STATE_RELEASE ; paddle_block:u_paddle_block|paddle_state.PADDLE_STATE_RELEASE ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.405      ;
+; 2.232  ; paddle_block:u_paddle_block|paddle_count[3]                   ; paddle_block:u_paddle_block|paddle_count[3]                   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.453      ;
+; 2.249  ; paddle_block:u_paddle_block|paddle_count[6]                   ; paddle_block:u_paddle_block|paddle_count[6]                   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.470      ;
+; 2.251  ; paddle_block:u_paddle_block|paddle_count[4]                   ; paddle_block:u_paddle_block|paddle_count[4]                   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.472      ;
+; 2.257  ; io_common:u_io_common|ff_toggle_d:casout_toggle|state_r       ; io_common:u_io_common|ff_toggle_d:casout_toggle|state_r       ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.478      ;
+; 2.331  ; paddle_block:u_paddle_block|paddle_divider[0]                 ; paddle_block:u_paddle_block|paddle_divider[2]                 ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.552      ;
+; 2.513  ; spi_iface:u_spi_iface|reg_rd_pending_int_sync[1]              ; spi_iface:u_spi_iface|reg_rd_pending_ext                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.734      ;
+; 2.620  ; spi_iface:u_spi_iface|reg_wr_pending_int_sync[1]              ; spi_iface:u_spi_iface|reg_wr_pending_ext                      ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.841      ;
+; 2.692  ; iomem_block:iomem_instance|kbd_data_last[3]                   ; iomem_block:iomem_instance|kbd_data_last[3]                   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.913      ;
+; 2.693  ; iomem_block:iomem_instance|kbd_data_last[1]                   ; iomem_block:iomem_instance|kbd_data_last[1]                   ; PHI_0        ; PHI_0       ; 0.000        ; 0.000      ; 2.914      ;
++--------+---------------------------------------------------------------+---------------------------------------------------------------+--------------+-------------+--------------+------------+------------+
+
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+; Hold: 'SPI_CLK'                                                                                                                                                                     ;
++-------+---------------------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; Slack ; From Node                                         ; To Node                                           ; Launch Clock ; Latch Clock ; Relationship ; Clock Skew ; Data Delay ;
++-------+---------------------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; 1.374 ; spi_iface:u_spi_iface|reg_wr_pending_ext_sync[0]  ; spi_iface:u_spi_iface|reg_wr_pending_ext_sync[1]  ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 1.595      ;
+; 1.386 ; spi_iface:u_spi_iface|reg_rd_pending_ext_sync[0]  ; spi_iface:u_spi_iface|reg_rd_pending_ext_sync[1]  ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 1.607      ;
+; 1.411 ; spi_iface:u_spi_iface|spi_reset_sync[0]           ; spi_iface:u_spi_iface|spi_reset_sync[1]           ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 1.632      ;
+; 1.665 ; spi_iface:u_spi_iface|rx_shifter_r[10]            ; spi_iface:u_spi_iface|rx_shifter_r[11]            ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 1.886      ;
+; 1.669 ; spi_iface:u_spi_iface|bit_count_r[0]              ; spi_iface:u_spi_iface|bit_count_r[0]              ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 1.890      ;
+; 1.674 ; spi_iface:u_spi_iface|bit_count_r[0]              ; spi_iface:u_spi_iface|bit_count_r[1]              ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 1.895      ;
+; 1.678 ; spi_iface:u_spi_iface|rx_shifter_r[6]             ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 1.899      ;
+; 1.687 ; spi_iface:u_spi_iface|reg_wr_pending_int          ; spi_iface:u_spi_iface|reg_wr_pending_int          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 1.908      ;
+; 1.691 ; spi_iface:u_spi_iface|rx_shifter_r[5]             ; spi_iface:u_spi_iface|rx_shifter_r[6]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 1.912      ;
+; 1.898 ; spi_iface:u_spi_iface|bit_count_r[2]              ; spi_iface:u_spi_iface|bit_count_r[2]              ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.119      ;
+; 1.923 ; spi_iface:u_spi_iface|tx_shifter_r[1]             ; spi_iface:u_spi_iface|tx_shifter_r[2]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.144      ;
+; 1.947 ; spi_iface:u_spi_iface|rx_shifter_r[9]             ; spi_iface:u_spi_iface|rx_shifter_r[9]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.168      ;
+; 1.952 ; spi_iface:u_spi_iface|rx_shifter_r[9]             ; spi_iface:u_spi_iface|rx_shifter_r[10]            ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.173      ;
+; 2.128 ; spi_iface:u_spi_iface|tx_shifter_r[6]             ; spi_iface:u_spi_iface|tx_shifter_r[7]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.349      ;
+; 2.141 ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.362      ;
+; 2.150 ; spi_iface:u_spi_iface|rx_shifter_r[1]             ; spi_iface:u_spi_iface|rx_shifter_r[1]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.371      ;
+; 2.153 ; spi_iface:u_spi_iface|rx_shifter_r[5]             ; spi_iface:u_spi_iface|rx_shifter_r[5]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.374      ;
+; 2.155 ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; spi_iface:u_spi_iface|rx_shifter_r[4]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.376      ;
+; 2.160 ; spi_iface:u_spi_iface|reg_kbd_pending_int         ; spi_iface:u_spi_iface|reg_kbd_pending_int         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.381      ;
+; 2.161 ; spi_iface:u_spi_iface|rx_shifter_r[1]             ; spi_iface:u_spi_iface|rx_shifter_r[2]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.382      ;
+; 2.231 ; spi_iface:u_spi_iface|tx_read_valid               ; spi_iface:u_spi_iface|tx_read_valid               ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.452      ;
+; 2.232 ; spi_iface:u_spi_iface|rx_shifter_r[10]            ; spi_iface:u_spi_iface|rx_shifter_r[10]            ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.453      ;
+; 2.241 ; spi_iface:u_spi_iface|rx_shifter_r[2]             ; spi_iface:u_spi_iface|rx_shifter_r[2]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.462      ;
+; 2.249 ; spi_iface:u_spi_iface|rx_shifter_r[2]             ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.470      ;
+; 2.249 ; spi_iface:u_spi_iface|tx_shifter_r[0]             ; spi_iface:u_spi_iface|tx_shifter_r[0]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.470      ;
+; 2.251 ; spi_iface:u_spi_iface|rx_shifter_r[4]             ; spi_iface:u_spi_iface|rx_shifter_r[4]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.472      ;
+; 2.251 ; spi_iface:u_spi_iface|rx_shifter_r[0]             ; spi_iface:u_spi_iface|rx_shifter_r[0]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.472      ;
+; 2.252 ; spi_iface:u_spi_iface|reg_rd_pending_int          ; spi_iface:u_spi_iface|reg_rd_pending_int          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.473      ;
+; 2.260 ; spi_iface:u_spi_iface|rx_shifter_r[0]             ; spi_iface:u_spi_iface|rx_shifter_r[1]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.481      ;
+; 2.262 ; spi_iface:u_spi_iface|rx_shifter_r[4]             ; spi_iface:u_spi_iface|rx_shifter_r[5]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.483      ;
+; 2.318 ; spi_iface:u_spi_iface|rx_shifter_r[11]            ; spi_iface:u_spi_iface|rx_shifter_r[11]            ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.539      ;
+; 2.333 ; spi_iface:u_spi_iface|bit_count_r[1]              ; spi_iface:u_spi_iface|bit_count_r[1]              ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.554      ;
+; 2.506 ; spi_iface:u_spi_iface|tx_shifter_r[2]             ; spi_iface:u_spi_iface|tx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.727      ;
+; 2.524 ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[0] ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.745      ;
+; 2.529 ; spi_iface:u_spi_iface|tx_shifter_r[5]             ; spi_iface:u_spi_iface|tx_shifter_r[6]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.750      ;
+; 2.740 ; spi_iface:u_spi_iface|rx_shifter_r[8]             ; spi_iface:u_spi_iface|rx_shifter_r[8]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.961      ;
+; 2.747 ; spi_iface:u_spi_iface|rx_shifter_r[8]             ; spi_iface:u_spi_iface|rx_shifter_r[9]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 2.968      ;
+; 2.823 ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; spi_iface:u_spi_iface|reg_kbd_data_int[4]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.044      ;
+; 2.824 ; spi_iface:u_spi_iface|rx_shifter_r[2]             ; spi_iface:u_spi_iface|reg_kbd_data_int[3]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.045      ;
+; 2.854 ; spi_iface:u_spi_iface|tx_shifter_r[4]             ; spi_iface:u_spi_iface|tx_shifter_r[5]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.075      ;
+; 2.931 ; spi_iface:u_spi_iface|rx_shifter_r[1]             ; spi_iface:u_spi_iface|reg_kbd_data_int[1]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.152      ;
+; 3.077 ; spi_iface:u_spi_iface|rx_shifter_r[5]             ; spi_iface:u_spi_iface|reg_kbd_data_int[5]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.298      ;
+; 3.079 ; spi_iface:u_spi_iface|rx_shifter_r[5]             ; spi_iface:u_spi_iface|reg_kbd_data_int[6]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.300      ;
+; 3.207 ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[5]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.428      ;
+; 3.236 ; spi_iface:u_spi_iface|rx_shifter_r[0]             ; spi_iface:u_spi_iface|reg_kbd_data_int[0]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.457      ;
+; 3.251 ; spi_iface:u_spi_iface|reg_rd_pending_int          ; spi_iface:u_spi_iface|tx_shifter_r[4]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.472      ;
+; 3.299 ; spi_iface:u_spi_iface|rx_shifter_r[2]             ; spi_iface:u_spi_iface|reg_kbd_data_int[2]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.520      ;
+; 3.302 ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; spi_iface:u_spi_iface|reg_kbd_data_int[3]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.523      ;
+; 3.345 ; spi_iface:u_spi_iface|reg_kbd_pending_int         ; spi_iface:u_spi_iface|tx_shifter_r[5]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.566      ;
+; 3.372 ; spi_iface:u_spi_iface|reg_wr_pending_ext_sync[1]  ; spi_iface:u_spi_iface|tx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.593      ;
+; 3.387 ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; spi_iface:u_spi_iface|rx_shifter_r[8]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.608      ;
+; 3.404 ; spi_iface:u_spi_iface|rx_shifter_r[4]             ; spi_iface:u_spi_iface|reg_kbd_data_int[4]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.625      ;
+; 3.414 ; spi_iface:u_spi_iface|rx_shifter_r[4]             ; spi_iface:u_spi_iface|reg_kbd_data_int[5]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.635      ;
+; 3.424 ; spi_iface:u_spi_iface|reg_rd_pending_ext_sync[1]  ; spi_iface:u_spi_iface|tx_shifter_r[4]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.645      ;
+; 3.473 ; spi_iface:u_spi_iface|rx_shifter_r[2]             ; spi_iface:u_spi_iface|reg_rd_data_int[3]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.694      ;
+; 3.505 ; spi_iface:u_spi_iface|rx_shifter_r[1]             ; spi_iface:u_spi_iface|reg_kbd_data_int[2]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.726      ;
+; 3.507 ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; spi_iface:u_spi_iface|reg_kbd_pending_int         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.728      ;
+; 3.561 ; spi_iface:u_spi_iface|rx_shifter_r[0]             ; spi_iface:u_spi_iface|reg_kbd_data_int[1]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.782      ;
+; 3.680 ; spi_iface:u_spi_iface|tx_shifter_r[0]             ; spi_iface:u_spi_iface|tx_shifter_r[1]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.901      ;
+; 3.899 ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[1]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.120      ;
+; 3.899 ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[0]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.120      ;
+; 3.899 ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[4]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.120      ;
+; 3.899 ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[3]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.120      ;
+; 3.899 ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[2]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.120      ;
+; 3.899 ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[5]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.120      ;
+; 3.899 ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[6]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.120      ;
+; 3.924 ; spi_iface:u_spi_iface|reg_wr_pending_int          ; spi_iface:u_spi_iface|tx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.145      ;
+; 3.990 ; spi_iface:u_spi_iface|rx_shifter_r[0]             ; spi_iface:u_spi_iface|reg_rd_data_int[0]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.211      ;
+; 4.001 ; spi_iface:u_spi_iface|tx_shifter_r[3]             ; spi_iface:u_spi_iface|tx_shifter_r[4]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.222      ;
+; 4.021 ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; spi_iface:u_spi_iface|reg_rd_data_int[3]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.242      ;
+; 4.041 ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.262      ;
+; 4.547 ; spi_iface:u_spi_iface|bit_count_r[1]              ; spi_iface:u_spi_iface|tx_shifter_r[7]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.768      ;
+; 4.547 ; spi_iface:u_spi_iface|bit_count_r[1]              ; spi_iface:u_spi_iface|tx_shifter_r[6]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.768      ;
+; 4.547 ; spi_iface:u_spi_iface|bit_count_r[1]              ; spi_iface:u_spi_iface|tx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.768      ;
+; 4.547 ; spi_iface:u_spi_iface|bit_count_r[1]              ; spi_iface:u_spi_iface|tx_shifter_r[2]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.768      ;
+; 4.547 ; spi_iface:u_spi_iface|bit_count_r[1]              ; spi_iface:u_spi_iface|tx_shifter_r[1]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.768      ;
+; 4.601 ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; spi_iface:u_spi_iface|reg_paddle_2_int[7]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.822      ;
+; 4.761 ; spi_iface:u_spi_iface|rx_shifter_r[1]             ; spi_iface:u_spi_iface|reg_paddle_0_int[1]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 4.982      ;
+; 4.849 ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; spi_iface:u_spi_iface|reg_paddle_0_int[4]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.070      ;
+; 4.881 ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; spi_iface:u_spi_iface|reg_rd_data_int[1]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.102      ;
+; 4.881 ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; spi_iface:u_spi_iface|reg_rd_data_int[2]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.102      ;
+; 4.881 ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; spi_iface:u_spi_iface|reg_rd_data_int[7]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.102      ;
+; 4.881 ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; spi_iface:u_spi_iface|reg_rd_data_int[4]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.102      ;
+; 5.018 ; spi_iface:u_spi_iface|bit_count_r[1]              ; spi_iface:u_spi_iface|tx_shifter_r[5]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.239      ;
+; 5.018 ; spi_iface:u_spi_iface|bit_count_r[1]              ; spi_iface:u_spi_iface|tx_shifter_r[4]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.239      ;
+; 5.051 ; spi_iface:u_spi_iface|rx_shifter_r[0]             ; spi_iface:u_spi_iface|reg_paddle_3_int[0]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.272      ;
+; 5.095 ; spi_iface:u_spi_iface|rx_shifter_r[2]             ; spi_iface:u_spi_iface|reg_paddle_1_int[3]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.316      ;
+; 5.126 ; spi_iface:u_spi_iface|rx_shifter_r[1]             ; spi_iface:u_spi_iface|reg_paddle_3_int[1]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.347      ;
+; 5.226 ; spi_iface:u_spi_iface|rx_shifter_r[0]             ; spi_iface:u_spi_iface|reg_paddle_0_int[0]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.447      ;
+; 5.285 ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; spi_iface:u_spi_iface|reg_paddle_2_int[4]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.506      ;
+; 5.295 ; spi_iface:u_spi_iface|rx_shifter_r[5]             ; spi_iface:u_spi_iface|reg_paddle_1_int[6]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.516      ;
+; 5.306 ; spi_iface:u_spi_iface|bit_count_r[3]              ; spi_iface:u_spi_iface|bit_count_r[3]              ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.527      ;
+; 5.331 ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; spi_iface:u_spi_iface|reg_rd_pending_int          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.552      ;
+; 5.389 ; spi_iface:u_spi_iface|rx_shifter_r[5]             ; spi_iface:u_spi_iface|reg_paddle_2_int[6]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.610      ;
+; 5.443 ; spi_iface:u_spi_iface|bit_count_r[2]              ; spi_iface:u_spi_iface|tx_shifter_r[7]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.664      ;
+; 5.443 ; spi_iface:u_spi_iface|bit_count_r[2]              ; spi_iface:u_spi_iface|tx_shifter_r[6]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.664      ;
+; 5.443 ; spi_iface:u_spi_iface|bit_count_r[2]              ; spi_iface:u_spi_iface|tx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.664      ;
+; 5.443 ; spi_iface:u_spi_iface|bit_count_r[2]              ; spi_iface:u_spi_iface|tx_shifter_r[2]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.664      ;
+; 5.443 ; spi_iface:u_spi_iface|bit_count_r[2]              ; spi_iface:u_spi_iface|tx_shifter_r[1]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.664      ;
+; 5.475 ; spi_iface:u_spi_iface|bit_count_r[3]              ; spi_iface:u_spi_iface|reg_kbd_data_int[6]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.696      ;
++-------+---------------------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+; Hold: 'CLK_14M'                                                                                                                                                   ;
++-------+------------------------------------------+------------------------------------------+--------------+-------------+--------------+------------+------------+
+; Slack ; From Node                                ; To Node                                  ; Launch Clock ; Latch Clock ; Relationship ; Clock Skew ; Data Delay ;
++-------+------------------------------------------+------------------------------------------+--------------+-------------+--------------+------------+------------+
+; 1.661 ; clock_block:u_clock_block|PHI_0          ; clock_block:u_clock_block|PHI_0          ; PHI_0        ; CLK_14M     ; 0.000        ; -0.376     ; 1.882      ;
+; 1.661 ; clock_block:u_clock_block|PHI_0          ; clock_block:u_clock_block|PHI_0          ; PHI_0        ; CLK_14M     ; 0.000        ; -0.376     ; 1.882      ;
+; 1.699 ; clock_block:u_clock_block|clock_count[1] ; clock_block:u_clock_block|clock_count[1] ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 1.920      ;
+; 1.700 ; clock_block:u_clock_block|clock_count[1] ; clock_block:u_clock_block|clock_count[2] ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 1.921      ;
+; 1.701 ; clock_block:u_clock_block|clock_count[1] ; clock_block:u_clock_block|clock_count[0] ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 1.922      ;
+; 1.963 ; clock_block:u_clock_block|clock_count[2] ; clock_block:u_clock_block|clock_count[2] ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 2.184      ;
+; 1.964 ; clock_block:u_clock_block|clock_count[0] ; clock_block:u_clock_block|PHI_0          ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 2.185      ;
+; 1.964 ; clock_block:u_clock_block|clock_count[2] ; clock_block:u_clock_block|clock_count[0] ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 2.185      ;
+; 1.966 ; clock_block:u_clock_block|clock_count[2] ; clock_block:u_clock_block|clock_count[1] ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 2.187      ;
+; 2.177 ; clock_block:u_clock_block|clock_count[2] ; clock_block:u_clock_block|PHI_0          ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 2.398      ;
+; 2.275 ; clock_block:u_clock_block|clock_count[1] ; clock_block:u_clock_block|PHI_0          ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 2.496      ;
+; 2.277 ; clock_block:u_clock_block|clock_count[0] ; clock_block:u_clock_block|clock_count[0] ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 2.498      ;
+; 2.279 ; clock_block:u_clock_block|clock_count[0] ; clock_block:u_clock_block|clock_count[2] ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 2.500      ;
+; 2.280 ; clock_block:u_clock_block|clock_count[0] ; clock_block:u_clock_block|clock_count[1] ; CLK_14M      ; CLK_14M     ; 0.000        ; 0.000      ; 2.501      ;
++-------+------------------------------------------+------------------------------------------+--------------+-------------+--------------+------------+------------+
+
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+; Recovery: 'SPI_CLK'                                                                                                                                                          ;
++----------+-----------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; Slack    ; From Node                               ; To Node                                           ; Launch Clock ; Latch Clock ; Relationship ; Clock Skew ; Data Delay ;
++----------+-----------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; 7991.997 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.670      ;
+; 7991.997 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.670      ;
+; 7991.997 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[6]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.670      ;
+; 7991.997 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[5]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.670      ;
+; 7991.997 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[7]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.670      ;
+; 7992.039 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.628      ;
+; 7992.039 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.628      ;
+; 7992.039 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.628      ;
+; 7992.082 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.585      ;
+; 7992.082 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[7]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.585      ;
+; 7992.391 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.276      ;
+; 7992.391 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[7]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.276      ;
+; 7992.391 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.276      ;
+; 7992.391 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.276      ;
+; 7992.462 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[7]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.205      ;
+; 7992.462 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.205      ;
+; 7992.462 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.205      ;
+; 7992.563 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.104      ;
+; 7992.590 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|bit_count_r[3]              ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.077      ;
+; 7992.590 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_wr_pending_int          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.077      ;
+; 7992.590 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_wr_pending_ext_sync[1]  ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.077      ;
+; 7992.590 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_wr_pending_ext_sync[0]  ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.077      ;
+; 7992.603 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[0]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.064      ;
+; 7992.633 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.034      ;
+; 7992.633 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 7.034      ;
+; 7992.921 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.746      ;
+; 7992.921 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.746      ;
+; 7992.921 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.746      ;
+; 7992.921 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.746      ;
+; 7992.985 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.682      ;
+; 7992.985 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.682      ;
+; 7992.985 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.682      ;
+; 7992.985 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.682      ;
+; 7992.986 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[5]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.681      ;
+; 7992.986 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[4]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.681      ;
+; 7993.287 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_pending_int         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.380      ;
+; 7993.496 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.171      ;
+; 7993.496 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.171      ;
+; 7993.654 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.013      ;
+; 7993.654 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.013      ;
+; 7993.654 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.013      ;
+; 7993.654 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 6.013      ;
+; 7993.887 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[1]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.780      ;
+; 7993.887 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[0]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.780      ;
+; 7993.887 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[4]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.780      ;
+; 7993.887 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[3]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.780      ;
+; 7993.887 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[2]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.780      ;
+; 7993.887 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[0]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.780      ;
+; 7993.887 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[3]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.780      ;
+; 7993.887 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[5]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.780      ;
+; 7993.887 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[6]         ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.780      ;
+; 7994.098 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[7]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.569      ;
+; 7994.098 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[6]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.569      ;
+; 7994.098 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.569      ;
+; 7994.098 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[2]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.569      ;
+; 7994.098 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[1]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.569      ;
+; 7994.134 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_sw2                     ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.533      ;
+; 7994.134 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[1]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.533      ;
+; 7994.134 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[2]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.533      ;
+; 7994.134 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_sw1                     ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.533      ;
+; 7994.134 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_sw0                     ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.533      ;
+; 7994.134 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[7]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.533      ;
+; 7994.134 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[4]          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.533      ;
+; 7994.515 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[2]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.152      ;
+; 7994.515 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.152      ;
+; 7994.515 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[4]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.152      ;
+; 7994.515 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.152      ;
+; 7994.515 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[0]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.152      ;
+; 7994.515 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[1]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.152      ;
+; 7994.515 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_read_valid               ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.152      ;
+; 7994.515 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[5]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.152      ;
+; 7994.515 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[6]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.152      ;
+; 7994.620 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 5.047      ;
+; 7996.086 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_pending_ext_sync[0]  ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.581      ;
+; 7996.086 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[0] ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.581      ;
+; 7996.086 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_pending_int          ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.581      ;
+; 7996.086 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_pending_ext_sync[1]  ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.581      ;
+; 7996.475 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|bit_count_r[2]              ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.192      ;
+; 7996.475 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|bit_count_r[1]              ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.192      ;
+; 7996.475 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[8]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.192      ;
+; 7996.475 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[9]             ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.192      ;
+; 7996.475 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[10]            ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.192      ;
+; 7996.475 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|bit_count_r[0]              ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.192      ;
+; 7996.475 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[11]            ; SPI_CLK      ; SPI_CLK     ; 8000.000     ; 0.000      ; 3.192      ;
++----------+-----------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+
+
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+; Removal: 'SPI_CLK'                                                                                                                                                        ;
++-------+-----------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; Slack ; From Node                               ; To Node                                           ; Launch Clock ; Latch Clock ; Relationship ; Clock Skew ; Data Delay ;
++-------+-----------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+; 2.971 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|bit_count_r[2]              ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.192      ;
+; 2.971 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|bit_count_r[1]              ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.192      ;
+; 2.971 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[8]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.192      ;
+; 2.971 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[9]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.192      ;
+; 2.971 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[10]            ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.192      ;
+; 2.971 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|bit_count_r[0]              ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.192      ;
+; 2.971 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[11]            ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.192      ;
+; 3.360 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_pending_ext_sync[0]  ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.581      ;
+; 3.360 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[0] ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.581      ;
+; 3.360 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_pending_int          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.581      ;
+; 3.360 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_pending_ext_sync[1]  ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 3.581      ;
+; 4.826 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_pending_ext_sync[1] ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.047      ;
+; 4.931 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[2]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.152      ;
+; 4.931 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.152      ;
+; 4.931 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[4]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.152      ;
+; 4.931 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[7]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.152      ;
+; 4.931 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[0]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.152      ;
+; 4.931 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[1]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.152      ;
+; 4.931 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_read_valid               ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.152      ;
+; 4.931 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[5]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.152      ;
+; 4.931 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|rx_shifter_r[6]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.152      ;
+; 5.312 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_sw2                     ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.533      ;
+; 5.312 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[1]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.533      ;
+; 5.312 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[2]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.533      ;
+; 5.312 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_sw1                     ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.533      ;
+; 5.312 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_sw0                     ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.533      ;
+; 5.312 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[7]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.533      ;
+; 5.312 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[4]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.533      ;
+; 5.348 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[7]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.569      ;
+; 5.348 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[6]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.569      ;
+; 5.348 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[3]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.569      ;
+; 5.348 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[2]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.569      ;
+; 5.348 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[1]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.569      ;
+; 5.559 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[1]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.780      ;
+; 5.559 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[0]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.780      ;
+; 5.559 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[4]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.780      ;
+; 5.559 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[3]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.780      ;
+; 5.559 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[2]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.780      ;
+; 5.559 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[0]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.780      ;
+; 5.559 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[3]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.780      ;
+; 5.559 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[5]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.780      ;
+; 5.559 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_data_int[6]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 5.780      ;
+; 5.792 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[2]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.013      ;
+; 5.792 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[5]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.013      ;
+; 5.792 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[3]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.013      ;
+; 5.792 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[4]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.013      ;
+; 5.950 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[2]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.171      ;
+; 5.950 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[3]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.171      ;
+; 6.159 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_kbd_pending_int         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.380      ;
+; 6.460 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[5]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.681      ;
+; 6.460 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[4]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.681      ;
+; 6.461 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[0]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.682      ;
+; 6.461 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[3]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.682      ;
+; 6.461 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[5]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.682      ;
+; 6.461 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[1]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.682      ;
+; 6.525 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[5]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.746      ;
+; 6.525 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[4]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.746      ;
+; 6.525 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[1]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.746      ;
+; 6.525 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[0]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 6.746      ;
+; 6.813 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[3]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.034      ;
+; 6.813 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[2]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.034      ;
+; 6.843 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|tx_shifter_r[0]             ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.064      ;
+; 6.856 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|bit_count_r[3]              ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.077      ;
+; 6.856 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_wr_pending_int          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.077      ;
+; 6.856 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_wr_pending_ext_sync[1]  ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.077      ;
+; 6.856 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_wr_pending_ext_sync[0]  ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.077      ;
+; 6.883 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[4]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.104      ;
+; 6.984 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[7]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.205      ;
+; 6.984 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[2]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.205      ;
+; 6.984 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_2_int[6]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.205      ;
+; 7.055 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[0]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.276      ;
+; 7.055 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[7]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.276      ;
+; 7.055 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[1]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.276      ;
+; 7.055 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_3_int[6]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.276      ;
+; 7.364 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[6]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.585      ;
+; 7.364 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_1_int[7]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.585      ;
+; 7.407 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[1]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.628      ;
+; 7.407 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[5]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.628      ;
+; 7.407 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[4]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.628      ;
+; 7.449 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[0]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.670      ;
+; 7.449 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[6]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.670      ;
+; 7.449 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[6]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.670      ;
+; 7.449 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_rd_data_int[5]          ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.670      ;
+; 7.449 ; spi_iface:u_spi_iface|spi_reset_sync[1] ; spi_iface:u_spi_iface|reg_paddle_0_int[7]         ; SPI_CLK      ; SPI_CLK     ; 0.000        ; 0.000      ; 7.670      ;
++-------+-----------------------------------------+---------------------------------------------------+--------------+-------------+--------------+------------+------------+
+
+
++-------------------------------------------------------------------+
+; Setup Transfers                                                   ;
++------------+----------+----------+----------+----------+----------+
+; From Clock ; To Clock ; RR Paths ; FR Paths ; RF Paths ; FF Paths ;
++------------+----------+----------+----------+----------+----------+
+; CLK_14M    ; CLK_14M  ; 12       ; 0        ; 0        ; 0        ;
+; PHI_0      ; CLK_14M  ; 1        ; 1        ; 0        ; 0        ;
+; PHI_0      ; PHI_0    ; 361      ; 78       ; 0        ; 48       ;
+; SPI_CLK    ; PHI_0    ; 57       ; 0        ; 3        ; 0        ;
+; PHI_0      ; SPI_CLK  ; 0        ; 14       ; 0        ; 0        ;
+; SPI_CLK    ; SPI_CLK  ; 2502     ; 0        ; 0        ; 0        ;
++------------+----------+----------+----------+----------+----------+
+Entries labeled "false path" only account for clock-to-clock false paths and not path-based false paths. As a result, actual path counts may be lower than reported.
+
+
++-------------------------------------------------------------------+
+; Hold Transfers                                                    ;
++------------+----------+----------+----------+----------+----------+
+; From Clock ; To Clock ; RR Paths ; FR Paths ; RF Paths ; FF Paths ;
++------------+----------+----------+----------+----------+----------+
+; CLK_14M    ; CLK_14M  ; 12       ; 0        ; 0        ; 0        ;
+; PHI_0      ; CLK_14M  ; 1        ; 1        ; 0        ; 0        ;
+; PHI_0      ; PHI_0    ; 361      ; 78       ; 0        ; 48       ;
+; SPI_CLK    ; PHI_0    ; 57       ; 0        ; 3        ; 0        ;
+; PHI_0      ; SPI_CLK  ; 0        ; 14       ; 0        ; 0        ;
+; SPI_CLK    ; SPI_CLK  ; 2502     ; 0        ; 0        ; 0        ;
++------------+----------+----------+----------+----------+----------+
+Entries labeled "false path" only account for clock-to-clock false paths and not path-based false paths. As a result, actual path counts may be lower than reported.
+
+
++-------------------------------------------------------------------+
+; Recovery Transfers                                                ;
++------------+----------+----------+----------+----------+----------+
+; From Clock ; To Clock ; RR Paths ; FR Paths ; RF Paths ; FF Paths ;
++------------+----------+----------+----------+----------+----------+
+; SPI_CLK    ; SPI_CLK  ; 84       ; 0        ; 0        ; 0        ;
++------------+----------+----------+----------+----------+----------+
+Entries labeled "false path" only account for clock-to-clock false paths and not path-based false paths. As a result, actual path counts may be lower than reported.
+
+
++-------------------------------------------------------------------+
+; Removal Transfers                                                 ;
++------------+----------+----------+----------+----------+----------+
+; From Clock ; To Clock ; RR Paths ; FR Paths ; RF Paths ; FF Paths ;
++------------+----------+----------+----------+----------+----------+
+; SPI_CLK    ; SPI_CLK  ; 84       ; 0        ; 0        ; 0        ;
++------------+----------+----------+----------+----------+----------+
+Entries labeled "false path" only account for clock-to-clock false paths and not path-based false paths. As a result, actual path counts may be lower than reported.
+
+
+---------------
+; Report TCCS ;
+---------------
+No dedicated SERDES Transmitter circuitry present in device or used in design
+
+
+---------------
+; Report RSKM ;
+---------------
+No non-DPA dedicated SERDES Receiver circuitry present in device or used in design
+
+
++------------------------------------------------+
+; Unconstrained Paths Summary                    ;
++---------------------------------+-------+------+
+; Property                        ; Setup ; Hold ;
++---------------------------------+-------+------+
+; Illegal Clocks                  ; 0     ; 0    ;
+; Unconstrained Clocks            ; 0     ; 0    ;
+; Unconstrained Input Ports       ; 32    ; 32   ;
+; Unconstrained Input Port Paths  ; 2142  ; 2142 ;
+; Unconstrained Output Ports      ; 36    ; 36   ;
+; Unconstrained Output Port Paths ; 550   ; 550  ;
++---------------------------------+-------+------+
+
+
++---------------------------------------------------------------------+
+; Clock Status Summary                                                ;
++---------------------------------+---------+-----------+-------------+
+; Target                          ; Clock   ; Type      ; Status      ;
++---------------------------------+---------+-----------+-------------+
+; CLK_14M                         ; CLK_14M ; Base      ; Constrained ;
+; clock_block:u_clock_block|PHI_0 ; PHI_0   ; Generated ; Constrained ;
+; spi_clk                         ; SPI_CLK ; Base      ; Constrained ;
++---------------------------------+---------+-----------+-------------+
+
+
++---------------------------------------------------------------------------------------------------+
+; Unconstrained Input Ports                                                                         ;
++------------+--------------------------------------------------------------------------------------+
+; Input Port ; Comment                                                                              ;
++------------+--------------------------------------------------------------------------------------+
+; ADDR[0]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[1]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[2]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[3]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[4]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[5]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[6]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[7]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[8]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[9]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[10]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[11]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[12]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[13]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[14]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[15]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; CAS_IN     ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; CPU_RW     ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[0]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[1]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[2]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[3]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[4]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[5]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[6]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[7]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DMA_N      ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MODE_SEL   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; RESET      ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; VIDEO_VLB  ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; spi_cs     ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; spi_mosi   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
++------------+--------------------------------------------------------------------------------------+
+
+
++----------------------------------------------------------------------------------------------------------+
+; Unconstrained Output Ports                                                                               ;
++------------------+---------------------------------------------------------------------------------------+
+; Output Port      ; Comment                                                                               ;
++------------------+---------------------------------------------------------------------------------------+
+; AN0              ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; AN1              ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; AN2              ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; AN3              ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; BUS_N            ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; BUS_RD_N         ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; BUS_WR_N         ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; C0BX_N           ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; CAS_OUT          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[0]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[1]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[2]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[3]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[4]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[5]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[6]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[7]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA_EN_N        ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DEVSEL_N         ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; IOSEL_N          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; IOSTB_N          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[8]  ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[9]  ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[10] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[11] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[12] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[13] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[14] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[15] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[16] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[17] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[18] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; PHIO_0           ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; RAM_EN_N         ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; SPK_OUT          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; spi_miso         ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
++------------------+---------------------------------------------------------------------------------------+
+
+
++---------------------------------------------------------------------------------------------------+
+; Unconstrained Input Ports                                                                         ;
++------------+--------------------------------------------------------------------------------------+
+; Input Port ; Comment                                                                              ;
++------------+--------------------------------------------------------------------------------------+
+; ADDR[0]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[1]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[2]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[3]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[4]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[5]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[6]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[7]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[8]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[9]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[10]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[11]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[12]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[13]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[14]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; ADDR[15]   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; CAS_IN     ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; CPU_RW     ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[0]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[1]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[2]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[3]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[4]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[5]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[6]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[7]    ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DMA_N      ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MODE_SEL   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; RESET      ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; VIDEO_VLB  ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; spi_cs     ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; spi_mosi   ; No input delay, min/max delays, false-path exceptions, or max skew assignments found ;
++------------+--------------------------------------------------------------------------------------+
+
+
++----------------------------------------------------------------------------------------------------------+
+; Unconstrained Output Ports                                                                               ;
++------------------+---------------------------------------------------------------------------------------+
+; Output Port      ; Comment                                                                               ;
++------------------+---------------------------------------------------------------------------------------+
+; AN0              ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; AN1              ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; AN2              ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; AN3              ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; BUS_N            ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; BUS_RD_N         ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; BUS_WR_N         ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; C0BX_N           ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; CAS_OUT          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[0]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[1]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[2]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[3]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[4]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[5]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[6]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA[7]          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DATA_EN_N        ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; DEVSEL_N         ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; IOSEL_N          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; IOSTB_N          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[8]  ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[9]  ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[10] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[11] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[12] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[13] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[14] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[15] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[16] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[17] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; MEM_ADDR_OUT[18] ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; PHIO_0           ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; RAM_EN_N         ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; SPK_OUT          ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
+; spi_miso         ; No output delay, min/max delays, false-path exceptions, or max skew assignments found ;
++------------------+---------------------------------------------------------------------------------------+
+
+
++--------------------------+
+; Timing Analyzer Messages ;
++--------------------------+
+Info: *******************************************************************
+Info: Running Quartus Prime Timing Analyzer
+    Info: Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
+    Info: Copyright (C) 2025  Altera Corporation. All rights reserved.
+    Info: Your use of Altera Corporation's design tools, logic functions
+    Info: and other software and tools, and any partner logic
+    Info: functions, and any output files from any of the foregoing
+    Info: (including device programming or simulation files), and any
+    Info: associated documentation or information are expressly subject
+    Info: to the terms and conditions of the Altera Program License
+    Info: Subscription Agreement, the Altera Quartus Prime License Agreement,
+    Info: the Altera IP License Agreement, or other applicable license
+    Info: agreement, including, without limitation, that your use is for
+    Info: the sole purpose of programming logic devices manufactured by
+    Info: Altera and sold by Altera or its authorized distributors.  Please
+    Info: refer to the Altera Software License Subscription Agreements
+    Info: on the Quartus Prime software download page.
+    Info: Processing started: Sun Dec  6 14:17:37 2026
+Info: Command: quartus_sta cpld_top -c cpld_top
+Info: qsta_default_script.tcl version: #1
+Warning (18236): Number of processors has not been specified which may cause overloading on shared machines.  Set the global assignment NUM_PARALLEL_PROCESSORS in your QSF to an appropriate value for best performance.
+Info (20030): Parallel compilation is enabled and will use 8 of the 8 processors detected
+Info (334003): Started post-fitting delay annotation
+Info (334004): Delay annotation completed successfully
+Info (332104): Reading SDC File: 'cpld_top.sdc'
+Warning (114001): Time value "69.841279 ns" truncated to "69.841 ns"
+Warning (114001): Time value "69.841279 ns" truncated to "69.841 ns"
+Info: Found TIMING_ANALYZER_REPORT_SCRIPT_INCLUDE_DEFAULT_ANALYSIS = ON
+Info: Can't run Report Timing Closure Recommendations. The current device family is not supported.
+Warning (332009): The launch and latch times for the relationship between source clock: SPI_CLK and destination clock: PHI_0 are outside of the legal time range. The relationship difference is correct, however the launch time is set to 0.
+Warning (332009): The launch and latch times for the relationship between source clock: SPI_CLK and destination clock: PHI_0 are outside of the legal time range. The relationship difference is correct, however the launch time is set to 0.
+Warning (332009): The launch and latch times for the relationship between source clock: PHI_0 and destination clock: SPI_CLK are outside of the legal time range. The relationship difference is correct, however the launch time is set to 0.
+Critical Warning (332148): Timing requirements not met
+Info (332146): Worst-case setup slack is -7.815
+    Info (332119):     Slack       End Point TNS Clock
+    Info (332119): ========= =================== =====================
+    Info (332119):    -7.815             -74.310 SPI_CLK
+    Info (332119):    -5.223              -5.223 PHI_0
+    Info (332119):    67.007               0.000 CLK_14M
+Warning (332009): The launch and latch times for the relationship between source clock: SPI_CLK and destination clock: PHI_0 are outside of the legal time range. The relationship difference is correct, however the launch time is set to 0.
+Warning (332009): The launch and latch times for the relationship between source clock: PHI_0 and destination clock: SPI_CLK are outside of the legal time range. The relationship difference is correct, however the launch time is set to 0.
+Info (332146): Worst-case hold slack is -2.782
+    Info (332119):     Slack       End Point TNS Clock
+    Info (332119): ========= =================== =====================
+    Info (332119):    -2.782            -111.323 PHI_0
+    Info (332119):     1.374               0.000 SPI_CLK
+    Info (332119):     1.661               0.000 CLK_14M
+Info (332146): Worst-case recovery slack is 7991.997
+    Info (332119):     Slack       End Point TNS Clock
+    Info (332119): ========= =================== =====================
+    Info (332119):  7991.997               0.000 SPI_CLK
+Info (332146): Worst-case removal slack is 2.971
+    Info (332119):     Slack       End Point TNS Clock
+    Info (332119): ========= =================== =====================
+    Info (332119):     2.971               0.000 SPI_CLK
+Info (332146): Worst-case minimum pulse width slack is 34.654
+    Info (332119):     Slack       End Point TNS Clock
+    Info (332119): ========= =================== =====================
+    Info (332119):    34.654               0.000 CLK_14M
+    Info (332119):   488.621               0.000 PHI_0
+    Info (332119):  3999.734               0.000 SPI_CLK
+Info (332001): The selected device family is not supported by the report_metastability command.
+Info (332102): Design is not fully constrained for setup requirements
+Info (332102): Design is not fully constrained for hold requirements
+Info: Quartus Prime Timing Analyzer was successful. 0 errors, 9 warnings
+    Info: Peak virtual memory: 352 megabytes
+    Info: Processing ended: Sun Dec  6 14:17:38 2026
+    Info: Elapsed time: 00:00:01
+    Info: Total CPU time (on all processors): 00:00:01

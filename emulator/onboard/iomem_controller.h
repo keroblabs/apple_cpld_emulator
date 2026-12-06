@@ -36,6 +36,8 @@ void iomem_controller_process( void );
 
 #ifdef IOMEM_CONTROLLER_TEST
 uint32_t iomem_controller_test_timeout_remaining( void );
+void iomem_controller_test_override_ack( uint8_t ack );
+void iomem_controller_test_clear_ack_override( void );
 #endif
 
 //////////////////////////////////////////////////////////////////////////////////////

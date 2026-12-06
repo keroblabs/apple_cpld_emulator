@@ -1623,7 +1623,8 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
                 checks - checks_before, failures - failures_before);
 }
 
-int run_boot_storage_poc(const char *path);
+int run_boot_rom_register_tests(const char *path);
+int run_production_rom_boot_tests(const char *image_root);
 
 int main(int argc, char **argv)
 {
@@ -1634,9 +1635,13 @@ int main(int argc, char **argv)
         rtl_model_init();
         return run_iomem_rom_download_tests(argv[2]);
     }
-    if (argc == 3 && std::strcmp(argv[1], "--boot-storage-poc") == 0) {
+    if (argc == 3 && std::strcmp(argv[1], "--boot-rom-registers") == 0) {
         rtl_model_init();
-        return run_boot_storage_poc(argv[2]);
+        return run_boot_rom_register_tests(argv[2]);
+    }
+    if (argc == 3 && std::strcmp(argv[1], "--production-rom-boot") == 0) {
+        rtl_model_init();
+        return run_production_rom_boot_tests(argv[2]);
     }
     if (argc == 4 && std::strcmp(argv[1], "--integrated-cpu") == 0) {
         rtl_model_init();

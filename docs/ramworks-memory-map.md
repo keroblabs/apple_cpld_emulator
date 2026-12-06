@@ -47,9 +47,13 @@ memory map. Before handoff, bank 7 can be written only through the existing
 AUX6 and language-card paths. The RTL suppresses physical `BUS_WR_N` for
 bank 7 on all other cycles.
 
-The diagnostic ROM remains in `rtl_single/boot_direct_rom.v`: it displays
-`BOOT STORAGE OK`, waits for a real keyboard event, writes its six-byte SRAM
-handoff and continues through the Apple reset vector.
+The 256-byte W65C02 ROM in `rtl_single/boot_direct_rom.v` is generated from
+`firmware/bootloader/boot_download.asm`. It requests IOMEM `$10`, validates the
+response envelope and six approved page records, writes the image to bank 7
+through normal AUX6/language-card CPU accesses, consumes END, restores the
+normal mapping, and uses the six-byte SRAM handoff at `$0800` to release the
+overlay and enter the downloaded reset vector. Validation failures leave the
+overlay active.
 
 ## Independent video observer
 
@@ -66,14 +70,11 @@ translation remain exclusively in RTL.
 assembles the assigned slot firmware and publishes a controller-side image;
 the `$10` `BOOT_DOWNLOAD` IOMEM service streams its six approved records from
 that image in integrated and desktop modes. The service never translates
-destinations or accesses modeled SRAM. The W65C02 boot receiver is being
-implemented under CPLD-FW-0003.
+destinations or accesses modeled SRAM. The W65C02 receiver and poisoned-SRAM
+boot acceptance are complete; see [CPLD-FW-0003 verification](verification/CPLD-FW-0003/README.md).
 
-At the CPLD-HW-0012 checkpoint, the 256-byte ROM is still the diagnostic
-image and cannot request the download. A production cold boot from poisoned
-SRAM is therefore not expected until CPLD-FW-0003 is complete. Legacy ROM and
-MMU regressions use explicitly isolated test fixtures that program bank 7
-through CPU-visible soft switches, RTL cycles and the modeled physical bus;
-they are not used by production startup or the ROM-download acceptance tests.
-See [CPLD-HW-0012 verification](verification/CPLD-HW-0012/README.md) and the
-historical [CPLD-HW-0010 verification](verification/CPLD-HW-0010/README.md).
+Legacy ROM and MMU regressions use explicitly isolated test fixtures that
+program bank 7 through CPU-visible soft switches, RTL cycles and the modeled
+physical bus; they are not used by production startup or the ROM-download
+acceptance tests. See [CPLD-HW-0012 checkpoint evidence](verification/CPLD-HW-0012/README.md)
+and the historical [CPLD-HW-0010 verification](verification/CPLD-HW-0010/README.md).

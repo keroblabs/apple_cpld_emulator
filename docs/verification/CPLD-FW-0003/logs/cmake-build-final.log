@@ -1,0 +1,90 @@
+[  1%] Building CXX object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_interface.cpp.o
+[  3%] Building CXX object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_model.cpp.o
+[  5%] Building CXX object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_memory_bus.cpp.o
+[  7%] Building CXX object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_cpu_bus.cpp.o
+[  8%] Building CXX object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_interconnect.cpp.o
+[ 10%] Building CXX object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_spi_slave.cpp.o
+[ 12%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/board.c.o
+[ 14%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/board_service.c.o
+[ 15%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/rom_firmware.c.o
+[ 17%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/keyboard_controller.c.o
+[ 19%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/spi_controller.c.o
+[ 21%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/memory_controller.c.o
+[ 22%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/rom_backing.c.o
+[ 24%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/rom_download_stream.c.o
+[ 26%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/rom_download_controller.c.o
+[ 28%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/iomem_controller.c.o
+[ 29%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/harddrive_controller.c.o
+[ 31%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/onboard/onboard_transport.c.o
+[ 33%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/rtl_cpu_65816/rtl_cpu_65816.c.o
+[ 35%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/rtl_video_ctrl/rtl_video.c.o
+[ 36%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/rtl_video_ctrl/mmu_controller.c.o
+[ 38%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/rtl_video_ctrl/sw_switch.c.o
+[ 40%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/slot_peripherals/hard_drive.c.o
+[ 42%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/slot_peripherals/disc_drive.c.o
+[ 43%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/emulator/disasm_65816/disasm_816.c.o
+[ 45%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/source/app_emulator.c.o
+[ 47%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/source/input_drv.c.o
+[ 49%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/source/filesys_drv.c.o
+[ 50%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/graphics/draw.c.o
+[ 52%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/graphics/graphics.c.o
+[ 54%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/graphics/font_8x8.c.o
+[ 56%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/graphics/font_4x6.c.o
+[ 57%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/graphics/font_12x16.c.o
+[ 59%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/sdl_library/sdl_input.c.o
+[ 61%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/sdl_library/sdl_main.c.o
+[ 63%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/sdl_library/sdl_mouse.c.o
+[ 64%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/sdl_library/sdl_window.c.o
+[ 66%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/drivers/lcd_driver.c.o
+[ 68%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/drivers/mouse_driver.c.o
+[ 70%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/drivers/keyraw_driver.c.o
+[ 71%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/system/system_timer.c.o
+[ 73%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/system/t_threads.c.o
+[ 75%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/system/heap_mngr.c.o
+[ 77%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/framework/buffer.c.o
+[ 78%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/framework/timer.c.o
+[ 80%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/asm_embedded.c.o
+[ 82%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xaa.c.o
+[ 84%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xa.c.o
+[ 85%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xacharset.c.o
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xa.c: In function ‘pass2’:
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xa.c:349:11: warning: storing the address of local variable ‘datei’ in ‘filep’ [-Wdangling-pointer=]
+  349 |      filep=&datei;
+      |      ~~~~~^~~~~~~
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xa.c:337:12: note: ‘datei’ declared here
+  337 |      Datei datei;
+      |            ^~~~~
+In file included from /home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xa.c:42:
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xap.h:40:15: note: ‘filep’ declared here
+   40 | extern Datei *filep;
+      |               ^~~~~
+[ 87%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xal.c.o
+[ 89%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xao.c.o
+[ 91%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xap.c.o
+[ 92%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xar.c.o
+[ 94%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xar2.c.o
+[ 96%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xat.c.o
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xat.c: In function ‘t_p1’:
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xat.c:555:21: warning: variable ‘fstart’ set but not used [-Wunused-but-set-variable]
+  555 |                 int fstart;
+      |                     ^~~~~~
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xat.c:552:22: warning: variable ‘binfnam’ set but not used [-Wunused-but-set-variable]
+  552 |                 char binfnam[255];
+      |                      ^~~~~~~
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xat.c: In function ‘t_p2’:
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xat.c:945:21: warning: variable ‘flen’ set but not used [-Wunused-but-set-variable]
+  945 |                 int flen;
+      |                     ^~~~
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xat.c:944:21: warning: variable ‘fstart’ set but not used [-Wunused-but-set-variable]
+  944 |                 int fstart;
+      |                     ^~~~~~
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xat.c:941:22: warning: variable ‘binfnam’ set but not used [-Wunused-but-set-variable]
+  941 |                 char binfnam[255];
+      |                      ^~~~~~~
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xat.c: In function ‘t_conv’:
+/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xat.c:1535:10: warning: variable ‘m’ set but not used [-Wunused-but-set-variable]
+ 1535 |      int m, uz, byte;
+      |          ^
+[ 98%] Building C object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/xa_embedded/xau.c.o
+[100%] Linking CXX executable apple_cpld
+[100%] Built target apple_cpld

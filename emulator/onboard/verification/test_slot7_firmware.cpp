@@ -252,6 +252,9 @@ static void cpu_board_init(rtl_access_t &cpu, cpld_data_t &cpld,
     check(test_rom_bank_fixture::write_bank7(cpld) &&
           test_rom_bank_fixture::matches_canonical_image(),
           "legacy CPU fixture prepares bank 7 only through CPU-visible RTL/SRAM bus cycles");
+    check(test_rom_bank_fixture::release_overlay(cpld) &&
+          test_rom_bank_fixture::write_handoff_trampoline(cpld),
+          "legacy Apple-ROM fixture releases overlay via C046 and prepares MAIN trampoline over RTL bus");
 
     rtl_init_65816(&cpu);
     cpu.cpu_real_time = FALSE;
@@ -264,63 +267,29 @@ static void cpu_board_init(rtl_access_t &cpu, cpld_data_t &cpld,
     cpu.regs.sp.w = 0x01FF;
 }
 
-static bool queue_boot_keyboard_event(void)
-{
-    uint8_t keyboard_id = 0;
-    const bool queued = spi_controller_data_start(
-        SPI_REGISTER_KEYBOARD, 0x20, &keyboard_id);
-    check(queued, "queue a real SPI keyboard event for the synthesized ROM handoff");
-    return queued;
-}
-
-static bool run_boot_rom_handoff(rtl_access_t &cpu, cpld_data_t &cpld)
-{
-    cpu.exec_state = Exec_State_Reset;
-    if (!queue_boot_keyboard_event()) return false;
-
-    const uint16_t apple_vector = static_cast<uint16_t>(
-        rom_backing_read(0xFFFC, nullptr) |
-        (static_cast<uint16_t>(rom_backing_read(0xFFFD, nullptr)) << 8));
-    for (unsigned step = 0; step < 20000; ++step) {
-        if (cpu.regs.pc == apple_vector && cpu.exec_state == Exec_State_Fetch &&
-            cpu.cpu_cycles != 0) {
-            return true;
-        }
-        (void)cpu_step(cpu, cpld, nullptr);
-    }
-    return false;
-}
-
 static void cpu_init(rtl_access_t &cpu, cpld_data_t &cpld, uint16_t entry,
                      cpld_mode_t mode = CPLD_MODE_INTEGRATED)
 {
     cpu_board_init(cpu, cpld, mode);
 
-    // The synthesized diagnostic ROM is present in every build and owns
-    // $FFxx until its keyboard-triggered C046 handoff. Fixture entry points
-    // therefore begin only after the real CPU has executed that path.
-    const bool handed_off = run_boot_rom_handoff(cpu, cpld);
-    check(handed_off,
-          "fixture CPU reaches the Apple reset vector through the six-byte SRAM handoff");
-
-    // These fixtures intentionally start at a focused test routine after the
-    // normal handoff has completed. Keep the reset-visible processor state
-    // deterministic while retaining the RTL's released bootstrap state.
+    // Focused peripheral tests use an isolated bank-7 image fixture. Their
+    // production boot path is covered separately by test_rom_bootloader.cpp.
     cpu.regs.e = TRUE;
     cpu.regs.p.f_m = TRUE;
     cpu.regs.p.f_x = TRUE;
     cpu.regs.p.f_i = TRUE;
     cpu.regs.sp.w = 0x01FF;
     cpu.regs.pc = entry;
+    cpu.exec_state = Exec_State_Fetch;
 }
 
 static void cpu_init_reset(rtl_access_t &cpu, cpld_data_t &cpld,
                            cpld_mode_t mode = CPLD_MODE_INTEGRATED)
 {
-    // Use the production CPU reset microsequence and the Apple ROM reset
-    // vector instead of jumping directly into a peripheral entry point.
+    // This is a legacy Apple-ROM/peripheral regression fixture, not a cold
+    // bootstrap test. Bank 7 is explicitly prepared through RTL bus cycles;
+    // release the ROM overlay through the real C046 bus before CPU reset.
     cpu_board_init(cpu, cpld, mode);
-    (void)queue_boot_keyboard_event();
 }
 
 static bool cpu_step(rtl_access_t &cpu, cpld_data_t &cpld, const slot_bus_device_t *external)
@@ -863,8 +832,8 @@ static void verify_cpu_transport_recovery(rtl_access_t &cpu, cpld_data_t &cpld,
 
         // A mailbox reset alone and an ordinary Cn00/PR#n-style entry do not
         // clear the per-slot latch or send a new opcode. The physical RTL
-        // reset also restarts the direct ROM, so finish its real keyboard
-        // handoff before entering the second fixture routine.
+        // reset re-enables the boot overlay; retire it using the same
+        // explicitly isolated legacy bank-7 fixture before focused tests.
         const bool mailbox_reset = reset_mailbox_without_transport_recovery(cpld);
         rtl_init_65816(&cpu);
         cpu.cpu_real_time = FALSE;
@@ -879,7 +848,7 @@ static void verify_cpu_transport_recovery(rtl_access_t &cpu, cpld_data_t &cpld,
         // receive its real keyboard event through the normal SPI path.
         test_cpu_fault_mode = CPU_FAULT_NONE;
         test_cpu_fault_active = false;
-        const bool mailbox_boot_handoff = run_boot_rom_handoff(cpu, cpld);
+        const bool mailbox_boot_handoff = test_rom_bank_fixture::release_overlay(cpld);
         test_cpu_c0f1_writes = 0;
         test_cpu_fault_mode = CPU_FAULT_NONE;
         test_cpu_fault_active = false;
@@ -1774,7 +1743,9 @@ static bool boot_desktop_basic(rtl_access_t &cpu, cpld_data_t &cpld,
                      test_cpu_c0f2_reads == 0;
         if ((step & 0x7F) == 0) {
             const auto rows = screen_rows();
-            if (find_prompt_row(rows) < rows.size()) return true;
+            if (find_prompt_row(rows) < rows.size()) {
+                return true;
+            }
         }
     }
     std::printf("Desktop BASIC boot stopped at PC=$%04X after %llu cycles\n",
@@ -1843,9 +1814,34 @@ static void test_desktop_basic(rtl_access_t &cpu, cpld_data_t &cpld)
     const bool eighty = rtl_80_columns(cpld) && mmu_controller_read_sw_switch(SW_80COL);
     check(apple_c3 && apple_c8 && eighty && test_input_driver_read_count() == sizeof(pr3) - 1,
           "typed PR#3 executes the internal C3/C8 firmware and enables 80-column mode");
-    std::printf("Desktop BASIC %s, PRINT 6*7 %s, PR#3 C3=%u C8=%u 80COL=%u\n",
+
+    const uint16_t output_after_pr3 = static_cast<uint16_t>(
+        ram_read(0x0036u) | (static_cast<uint16_t>(ram_read(0x0037u)) << 8));
+    const char pr0[] = "PR#0\r";
+    test_keyboard_type(pr0);
+    bool pr0_echoed = false;
+    bool prompt_after_pr0 = false;
+    for (unsigned step = 0; step < 500000 && cpu_step(cpu, cpld, &device); ++step) {
+        if ((step & 0x7F) != 0 || test_keyboard_pending()) continue;
+        const auto rows = screen_rows();
+        for (const auto &row : rows) {
+            if (row.find("PR#0") != std::string::npos) {
+                pr0_echoed = true;
+            } else if (pr0_echoed && row.find(']') != std::string::npos) {
+                prompt_after_pr0 = true;
+            }
+        }
+        if (prompt_after_pr0) break;
+    }
+    const uint16_t output_after_pr0 = static_cast<uint16_t>(
+        ram_read(0x0036u) | (static_cast<uint16_t>(ram_read(0x0037u)) << 8));
+    check(prompt_after_pr0 && test_input_driver_read_count() == sizeof(pr0) - 1 &&
+          output_after_pr0 == output_after_pr3,
+          "typed PR#0 returns to BASIC and preserves the active slot-3 output vector");
+    std::printf("Desktop BASIC %s, PRINT 6*7 %s, PR#3 C3=%u C8=%u 80COL=%u, "
+                "PR#0 prompt=%u COUT=%04X/%04X\n",
                 basic ? "prompt reached" : "prompt missing", printed ? "returned 42" : "missing result",
-                apple_c3, apple_c8, eighty);
+                apple_c3, apple_c8, eighty, prompt_after_pr0, output_after_pr3, output_after_pr0);
 }
 
 static void test_desktop_card_diagnostic(rtl_access_t &cpu, cpld_data_t &cpld)

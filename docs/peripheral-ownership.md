@@ -1,6 +1,6 @@
 # Integrated and desktop peripheral ownership
 
-Set `MODE_SEL` before reset and keep the board strap stable during operation. High selects integrated mode. Low selects desktop mode. Both configurations use the same single-SRAM map and 128 KiB controller-side firmware image. `memory_controller_init()` leaves SRAM at its deterministic poison pattern; the `$10` `BOOT_DOWNLOAD` command streams image bytes through the existing IOMEM/SPI mailbox without writing SRAM from the host. The current diagnostic 256-byte ROM does not yet request that stream, so production cold boot from blank SRAM awaits CPLD-FW-0003.
+Set `MODE_SEL` before reset and keep the board strap stable during operation. High selects integrated mode. Low selects desktop mode. Both configurations use the same single-SRAM map and 128 KiB controller-side firmware image. `memory_controller_init()` leaves SRAM at its deterministic poison pattern; the production W65C02 boot ROM requests the `$10` `BOOT_DOWNLOAD` stream through the existing IOMEM/SPI mailbox and writes the image through CPU memory cycles. The controller never writes SRAM directly. Cold boot from poisoned SRAM passes in both modes; see [CPLD-FW-0003 verification](verification/CPLD-FW-0003/README.md).
 
 | Address | Integrated | Desktop |
 | --- | --- | --- |

@@ -52,6 +52,10 @@ static uint16_t iomem_request_size;
 
 static iomem_cmd_t *iomem_command_list;
 static iomem_cmd_t *iomem_active_command;
+#ifdef IOMEM_CONTROLLER_TEST
+static bool_t iomem_test_ack_override;
+static uint8_t iomem_test_ack_value;
+#endif
 
 //////////////////////////////////////////////////////////////////////////////////////
 
@@ -175,6 +179,10 @@ void iomem_controller_init(void)
 {
     iomem_command_list = NULL;
     iomem_controller_reset();
+#ifdef IOMEM_CONTROLLER_TEST
+    iomem_test_ack_override = FALSE;
+    iomem_test_ack_value = IOMEM_COMMAND_ACK;
+#endif
 }
 
 void iomem_controller_process(void)
@@ -251,7 +259,11 @@ void iomem_controller_process(void)
                         printf("Unknown IOMEM opcode 0x%02x\n", iomem_command);
                         iomem_begin_transmit(IOMEM_INVALID_COMMAND, IOMEM_STATE_IDLE);
                     } else {
-                        iomem_begin_transmit(IOMEM_COMMAND_ACK, IOMEM_STATE_REQUEST_START);
+                        uint8_t ack = IOMEM_COMMAND_ACK;
+#ifdef IOMEM_CONTROLLER_TEST
+                        if (iomem_test_ack_override) ack = iomem_test_ack_value;
+#endif
+                        iomem_begin_transmit(ack, IOMEM_STATE_REQUEST_START);
                     }
                 } else if (iomem_resume_state == IOMEM_STATE_REQUEST_COLLECT) {
                     if (iomem_request_index >= iomem_request_size ||
@@ -311,5 +323,17 @@ void iomem_controller_process(void)
 uint32_t iomem_controller_test_timeout_remaining(void)
 {
     return iomem_timeout_enabled ? iomem_watchdog : 0;
+}
+
+void iomem_controller_test_override_ack(uint8_t ack)
+{
+    iomem_test_ack_override = TRUE;
+    iomem_test_ack_value = ack;
+}
+
+void iomem_controller_test_clear_ack_override(void)
+{
+    iomem_test_ack_override = FALSE;
+    iomem_test_ack_value = IOMEM_COMMAND_ACK;
 }
 #endif

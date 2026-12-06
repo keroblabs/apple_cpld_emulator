@@ -68,6 +68,12 @@ command -v quartus_sh >/dev/null 2>&1 || {
     echo "Quartus not found in PATH or documented 25.1 installation" >&2
     exit 2
 }
+for tool in quartus_map quartus_fit quartus_asm quartus_sta; do
+    command -v "$tool" >/dev/null 2>&1 || {
+        echo "Missing Quartus tool: $tool" >&2
+        exit 2
+    }
+done
 
 {
     echo "Target: $part"
@@ -77,6 +83,7 @@ command -v quartus_sh >/dev/null 2>&1 || {
     quartus_sh --version
     quartus_map --version
     quartus_fit --version
+    quartus_asm --version
     quartus_sta --version
 } > artifacts/toolchain.txt 2>&1
 sha256sum "${rtl_sources[@]}" input/quartus/maxii/*.{qpf,qsf,sdc,tcl} \
@@ -89,13 +96,41 @@ if ! quartus_sh -t configure.tcl "$part" \
     exit 1
 fi
 
-# Standard full-flow compilation includes map, fit, assembler (POF) and STA
-# as supported by this device. No simulator or device-programmer is needed.
-if ! quartus_sh --flow compile cpld_top \
-    > "$workdir/artifacts/compile.log" 2>&1; then
-    echo "Quartus compilation failed (compile.log and available *.rpt)" >&2
+run_step() {
+    local step=$1
+    local logfile="$workdir/artifacts/$step.log"
+    shift
+    printf '\n=== Quartus %s ===\n' "$step" >> "$workdir/artifacts/compile.log"
+    if "$@" > "$logfile" 2>&1; then
+        cat "$logfile" >> "$workdir/artifacts/compile.log"
+        return 0
+    fi
+    cat "$logfile" >> "$workdir/artifacts/compile.log"
+    echo "Quartus $step failed ($logfile)" >&2
+    return 1
+}
+
+# Keep the standard analysis/map, fit, assembler and TimeQuest stages explicit.
+# The production 256-byte ROM requires area-oriented register packing to fit
+# this MAX II device; TimeQuest still reports every constrained timing path.
+: > "$workdir/artifacts/compile.log"
+if ! run_step map quartus_map cpld_top -c cpld_top \
+    --read_settings_files=on --write_settings_files=off; then
     exit 1
 fi
+if ! run_step fit quartus_fit cpld_top -c cpld_top \
+    --pack_register=minimize_area --read_settings_files=on \
+    --write_settings_files=off; then
+    exit 1
+fi
+if ! run_step asm quartus_asm cpld_top -c cpld_top \
+    --read_settings_files=on --write_settings_files=off; then
+    exit 1
+fi
+if ! run_step sta quartus_sta cpld_top -c cpld_top; then
+    exit 1
+fi
+cat "$workdir/artifacts/"{map,fit,asm,sta}.log > "$workdir/artifacts/compile.log"
 if [[ ! -s output_files/cpld_top.pof ]]; then
     echo "Quartus completed without expected nonempty MAX II POF" >&2
     exit 1

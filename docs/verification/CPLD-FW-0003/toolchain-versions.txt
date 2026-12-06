@@ -1,0 +1,6 @@
+cmake version 3.31.6
+
+CMake suite maintained and supported by Kitware (kitware.com/cmake).
+cc (GCC) 15.2.1 20260123 (Red Hat 15.2.1-7)
+c++ (GCC) 15.2.1 20260123 (Red Hat 15.2.1-7)
+Verilator 5.045 devel rev v5.044-96-g30e6cd909
