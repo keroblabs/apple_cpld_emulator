@@ -83,6 +83,8 @@ test_cflags=(-std=c11 -Wall -Wextra -Werror -O2 -DFILESYS_DRV_TEST -DIOMEM_CONTR
 "$CC" "${test_cflags[@]}" -c "$onboard/iomem_controller.c" -o "$build_dir/iomem_controller.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/spi_controller.c" -o "$build_dir/spi_controller.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/harddrive_controller.c" -o "$build_dir/harddrive_controller.o"
+"$CC" "${test_cflags[@]}" -c "$onboard/rom_download_stream.c" -o "$build_dir/rom_download_stream.o"
+"$CC" "${test_cflags[@]}" -c "$onboard/rom_download_controller.c" -o "$build_dir/rom_download_controller.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/keyboard_controller.c" -o "$build_dir/keyboard_controller.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/board_service.c" -o "$build_dir/board_service.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/onboard_transport.c" -o "$build_dir/onboard_transport.o"
@@ -125,11 +127,11 @@ fi
     -D_DEBUG_GPIO -DEXTERNAL_CPU -DVERILATOR_RUN -DEXTERNAL_MEMORY \
     --top-module cpld_top --Mdir "$build_dir/cpld_top" "-I$rtl_single" \
     -CFLAGS "${headers[*]} -DFILESYS_DRV_TEST -DIOMEM_CONTROLLER_TEST -DIOMEM_TIMEOUT_SERVICE_CYCLES=2000" \
-    -LDFLAGS "$build_dir/memory_controller.o $build_dir/mmu_controller.o $build_dir/sw_switch.o $build_dir/rom_backing.o $build_dir/rom_firmware.o $build_dir/iomem_controller.o $build_dir/spi_controller.o $build_dir/harddrive_controller.o $build_dir/keyboard_controller.o $build_dir/board_service.o $build_dir/onboard_transport.o $build_dir/filesys_drv.o $build_dir/disc_drive.o $build_dir/rtl_cpu_65816.o $build_dir/disasm_816.o ${xa_objects[*]}" \
+    -LDFLAGS "$build_dir/memory_controller.o $build_dir/mmu_controller.o $build_dir/sw_switch.o $build_dir/rom_backing.o $build_dir/rom_firmware.o $build_dir/rom_download_stream.o $build_dir/rom_download_controller.o $build_dir/iomem_controller.o $build_dir/spi_controller.o $build_dir/harddrive_controller.o $build_dir/keyboard_controller.o $build_dir/board_service.o $build_dir/onboard_transport.o $build_dir/filesys_drv.o $build_dir/disc_drive.o $build_dir/rtl_cpu_65816.o $build_dir/disasm_816.o ${xa_objects[*]}" \
     "${rtl_files[@]}" "$tests_dir/test_input_driver.cpp" "$tests_dir/test_rom_bus.cpp" \
     "$tests_dir/test_external_peripherals.cpp" \
     "$tests_dir/test_peripheral_pins.cpp" "$tests_dir/test_iomem_hdd.cpp" "$tests_dir/test_slot7_firmware.cpp" \
-    "$tests_dir/test_boot_storage.cpp" \
+    "$tests_dir/test_boot_storage.cpp" "$tests_dir/test_rom_download.cpp" \
     "$cpld/rtl_model.cpp" "$cpld/rtl_interface.cpp" "$cpld/rtl_cpu_bus.cpp" \
     "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
 
@@ -137,6 +139,9 @@ if [[ "${BOOT_STORAGE_POC:-0}" == 1 ]]; then
     "$build_dir/cpld_top/Vcpld_top" --boot-storage-poc "$repo_dir/firmware/bootloader/boot_direct_poc.hex"
     exit $?
 fi
+
+"$build_dir/cpld_top/Vcpld_top" --rom-download-stream "$fixture_root" || exit $?
+"$build_dir/cpld_top/Vcpld_top" --rom-download "$fixture_root" || exit $?
 
 printf 'Consolidated single-interface cpld_top integration (MEM_ADDR_OUT A18..A8)\n'
 status=0

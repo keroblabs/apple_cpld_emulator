@@ -10,6 +10,7 @@
 #include "apple2rom.h"
 #include "board_service.h"
 #include "memory_controller.h"
+#include "test_rom_bank_fixture.h"
 
 namespace {
 unsigned sram_reads;
@@ -26,10 +27,18 @@ struct FixtureTests {
     cpld_data_t cpld;
     unsigned checks = 0;
     unsigned failures = 0;
+    bool rom_image_ready = true;
 
-    explicit FixtureTests(cpld_mode_t mode) : mode(mode)
+    explicit FixtureTests(cpld_mode_t mode, bool load_rom_image = false) : mode(mode)
     {
+        memory_controller_init();
         rtl_model_reset(&cpld, mode);
+        mmu_controller_init();
+        if (load_rom_image) {
+            rom_backing_init();
+            rom_image_ready = test_rom_bank_fixture::write_bank7(cpld) &&
+                              test_rom_bank_fixture::matches_canonical_image();
+        }
         access(0xC006, false);
         access(0xC00A, false);
     }
@@ -101,7 +110,9 @@ unsigned test_slot_rom(cpld_mode_t mode)
     const bool desktop = mode == CPLD_MODE_DESKTOP;
     ExternalCardBusFixture bus{1, 4, 5, 6, 7}; // Slot 2 is empty.
     const auto device = bus.device();
-    FixtureTests test(mode);
+    FixtureTests test(mode, true);
+    test.check(test.rom_image_ready,
+               "legacy slot-ROM fixture uses canonical image loaded through CPU/RTL/SRAM cycles");
 
     for (unsigned slot : {1, 4, 5, 6, 7}) {
         const uint16_t window = 0xC000 + slot * 0x100;
@@ -143,7 +154,9 @@ unsigned test_expansion_rom()
 {
     ExternalCardBusFixture bus{4, 6, 7};
     const auto device = bus.device();
-    FixtureTests test(CPLD_MODE_DESKTOP);
+    FixtureTests test(CPLD_MODE_DESKTOP, true);
+    test.check(test.rom_image_ready,
+               "legacy expansion-ROM fixture uses canonical image loaded through CPU/RTL/SRAM cycles");
     auto no_driver = [&](uint16_t address, const char *message) {
         const unsigned before = sram_reads;
         test.access(address, true, 0, &device);

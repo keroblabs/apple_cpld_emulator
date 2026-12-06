@@ -24,6 +24,7 @@
 #include "spi_controller.h"
 #include "board_service.h"
 #include "test_input_driver.h"
+#include "test_rom_bank_fixture.h"
 
 extern "C" {
 void filesys_drv_test_limit_next_write(uint32_t max_bytes);
@@ -247,6 +248,10 @@ static void cpu_board_init(rtl_access_t &cpu, cpld_data_t &cpld,
         check(false, "production controller startup completes before CPU execution");
     }
     mmu_controller_init();
+    rom_backing_init();
+    check(test_rom_bank_fixture::write_bank7(cpld) &&
+          test_rom_bank_fixture::matches_canonical_image(),
+          "legacy CPU fixture prepares bank 7 only through CPU-visible RTL/SRAM bus cycles");
 
     rtl_init_65816(&cpu);
     cpu.cpu_real_time = FALSE;
@@ -1192,6 +1197,7 @@ int run_slot7_firmware_tests(const char *fixture_root, const char *original_imag
           filesys_drv_test_set_root(missing_firmware_root.c_str()) != FALSE,
           "select an isolated project root without production firmware for loader failure verification");
     const bool loader_failed_closed = rom_firmware_init() == FALSE &&
+        rom_backing_data() == nullptr &&
         std::all_of(slot7_rom, slot7_rom + ROM_SLOT_SIZE, [](uint8_t byte) { return byte == 0; }) &&
         std::memcmp(slot1_before.data(), rom_backing_slot_buffer(1), ROM_SLOT_SIZE) == 0 &&
         std::memcmp(slot2_before.data(), rom_backing_slot_buffer(2), ROM_SLOT_SIZE) == 0 &&
@@ -1207,11 +1213,13 @@ int run_slot7_firmware_tests(const char *fixture_root, const char *original_imag
     check(filesys_drv_test_set_root(cpu_root.c_str()) != FALSE,
           "select only the disposable CPU-test media root");
     memory_controller_init();
+    rom_backing_init();
     check(rom_backing_write_image(export_image.c_str()) == 0 &&
           check_production_export(export_image, slot7_image),
           "normal 128 KiB export contains only the intended production ROM and leaves other slots reserved");
     std::memcpy(slot1_rom, export_fixture_image, sizeof(export_fixture_image));
     memory_controller_init();
+    rom_backing_init();
     check(rom_backing_write_image(export_image.c_str()) == 0 &&
           check_export(export_image, slot7_image, export_fixture_image),
           "separate verification export adds only the dedicated slot-1 fixture to production ROM");

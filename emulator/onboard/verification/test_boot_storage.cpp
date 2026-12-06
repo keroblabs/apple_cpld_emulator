@@ -9,10 +9,12 @@
 #include "board_service.h"
 #include "memory_controller.h"
 #include "rom_backing.h"
+#include "rom_firmware.h"
 #include "spi_controller.h"
 #include "iomem_controller.h"
 #include "rtl_cpu_65816.h"
 #include "mmu_controller.h"
+#include "test_rom_bank_fixture.h"
 
 namespace {
 unsigned failures;
@@ -36,6 +38,10 @@ void test_registers(cpld_mode_t mode, const std::vector<uint8_t> &image)
 {
     cpld_data_t cpld{};
     rtl_model_reset(&cpld, mode);
+    mmu_controller_init();
+    check(test_rom_bank_fixture::write_bank7(cpld) &&
+          test_rom_bank_fixture::matches_canonical_image(),
+          "legacy boot-ROM register fixture populates bank 7 through real CPU/RTL/SRAM cycles");
     check(access(cpld, 0xFFFC) == 0x00 &&
           access(cpld, 0xFFFD) == 0xFF && cpld.MMU.ram_en_n,
           "reset vector selects direct ROM at FF00 without selecting SRAM");
@@ -80,6 +86,9 @@ void test_cpu(cpld_mode_t mode, const std::vector<uint8_t> &image)
     mmu_controller_init();
     spi_controller_init();
     iomem_controller_init();
+    check(test_rom_bank_fixture::write_bank7(cpld) &&
+          test_rom_bank_fixture::matches_canonical_image(),
+          "legacy boot-ROM CPU fixture populates bank 7 through real CPU/RTL/SRAM cycles");
     rtl_init_65816(&cpu);
     cpu.cpu_real_time = FALSE;
     // Capture the original MAIN SRAM page through the real bus.
@@ -156,6 +165,8 @@ int run_boot_storage_poc(const char *path)
         return 1;
     }
     failures = 0;
+    check(rom_firmware_init() != FALSE,
+          "prepare the canonical controller-side image for isolated legacy boot-ROM checks");
     memory_controller_init();
     for (auto mode : {CPLD_MODE_INTEGRATED, CPLD_MODE_DESKTOP}) {
         test_registers(mode, image);

@@ -1,29 +1,16 @@
 #include "memory_controller.h"
 #include "rtl_model.h"
-#include "rom_backing.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define ROM_SRAM_BANK_BASE 0x70000u
-#define ROM_SRAM_BANK_SIZE 0x10000u
-
 static uint8_t ram_memory[RAM_MEMORY_SIZE];
-
-// CPLD-HW-0010 Phase 1 exception: seed the actual SRAM model once when a
-// fresh board is initialized. This is the only ROM-to-SRAM host copy. It is
-// removed with the Phase 2 loader and is never consulted by bus accesses.
-static void memory_controller_seed_phase1_rom_bank(void)
-{
-    for (uint32_t offset = 0; offset < ROM_SRAM_BANK_SIZE; ++offset)
-        ram_memory[ROM_SRAM_BANK_BASE + offset] = rom_backing_read(offset, NULL);
-}
 
 void memory_controller_init(void)
 {
-    rom_backing_init();
+    // SRAM powers up with a deterministic poison pattern in this model. All
+    // later contents come only from sampled physical CPU/RTL bus cycles.
     memset(ram_memory, 0xA0, sizeof(ram_memory));
-    memory_controller_seed_phase1_rom_bank();
 }
 
 bool_t memory_controller_inspect_physical(uint32_t physical_address,

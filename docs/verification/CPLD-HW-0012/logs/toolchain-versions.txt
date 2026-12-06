@@ -1,0 +1,7 @@
+Run date: 2026-12-06
+Host: Linux devel 6.18.10-100.fc42.x86_64
+CMake: 3.31.6
+C++ compiler: GCC 15.2.1 20260123 (Red Hat 15.2.1-7)
+Python: 3.13.11
+Verilator: 5.045 devel rev v5.044-96-g30e6cd909
+Quartus: NOT TESTED at the HW-0012 checkpoint; the mock MAX II test is not a fit.

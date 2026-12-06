@@ -27,6 +27,7 @@ static uint8_t *const slot_roms[8] = {
 };
 
 static uint8_t rom_space[ ROM_BACKING_SIZE ];
+static uint8_t rom_space_initialized;
 
 uint8_t *rom_backing_slot_buffer( unsigned slot )
 {
@@ -36,6 +37,7 @@ uint8_t *rom_backing_slot_buffer( unsigned slot )
 
 void rom_backing_init( void )
 {
+    rom_backing_invalidate();
     memset( rom_space, 0, sizeof( rom_space ) );
     memcpy( &rom_space[ ROM_SYSTEM_BASE ], apple_rom_bin, sizeof( apple_rom_bin ) );
     for( size_t slot = 0; slot < sizeof( slot_roms ) / sizeof( slot_roms[0] ); ++slot )
@@ -45,11 +47,22 @@ void rom_backing_init( void )
             memcpy( &rom_space[ slot * ROM_SLOT_SIZE ], slot_roms[slot], ROM_SLOT_SIZE );
         }
     }
+    rom_space_initialized = 1u;
+}
+
+void rom_backing_invalidate( void )
+{
+    rom_space_initialized = 0u;
+}
+
+const uint8_t *rom_backing_data( void )
+{
+    return rom_space_initialized ? rom_space : NULL;
 }
 
 int rom_backing_write_image( const char *path )
 {
-    if( path == NULL || path[0] == '\0' )
+    if( !rom_space_initialized || path == NULL || path[0] == '\0' )
     {
         return -1;
     }
@@ -94,7 +107,7 @@ int rom_backing_write_image( const char *path )
 
 uint8_t rom_backing_read( uint32_t phys_addr, int *out_of_bounds )
 {
-    const int invalid_address = phys_addr >= ROM_BACKING_SIZE;
+    const int invalid_address = !rom_space_initialized || phys_addr >= ROM_BACKING_SIZE;
     if( out_of_bounds )
     {
         *out_of_bounds = invalid_address;

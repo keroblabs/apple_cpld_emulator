@@ -126,7 +126,9 @@ void board_service_cpu_cycle(rtl_access_t *cpu, cpld_data_t *cpld,
     rtl_cpu_execute(cpu);
     if (cpu->cpu_halt == CPU_HALT_NONE) {
         spi_controller_process(cpld);
-        if (cpld->mode == CPLD_MODE_INTEGRATED) iomem_controller_process();
+        // RTL gates the desktop mailbox after bootstrap. Keep the controller
+        // service active in both modes without inspecting boot state or PC.
+        iomem_controller_process();
 
         is_read = (cpu->instr_state == Instr_State_BusWrite) ? FALSE : TRUE;
         is_cpu_bus_transaction = (cpu->instr_state == Instr_State_BusRead) ||

@@ -1,6 +1,6 @@
 # Integrated and desktop peripheral ownership
 
-Set `MODE_SEL` before reset and keep the board strap stable during operation. High selects integrated mode. Low selects desktop mode. Both configurations use the same single-SRAM map and 128 KiB firmware preparation/export format. The current Phase 1 emulator temporarily preloads bank 7 once at initialization.
+Set `MODE_SEL` before reset and keep the board strap stable during operation. High selects integrated mode. Low selects desktop mode. Both configurations use the same single-SRAM map and 128 KiB controller-side firmware image. `memory_controller_init()` leaves SRAM at its deterministic poison pattern; the `$10` `BOOT_DOWNLOAD` command streams image bytes through the existing IOMEM/SPI mailbox without writing SRAM from the host. The current diagnostic 256-byte ROM does not yet request that stream, so production cold boot from blank SRAM awaits CPLD-FW-0003.
 
 | Address | Integrated | Desktop |
 | --- | --- | --- |

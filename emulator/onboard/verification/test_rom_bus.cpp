@@ -25,6 +25,7 @@ extern "C" {
 #include "rtl_model.h"
 #include "rtl_interface.h"
 #include "Vcpld_top___024root.h"
+#include "test_rom_bank_fixture.h"
 
 static unsigned checks;
 static unsigned failures;
@@ -44,6 +45,8 @@ static bool expect_memory_abort(cpld_data_t cpld, uint32_t address, uint8_t data
 }
 
 int run_iomem_hdd_tests(cpld_data_t *cpld, const char *fixture_root);
+int run_rom_download_stream_host_tests(const char *image_root);
+int run_iomem_rom_download_tests(const char *image_root);
 int run_slot7_firmware_tests(const char *fixture_root, const char *original_image);
 int run_desktop_cpu_test(const char *scenario);
 int run_peripheral_pin_tests(cpld_mode_t mode);
@@ -1326,28 +1329,24 @@ static bool read_export(const char *path, uint8_t *bytes)
     return true;
 }
 
-static void verify_phase1_bank7_seed(const uint8_t *image)
+static void verify_blank_bank7_startup(void)
 {
     unsigned mismatches = 0;
     uint32_t first_mismatch = 0;
-    uint8_t expected = 0;
     uint8_t actual = 0;
     for (uint32_t offset = 0; offset < 0x10000u; ++offset) {
         const bool inspected = memory_controller_inspect_physical(0x70000u + offset,
                                                                   &actual);
-        if (!inspected || actual != image[offset]) {
-            if (mismatches == 0) {
-                first_mismatch = offset;
-                expected = image[offset];
-            }
+        if (!inspected || actual != 0xA0) {
+            if (mismatches == 0) first_mismatch = offset;
             ++mismatches;
         }
     }
     check(mismatches == 0,
-          "temporary initialization seeds all 64 KiB of physical bank 7 from the canonical image");
+          "memory-controller startup leaves all 64 KiB of physical bank 7 at the poison pattern");
     if (mismatches != 0) {
-        std::printf("Phase 1 SRAM seed mismatch: %u bytes; first offset $%04X got $%02X expected $%02X\n",
-                    mismatches, first_mismatch, actual, expected);
+        std::printf("Unexpected startup bank-7 data: %u bytes; first offset $%04X got $%02X expected $A0\n",
+                    mismatches, first_mismatch, actual);
     }
 }
 
@@ -1526,6 +1525,11 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     rtl_model_reset(&cpld, mode);
     memory_controller_init();
     mmu_controller_init();
+    check(test_rom_bank_fixture::write_bank7(cpld) &&
+          test_rom_bank_fixture::matches_canonical_image(),
+          "isolated legacy ROM fixture writes canonical bytes through CPU/RTL/SRAM cycles");
+    rtl_model_reset(&cpld, mode);
+    mmu_controller_init();
     check(p_model->MODE_SEL == mode, "requested strap is applied at reset");
     test_mmu_peripheral_outputs(cpld);
     test_system_spi(cpld);
@@ -1623,6 +1627,13 @@ int run_boot_storage_poc(const char *path);
 
 int main(int argc, char **argv)
 {
+    if (argc == 3 && std::strcmp(argv[1], "--rom-download-stream") == 0) {
+        return run_rom_download_stream_host_tests(argv[2]);
+    }
+    if (argc == 3 && std::strcmp(argv[1], "--rom-download") == 0) {
+        rtl_model_init();
+        return run_iomem_rom_download_tests(argv[2]);
+    }
     if (argc == 3 && std::strcmp(argv[1], "--boot-storage-poc") == 0) {
         rtl_model_init();
         return run_boot_storage_poc(argv[2]);
@@ -1659,11 +1670,17 @@ int main(int argc, char **argv)
     }
     memory_controller_init();
     mmu_controller_init();
+    rom_backing_init();
     static uint8_t bytes[ROM_BACKING_SIZE];
     if (!read_export(argv[1], bytes)) {
         return 1;
     }
-    verify_phase1_bank7_seed(bytes);
+    verify_blank_bank7_startup();
+    check(test_rom_bank_fixture::write_bank7(cpld) &&
+          test_rom_bank_fixture::matches_canonical_image(),
+          "isolated legacy ROM fixture writes canonical bytes through CPU/RTL/SRAM cycles");
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    mmu_controller_init();
     test_spi_mailbox(cpld);
     expect_unselected_iostb(cpld,
                             "SRAM remains deselected for IOSTB after reset with no owner");

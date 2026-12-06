@@ -51,9 +51,15 @@ bool_t rom_firmware_init(void)
 {
     size_t index;
 
+    // A previous successful image must not remain streamable if a current
+    // XA source is missing or fails to assemble.
+    rom_backing_invalidate();
     filesys_drv_init();
     for (index = 0; index < sizeof(firmware_sources) / sizeof(firmware_sources[0]); ++index) {
         if (!rom_firmware_load(&firmware_sources[index])) return FALSE;
     }
+    // Publish only controller-side ROM sources after all XA inputs succeeded.
+    // The SRAM device model is initialized separately and never copies these.
+    rom_backing_init();
     return TRUE;
 }

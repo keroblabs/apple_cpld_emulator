@@ -1,4 +1,4 @@
-# Synthesized bootstrap ROM and single-SRAM Phase 1
+# Synthesized bootstrap ROM and single-SRAM bootstrap
 
 ## Bootstrap ROM
 
@@ -20,11 +20,22 @@ AUX7 alias AUX0. RTL owns ROM read selection, address translation and the
 bank-7 write guard. The emulator models one physical SRAM and obeys the
 sampled address, CE, shared strobes, CPU R/W and DATA pins.
 
-For this phase, `memory_controller_init()` performs one isolated preload from
-the existing canonical firmware preparation into bank 7 before CPU execution.
-The copy does not participate in runtime reads or writes. Phase 2 removes
-this preload when the production IOMEM firmware-download service is added.
-No production downloader or new programming aperture is included here.
+## CPLD-HW-0012 checkpoint
+
+The temporary Phase-1 preload has been removed. `memory_controller_init()`
+now initializes every SRAM byte to the `0xA0` poison pattern. The host-side
+`BOOT_DOWNLOAD` (`$10`) IOMEM service is registered in integrated and desktop
+modes and streams the prepared Apple and XA slot images over the existing
+mailbox. It never writes the SRAM model or fabricates mailbox state.
+
+The active 256-byte ROM remains the historical keyboard-triggered diagnostic,
+so it does not yet request the image. Normal cold boot from blank SRAM is not
+expected at this checkpoint. CPLD-FW-0003 replaces the diagnostic with the
+W65C02 receiver and completes production startup. Isolated verification
+fixtures still populate bank 7 for legacy ROM/MMU checks, using real CPU-visible
+switches and RTL/SRAM cycles; production startup and ROM-download acceptance do
+not call those fixtures. The optional `BOOT_STORAGE_POC=1` regression is a
+historical diagnostic check, not evidence of a production cold boot.
 
 ## Build and verification
 
@@ -45,6 +56,7 @@ bash scripts/build-maxii.sh epm570
 
 The original 32-byte `boot_rom.v`, `block_storage.v`, and related legacy
 images remain disconnected. The inactive `block_storage.v` source is kept
-for possible future use; it is not a Phase 1 dependency. See
+for possible future use; it is not a production bootstrap dependency. See
 [`ramworks-memory-map.md`](ramworks-memory-map.md) and the
-[CPLD-HW-0010 evidence report](verification/CPLD-HW-0010/README.md).
+[CPLD-HW-0012 evidence report](verification/CPLD-HW-0012/README.md), plus the
+historical [CPLD-HW-0010 report](verification/CPLD-HW-0010/README.md).

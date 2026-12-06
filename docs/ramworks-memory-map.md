@@ -59,11 +59,21 @@ Logical AUX6 is visible to the video observer as AUX0 after `$C046`; the
 extended banks remain isolated from the video mirror. Physical selection and
 translation remain exclusively in RTL.
 
-## Phase 1 emulator initialization
+## Emulator initialization and ROM download
 
-For this phase, `memory_controller_init()` performs one temporary copy of the
-canonical prepared firmware image into physical bank 7 before CPU execution.
-Subsequent emulator bus cycles use only the sampled CE, address, read/write
-strobes, CPU R/W and DATA ownership. No runtime access is redirected to a ROM
-backing store. Phase 2 removes this preload when the production IOMEM loader
-provides the board image. See [CPLD-HW-0010 verification](verification/CPLD-HW-0010/README.md).
+`memory_controller_init()` initializes the SRAM model with a deterministic
+`0xA0` poison pattern. It does not prepare or copy ROM data. `rom_firmware_init()`
+assembles the assigned slot firmware and publishes a controller-side image;
+the `$10` `BOOT_DOWNLOAD` IOMEM service streams its six approved records from
+that image in integrated and desktop modes. The service never translates
+destinations or accesses modeled SRAM. The W65C02 boot receiver is being
+implemented under CPLD-FW-0003.
+
+At the CPLD-HW-0012 checkpoint, the 256-byte ROM is still the diagnostic
+image and cannot request the download. A production cold boot from poisoned
+SRAM is therefore not expected until CPLD-FW-0003 is complete. Legacy ROM and
+MMU regressions use explicitly isolated test fixtures that program bank 7
+through CPU-visible soft switches, RTL cycles and the modeled physical bus;
+they are not used by production startup or the ROM-download acceptance tests.
+See [CPLD-HW-0012 verification](verification/CPLD-HW-0012/README.md) and the
+historical [CPLD-HW-0010 verification](verification/CPLD-HW-0010/README.md).

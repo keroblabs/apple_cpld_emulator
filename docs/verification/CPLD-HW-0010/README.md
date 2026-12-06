@@ -1,5 +1,12 @@
 # CPLD-HW-0010 — Phase 1 single-SRAM verification
 
+> Historical Phase-1 evidence. CPLD-HW-0012 supersedes the temporary
+> `memory_controller_init()` ROM preload described in this report. Production
+> startup is now poison-only and the host streams ROM over IOMEM; the current
+> intermediate limitation and verification are documented in
+> [`CPLD-HW-0012`](../CPLD-HW-0012/README.md). The results below remain intact
+> as evidence for the earlier RTL and bus checkpoint.
+
 **Result:** RTL and emulator implementation ready for independent review. The
 required EPM570 Quartus compile/fit is **NOT TESTED** because neither a local
 Quartus installation nor the configured remote build host was available. This
