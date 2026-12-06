@@ -81,12 +81,14 @@ CMake expects it:
   )
   verilator --cc --build --top-module cpld_top \
     -Wall -Wno-UNUSEDPARAM --pins-inout-enables \
-    -D_DEBUG_GPIO -DEXTERNAL_CPU -DVERILATOR_RUN -DEXTERNAL_MEMORY \
+    -D_DEBUG_GPIO -DEXTERNAL_CPU -DEXTERNAL_MEMORY \
     -I"$HOME/Tools/verilator/include" "${rtl_sources[@]}"
 )
 ```
 
 This step produces the `Vcpld_top` Verilator model in `rtl_single/obj_dir`.
+The model always includes the physical `/14` clock divider; `PHI_0` is an
+internal generated signal observed read-only by the host scheduler.
 The emulator's CMake target links that model; CMake does not invoke Verilator
 or the boot ROM generator for you.
 

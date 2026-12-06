@@ -1,11 +1,6 @@
 module cpld_top(
     input           RESET,
-`ifdef VERILATOR_RUN
-    // Preserve the emulator's existing cycle scheduler and model ABI.
-    input           PHI_0,
-`else
     input           CLK_14M,
-`endif
     input           CPU_RW,
     input  [15:0]   ADDR,
 
@@ -82,14 +77,14 @@ assign RAM_EN_N = mmu_ram_en_n | boot_select;
 assign BUS_RD_N = mmu_bus_rd_n | boot_select;
 assign BUS_WR_N = mmu_bus_wr_n | boot_select;
 
-`ifndef VERILATOR_RUN
-// Hardware: the oscillator drives a free-running, registered CPU clock.
-wire            PHI_0;
+// The same free-running divider is used in hardware and Verilator. The
+// generated model exposes this internal phase read-only to its scheduler;
+// there is no host-driven PHI_0 input or additional package pin.
+wire PHI_0 /* verilator public_flat_rd */;
 clock_block u_clock_block (
     .CLK_14M         (CLK_14M),
     .PHI_0           (PHI_0)
 );
-`endif
 
 assign          PHIO_0        = PHI_0 & DMA_N;
 assign          BUS_N         = ~DMA_N;

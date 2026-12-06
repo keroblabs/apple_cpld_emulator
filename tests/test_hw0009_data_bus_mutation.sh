@@ -22,7 +22,6 @@ sed -i "s/assign DATA = cpld_data_drive ? cpld_data_out : 8'bzzzzzzzz;/assign DA
     "$build_dir/mutated/cpld_top.v"
 
 "$verilator" --cc --exe --build -j 2 -Wno-UNUSEDPARAM --pins-inout-enables \
-    -DVERILATOR_RUN \
     --top-module cpld_top --Mdir "$build_dir/clean" -I"$rtl_dir" \
     "$rtl_dir"/*.v "$probe" > "$build_dir/clean-build.log" 2>&1 || {
         cat "$build_dir/clean-build.log" >&2
@@ -31,7 +30,6 @@ sed -i "s/assign DATA = cpld_data_drive ? cpld_data_out : 8'bzzzzzzzz;/assign DA
 "$build_dir/clean/Vcpld_top" > "$build_dir/clean-probe.log" 2>&1
 
 "$verilator" --cc --exe --build -j 2 -Wno-UNUSEDPARAM --pins-inout-enables \
-    -DVERILATOR_RUN \
     --top-module cpld_top --Mdir "$build_dir/mutated" -I"$build_dir/mutated" \
     "$build_dir/mutated"/*.v "$probe" > "$build_dir/mutated-build.log" 2>&1 || {
         cat "$build_dir/mutated-build.log" >&2

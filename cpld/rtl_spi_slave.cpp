@@ -1,8 +1,12 @@
 #include "rtl_interface.h"
 
-// Four scheduler ticks per SPI half-clock, matching the PHI_0 half-period.
-// This keeps the serial link independent from a CPU request's control flow.
-#define SPI_HALF_PERIOD_TICKS 4
+// Keep the prior four scheduler ticks per half-period and nine ticks per CPU
+// access relative to the generated oscillator. A PHI_0 period is fourteen
+// oscillator cycles, so a serial half-period averages 56/9 CLK_14M cycles.
+// This is about 1.15 MHz; HW-0015 may retime it to the qualified wire limit.
+#define SPI_HALF_PERIOD_BASE 6
+#define SPI_HALF_PERIOD_FRAC 2
+#define SPI_HALF_PERIOD_DENOM 9
 // Two reset-release edges, two toggle synchronizer edges, one status load.
 #define SPI_INIT_CLOCKS 5
 
@@ -17,6 +21,8 @@ void spi_slave_process( cpld_model_t *context )
         iou->spi_init_clocks = SPI_INIT_CLOCKS;
         iou->spi_bit_index = 12; // 5 command/status bits + 8 data bits
         iou->spi_clock_div = 0;
+        iou->spi_half_fraction = 0;
+        iou->spi_half_period = SPI_HALF_PERIOD_BASE;
         iou->spi_miso_latched = 0;
         iou->spi_slave_state = SPI_SLAVE_STATE_RESET_LOW;
     }
@@ -86,10 +92,20 @@ void spi_slave_latch( cpld_model_t *context )
     if( state == SPI_SLAVE_STATE_IDLE || state == SPI_SLAVE_STATE_DONE )
         return;
 
-    if( ++iou->spi_clock_div < SPI_HALF_PERIOD_TICKS )
+    if( ++iou->spi_clock_div < iou->spi_half_period )
         return;
 
     iou->spi_clock_div = 0;
+    iou->spi_half_fraction += SPI_HALF_PERIOD_FRAC;
+    if( iou->spi_half_fraction >= SPI_HALF_PERIOD_DENOM )
+    {
+        iou->spi_half_fraction -= SPI_HALF_PERIOD_DENOM;
+        iou->spi_half_period = SPI_HALF_PERIOD_BASE + 1;
+    }
+    else
+    {
+        iou->spi_half_period = SPI_HALF_PERIOD_BASE;
+    }
     switch( state )
     {
         case SPI_SLAVE_STATE_RESET_LOW:
@@ -132,6 +148,7 @@ void spi_slave_latch( cpld_model_t *context )
         case SPI_SLAVE_STATE_CLOSE:
             // Completion remains observable until the queue consumes it.
             iou->spi_slave_state = SPI_SLAVE_STATE_DONE;
+            ++iou->spi_frame_counter;
             break;
     }
 }
@@ -170,6 +187,8 @@ void spi_slave_reset( cpld_model_t *context )
     iou->spi_pending = FALSE;
     iou->spi_slave_state = SPI_SLAVE_STATE_IDLE;
     iou->spi_clock_div = 0;
+    iou->spi_half_fraction = 0;
+    iou->spi_half_period = SPI_HALF_PERIOD_BASE;
     iou->spi_miso_latched = 0;
     iou->spi_data_rcvr = 0;
     iou->spi_bit_index = 0;

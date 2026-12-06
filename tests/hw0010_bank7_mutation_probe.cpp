@@ -1,5 +1,23 @@
 #include <cstdio>
 #include "Vcpld_top.h"
+#include "Vcpld_top___024root.h"
+
+static void oscillator_cycle(Vcpld_top &dut)
+{
+    dut.CLK_14M = 0;
+    dut.eval();
+    dut.CLK_14M = 1;
+    dut.eval();
+}
+
+static bool wait_phase(Vcpld_top &dut, bool high)
+{
+    for (unsigned cycle = 0; cycle < 14; ++cycle) {
+        if (static_cast<bool>(dut.rootp->cpld_top__DOT__PHI_0) == high) return true;
+        oscillator_cycle(dut);
+    }
+    return static_cast<bool>(dut.rootp->cpld_top__DOT__PHI_0) == high;
+}
 
 struct BusSample {
     unsigned physical_address;
@@ -14,17 +32,16 @@ static BusSample cycle(Vcpld_top &dut, unsigned address, bool read,
     dut.ADDR = address;
     dut.CPU_RW = read;
     dut.DATA = data;
-    dut.PHI_0 = 0;
+    (void)wait_phase(dut, false);
     dut.eval();
-    dut.PHI_0 = 1;
-    dut.eval();
+    (void)wait_phase(dut, true);
     const BusSample sample = {
         (static_cast<unsigned>(dut.MEM_ADDR_OUT) << 8) | (address & 0xFF),
         static_cast<unsigned>(dut.RAM_EN_N),
         static_cast<unsigned>(dut.BUS_RD_N),
         static_cast<unsigned>(dut.BUS_WR_N)
     };
-    dut.PHI_0 = 0;
+    (void)wait_phase(dut, false);
     dut.eval();
     return sample;
 }
@@ -34,7 +51,7 @@ static void reset(Vcpld_top &dut)
     dut.MODE_SEL = 1;
     dut.RESET = 0;
     dut.DMA_N = 1;
-    dut.PHI_0 = 0;
+    dut.CLK_14M = 0;
     dut.CPU_RW = 1;
     dut.ADDR = 0;
     dut.DATA = 0;
@@ -44,10 +61,7 @@ static void reset(Vcpld_top &dut)
     dut.VIDEO_VLB = 0;
     dut.CAS_IN = 0;
     dut.eval();
-    dut.PHI_0 = 1;
-    dut.eval();
-    dut.PHI_0 = 0;
-    dut.eval();
+    for (unsigned cycle = 0; cycle < 56; ++cycle) oscillator_cycle(dut);
     dut.RESET = 1;
     dut.eval();
 }

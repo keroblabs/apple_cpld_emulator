@@ -10,23 +10,11 @@ void cpu_bus_request( cpld_model_t *context, uint32_t address, bool_t cpu_rw, ui
     mmu->cpu_rw = cpu_rw;
     mmu->data_in = data_in;
     mmu->data_out = 0;
-    memory_bus_request( context );
-}
-
-void cpu_bus_process( cpld_model_t *context )
-{
-    cpld_model_MMU_t *mmu = context->mmu;
-    rtl_model_t *rtl = context->p_model;
-
-    rtl->ADDR = mmu->cpu_address;
-    rtl->CPU_RW = mmu->cpu_rw;
-
-    // DATA is the external CPU's input into the split Verilator inout.  The
-    // generated DATA__en is an RTL output-enable mask and must only be read.
+    context->p_model->ADDR = mmu->cpu_address;
+    context->p_model->CPU_RW = mmu->cpu_rw;
     if( !mmu->cpu_rw )
-    {
-        rtl->DATA = mmu->data_in;
-    }
+        context->p_model->DATA = mmu->data_in;
+    memory_bus_request( context );
 }
 
 // Called only after evaluating the final high PHI_0 phase.

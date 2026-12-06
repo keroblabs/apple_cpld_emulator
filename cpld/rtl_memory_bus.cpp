@@ -5,9 +5,8 @@
 enum
 {
     BUS_STATE_IDLE = 0,
-    BUS_STATE_PHASE_0,
-    BUS_STATE_PHASE_1,
-    BUS_STATE_RELEASE
+    BUS_STATE_WAIT_RISE,
+    BUS_STATE_WAIT_FALL
 };
 
 enum
@@ -18,67 +17,31 @@ enum
     BUS_XFER_PHASE_DONE
 };
 
-#define PHASE_CLOCK_DIVIDER 4
-
-void memory_bus_process( cpld_model_t *context )
-{
-    cpld_model_MMU_t *mmu = context->mmu;
-
-    switch( mmu->bus_state )
-    {
-        case BUS_STATE_IDLE:
-            context->p_model->PHI_0 = FALSE;
-            break;
-
-        case BUS_STATE_PHASE_0:
-            context->p_model->PHI_0 = FALSE;
-            mmu->bus_xfer_phase = BUS_XFER_PHASE_PROCESS;
-            if( ++mmu->clock_div >= PHASE_CLOCK_DIVIDER )
-            {
-                mmu->clock_div = 0;
-                mmu->bus_state = BUS_STATE_PHASE_1;
-            }
-            break;
-
-        case BUS_STATE_PHASE_1:
-            context->p_model->PHI_0 = TRUE;
-            if( ++mmu->clock_div >= PHASE_CLOCK_DIVIDER )
-            {
-                mmu->clock_div = 0;
-                mmu->bus_state = BUS_STATE_RELEASE;
-            }
-            break;
-
-        case BUS_STATE_RELEASE:
-            // Settle the falling edge before handing the cycle to the CPU.
-            context->p_model->PHI_0 = FALSE;
-            mmu->bus_state = BUS_STATE_IDLE;
-            mmu->bus_xfer_phase = BUS_XFER_PHASE_DONE;
-            break;
-
-        default:
-            mmu->bus_state = BUS_STATE_IDLE;
-            break;
-    }
-}
-
-// During RELEASE the last high phase has already been driven, but the
-// falling edge has not yet been evaluated. Capture the translated address
-// and device outputs once, after eval() of that last high phase.
+// The host observes generated clocks only. Capture once while PHIO_0 is high,
+// then wait for the falling edge which commits RTL writes before acknowledging
+// the synchronous CPU core.
 void memory_bus_latch( cpld_model_t *context )
 {
-    if( context->mmu->bus_state == BUS_STATE_RELEASE &&
-        context->mmu->bus_xfer_phase == BUS_XFER_PHASE_PROCESS )
+    cpld_model_MMU_t *mmu = context->mmu;
+    rtl_model_t *rtl = context->p_model;
+
+    if( mmu->bus_state == BUS_STATE_WAIT_RISE && rtl->PHIO_0 )
     {
         cpu_bus_capture( context );
         rtl_interconnect_capture( context );
+        mmu->bus_state = BUS_STATE_WAIT_FALL;
+        mmu->bus_xfer_phase = BUS_XFER_PHASE_PROCESS;
+    }
+    else if( mmu->bus_state == BUS_STATE_WAIT_FALL && !rtl_model_observe_phi0( rtl ) )
+    {
+        mmu->bus_state = BUS_STATE_IDLE;
+        mmu->bus_xfer_phase = BUS_XFER_PHASE_DONE;
     }
 }
 
 void memory_bus_reset( cpld_model_t *context )
 {
     cpld_model_MMU_t *mmu = context->mmu;
-    mmu->clock_div = 0;
     mmu->bus_state = BUS_STATE_IDLE;
     mmu->bus_xfer_phase = BUS_XFER_PHASE_IDLE;
     mmu->cpu_address = 0;
@@ -99,9 +62,15 @@ void memory_bus_reset( cpld_model_t *context )
 void memory_bus_request( cpld_model_t *context )
 {
     cpld_model_MMU_t *mmu = context->mmu;
-    mmu->clock_div = 0;
-    mmu->bus_state = BUS_STATE_PHASE_0;
+    mmu->bus_state = BUS_STATE_WAIT_RISE;
     mmu->bus_xfer_phase = BUS_XFER_PHASE_REQ;
+}
+
+void memory_bus_cancel( cpld_model_t *context )
+{
+    context->mmu->bus_state = BUS_STATE_IDLE;
+    context->mmu->bus_xfer_phase = BUS_XFER_PHASE_IDLE;
+    context->mmu->cpu_bus_valid = FALSE;
 }
 
 bool_t memory_bus_is_done( cpld_model_t *context )

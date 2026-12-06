@@ -47,7 +47,7 @@ PY
     fi
 
     "$verilator" --cc --exe --build -j 2 -Wno-UNUSEDPARAM --pins-inout-enables \
-        -DVERILATOR_RUN --top-module cpld_top --Mdir "$object_dir" \
+        --top-module cpld_top --Mdir "$object_dir" \
         -I"$source_dir" "$source_dir"/*.v "$probe" \
         > "$tmp_dir/$name-build.log" 2>&1 || {
             cat "$tmp_dir/$name-build.log" >&2

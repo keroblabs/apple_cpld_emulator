@@ -1,0 +1,2 @@
+BOOT_STAGE0 at $FFC0: 58 code bytes; 6 vector bytes; 64 total
+BOOT_STAGE1 at $0800: 237 code/data bytes; 256 total; no vectors

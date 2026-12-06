@@ -1,0 +1,14 @@
+d4effe62eb3c7682acf3572eb0d6e3378ab126e001bf92aff2124390e3945aae  docs/verification/CPLD-HW-0014/logs/baseline-instrumented.log
+5c9004fe2a4465696a100506bc9d310b9e2129cacbd2074c65e6c7b93f3eeb84  docs/verification/CPLD-HW-0014/logs/baseline-regression.log
+7afc8501687fdd185f51b7625c9ff8dd6685f90d03bdfeb6b5fb8b8d01d0fddc  docs/verification/CPLD-HW-0014/logs/boot-generator-final.log
+4cd595eb38efaa250041b919f57edf60532017a333846938ede69859afaf3d3c  docs/verification/CPLD-HW-0014/logs/clock-block-final.log
+3b3d411ce9669e2f180af30f211f7d2f9ba6144f5bfbc82c07f6eddd51a7f2b4  docs/verification/CPLD-HW-0014/logs/clock-scheduler-regression-initial.log
+0103d3809c6dbb1db65616b77a9f5557fd9de95573225a857e8bfc9ebeda929e  docs/verification/CPLD-HW-0014/logs/cmake-build-final.log
+9c2082dea07d4790cf1a309de8e73735d3e8c358646f35e5f31d816e8f946970  docs/verification/CPLD-HW-0014/logs/cmake-build.log
+ba64a14aca782d11e94ba88c4c8d660c22a38e0a2708af3da636546b61d69b1b  docs/verification/CPLD-HW-0014/logs/cmake-configure-final.log
+ba64a14aca782d11e94ba88c4c8d660c22a38e0a2708af3da636546b61d69b1b  docs/verification/CPLD-HW-0014/logs/cmake-configure.log
+937491d896b3c1f43d9d6a341623d98f89ff9e8715962a3a9ea893a2f78bc630  docs/verification/CPLD-HW-0014/logs/final-regression.log
+fa1ac0dba8b18b4d35d5db4aac921eb66eea776976e6f1a1e11c3fb75a57f3c9  docs/verification/CPLD-HW-0014/logs/mailbox-cdc-final.log
+316a425d3da807ba07c0cd837dc7957938a1ae12646906dd899d3132d18508be  docs/verification/CPLD-HW-0014/logs/maxii-fit.log
+b3084d58e344679323147834e85e7c07f650be3b9bb40640580328ce14a34b86  docs/verification/CPLD-HW-0014/logs/verilator-lint.log
+05e5bb44500b4e4c982e7c286bc8a3e3ea2e267043457ad718e4f98c59133663  docs/verification/CPLD-HW-0014/logs/verilator-production-build.log

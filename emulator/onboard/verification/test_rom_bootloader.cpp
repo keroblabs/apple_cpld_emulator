@@ -145,6 +145,8 @@ static void run_mode(cpld_mode_t mode, const char *name)
 
     memory_controller_init();
     rtl_model_reset(&cpld, mode);
+    const uint64_t oscillator_start = cpld.MMU.oscillator_cycle_counter;
+    const uint64_t spi_frames_start = cpld.IOU.spi_frame_counter;
     rtl_init_65816(&cpu);
     cpu.cpu_real_time = FALSE;
     cpu.cpu_halt = CPU_HALT_NONE;
@@ -402,9 +404,13 @@ static void run_mode(cpld_mode_t mode, const char *name)
               ? "downloaded Apple ROM autostarts ProDOS from the real HDD and reaches startup UI"
               : "downloaded Apple ROM reaches the fresh desktop BASIC prompt");
 
-    std::printf("%s cold boot: %s, cycles=%llu, seconds=%.2f, CPU RX=%llu, bank-7 writes=%zu\n",
+    std::printf("%s cold boot: %s, cycles=%llu, bus cycles=%llu, oscillator cycles=%llu, "
+                "SPI frames=%llu, seconds=%.2f, CPU RX=%llu, bank-7 writes=%zu\n",
                 name, reached_apple_vector ? "PASS" : "FAIL",
-                static_cast<unsigned long long>(cpu_to_cpu_cycles), elapsed,
+                static_cast<unsigned long long>(cpu_to_cpu_cycles),
+                static_cast<unsigned long long>(cpld.MMU.clock_counter),
+                static_cast<unsigned long long>(cpld.MMU.oscillator_cycle_counter - oscillator_start),
+                static_cast<unsigned long long>(cpld.IOU.spi_frame_counter - spi_frames_start), elapsed,
                 static_cast<unsigned long long>(f2_reads), bank7_writes.size());
     std::printf("%s post-vector startup: cycles=%llu, slot7=%u, sector=%u, ProDOS=%u, BASIC prompt=%u\n",
                 name, static_cast<unsigned long long>(application_cycles),

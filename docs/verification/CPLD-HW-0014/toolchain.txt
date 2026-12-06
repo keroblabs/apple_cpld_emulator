@@ -1,0 +1,10 @@
+Host: devel (Linux 6.18.10-100.fc42.x86_64)
+Verilator: 5.045 devel, v5.044-96-g30e6cd909
+GCC: 15.2.1 20260123 (Red Hat 15.2.1-7)
+CMake: 3.31.6
+Quartus Prime Lite: 25.1std.0 Build 1129 (remote devel-rtl)
+Device: EPM570T100C5
+
+The onboard regression uses its own temporary Verilator build directory and
+the production RTL source list. The CMake build uses rtl_single/obj_dir after
+the standalone production Verilator build.

@@ -80,6 +80,15 @@ static uint8_t access(cpld_data_t &cpld, uint16_t addr, bool read = true, uint8_
     return board_service_resolve_data_bus(&cpld);
 }
 
+static bool wait_generated_phase(cpld_data_t &cpld, bool high)
+{
+    for (unsigned cycle = 0; cycle < 14; ++cycle) {
+        if (static_cast<bool>(rtl_model_observe_phi0(p_model)) == high) return true;
+        rtl_model_step_oscillator(&cpld.MMU, &cpld.IOU);
+    }
+    return static_cast<bool>(rtl_model_observe_phi0(p_model)) == high;
+}
+
 static uint16_t spi_exchange(cpld_data_t &cpld, uint8_t selector, uint8_t payload,
                              bool interleave_mailbox_reads = false)
 {
@@ -87,8 +96,8 @@ static uint16_t spi_exchange(cpld_data_t &cpld, uint8_t selector, uint8_t payloa
     spi_slave_send_data(&context, selector, payload);
 
     for (unsigned cycle = 0; cycle < 64 && !spi_slave_is_done(&context); ++cycle) {
-        // Each dummy or mailbox access advances both the CPU PHI_0 and SPI
-        // master state machines, exercising their normal shared scheduler.
+        // Each dummy or mailbox access advances the generated CPU clock and
+        // oscillator-timed SPI master through their normal shared scheduler.
         const uint16_t address = interleave_mailbox_reads && cycle % 3 == 1
                                ? 0xC0F3 : 0x0200;
         access(cpld, address);
@@ -183,6 +192,109 @@ static void test_spi_mailbox(cpld_data_t &cpld)
     expect_iou_read(cpld, 0xC0F3, 0); // Reading the reply clears Apple-read pending.
 }
 
+static void test_oscillator_scheduler(cpld_data_t &cpld)
+{
+    const unsigned checks_before = checks;
+    const unsigned failures_before = failures;
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    check(cpld.MMU.oscillator_cycle_counter == 56 &&
+          !rtl_model_observe_phi0(p_model),
+          "HW-0014 reset advances four generated PHI_0 periods and releases low");
+
+    // RESET does not stop the physical oscillator or generated CPU clock.
+    p_model->RESET = FALSE;
+    p_model->eval();
+    bool previous_phase = rtl_model_observe_phi0(p_model);
+    unsigned reset_edges = 0;
+    uint64_t before_oscillator = cpld.MMU.oscillator_cycle_counter;
+    for (unsigned cycle = 0; cycle < 28; ++cycle) {
+        rtl_model_step_oscillator(&cpld.MMU, &cpld.IOU);
+        const bool phase = rtl_model_observe_phi0(p_model);
+        if (phase != previous_phase) ++reset_edges;
+        previous_phase = phase;
+    }
+    check(reset_edges == 4 && cpld.MMU.oscillator_cycle_counter - before_oscillator == 28,
+          "HW-0014 CLK_14M continues to toggle PHI_0 through asserted RESET");
+    p_model->RESET = TRUE;
+    p_model->eval();
+
+    // DMA suppresses the physical CPU clock but not the divider. A denied
+    // request must not consume a bus cycle or invent an edge on grant changes.
+    p_model->DMA_N = FALSE;
+    p_model->eval();
+    previous_phase = rtl_model_observe_phi0(p_model);
+    unsigned dma_edges = 0;
+    before_oscillator = cpld.MMU.oscillator_cycle_counter;
+    for (unsigned cycle = 0; cycle < 28; ++cycle) {
+        rtl_model_step_oscillator(&cpld.MMU, &cpld.IOU);
+        const bool phase = rtl_model_observe_phi0(p_model);
+        if (phase != previous_phase) ++dma_edges;
+        previous_phase = phase;
+        check(p_model->PHIO_0 == 0,
+              "HW-0014 DMA suppresses PHIO_0 while internal PHI_0 progresses");
+    }
+    const uint64_t denied_bus_cycles = cpld.MMU.clock_counter;
+    const uint64_t denied_oscillator = cpld.MMU.oscillator_cycle_counter;
+    const bool denied_cycle = rtl_model_iterate(0xC030, TRUE, 0,
+                                                &cpld.MMU, &cpld.IOU);
+    check(dma_edges == 4 && denied_cycle == FALSE &&
+          cpld.MMU.clock_counter == denied_bus_cycles &&
+          cpld.MMU.oscillator_cycle_counter == denied_oscillator &&
+          denied_oscillator - before_oscillator == 28,
+          "HW-0014 DMA denial does not acknowledge a CPU cycle or stop oscillator time");
+    p_model->DMA_N = TRUE;
+    p_model->eval();
+
+    // From a settled low phase, one CPU request consumes one /14 period.
+    // The retained bus snapshot is captured high, while the external pin is
+    // low again by the time the synchronous CPU receives completion.
+    uint64_t before_bus = cpld.MMU.clock_counter;
+    before_oscillator = cpld.MMU.oscillator_cycle_counter;
+    const bool first_bus = rtl_model_iterate(0xC030, TRUE, 0,
+                                             &cpld.MMU, &cpld.IOU);
+    check(first_bus && cpld.MMU.clock_counter - before_bus == 1 &&
+          cpld.MMU.oscillator_cycle_counter - before_oscillator == 14 &&
+          cpld.MMU.cpu_bus_valid && cpld.MMU.phi_0 && p_model->PHIO_0 == 0,
+          "HW-0014 captures CPU pins in PHIO_0 high and completes after its falling edge");
+
+    // C030 is a falling-edge toggle. A completed bus access changes it once;
+    // a second access returns to the original state.
+    const bool speaker_before = p_model->SPK_OUT;
+    before_bus = cpld.MMU.clock_counter;
+    before_oscillator = cpld.MMU.oscillator_cycle_counter;
+    const bool second_bus = rtl_model_iterate(0xC030, TRUE, 0,
+                                              &cpld.MMU, &cpld.IOU);
+    const bool speaker_once = p_model->SPK_OUT;
+    const bool second_edge_count = cpld.MMU.clock_counter - before_bus == 1 &&
+                                   cpld.MMU.oscillator_cycle_counter - before_oscillator == 14;
+    const bool third_bus = rtl_model_iterate(0xC030, TRUE, 0,
+                                             &cpld.MMU, &cpld.IOU);
+    check(second_bus && third_bus && speaker_once != speaker_before &&
+          p_model->SPK_OUT == speaker_before && second_edge_count &&
+          cpld.MMU.cpu_bus_valid && cpld.MMU.phi_0 && p_model->PHIO_0 == 0,
+          "HW-0014 falling-edge soft-switch effects occur once per completed CPU access");
+
+    // A complete SPI frame consumes oscillator time alongside CPU cycles,
+    // and the final data bit is visible in the high-phase CPU bus snapshot.
+    before_bus = cpld.MMU.clock_counter;
+    before_oscillator = cpld.MMU.oscillator_cycle_counter;
+    (void)spi_exchange(cpld, 1, 0x5A);
+    const uint64_t frame_bus_cycles = cpld.MMU.clock_counter - before_bus;
+    const uint64_t frame_oscillator_cycles =
+        cpld.MMU.oscillator_cycle_counter - before_oscillator;
+    const bool reply_valid = rtl_model_iterate(0xC0F2, TRUE, 0,
+                                               &cpld.MMU, &cpld.IOU);
+    check(frame_bus_cycles > 0 && frame_oscillator_cycles == frame_bus_cycles * 14 &&
+          reply_valid && cpld.MMU.phi_0 && cpld.MMU.cpld_driver_valid &&
+          cpld.MMU.cpld_driver_data == 0x5A && p_model->PHIO_0 == 0,
+          "HW-0014 concurrent SPI transfer preserves frame data through CPU high-phase capture");
+
+    std::printf("HW-0014 generated oscillator and scheduler: %u checks, %u failures; ",
+                checks - checks_before, failures - failures_before);
+    std::printf("one PHIO_0 bus cycle=14 oscillator rises; SPI frame=%llu oscillator rises\n",
+                static_cast<unsigned long long>(frame_oscillator_cycles));
+}
+
 static void test_physical_data_bus_ownership(void)
 {
     const unsigned checks_before = checks;
@@ -273,16 +385,15 @@ static void test_physical_data_bus_ownership(void)
     rtl->ADDR = 0xC0F2;
     rtl->CPU_RW = TRUE;
     rtl->DATA = 0;
-    rtl->PHI_0 = FALSE;
+    const bool low_phase = wait_generated_phase(cpld, false);
     rtl->eval();
     const bool low_z = rtl->DATA__en == 0;
-    rtl->PHI_0 = TRUE;
-    rtl->eval();
+    const bool high_phase = wait_generated_phase(cpld, true);
     const bool high_drive = rtl->DATA__en == 0xFF && rtl->DATA__out == 0xFF;
-    rtl->PHI_0 = FALSE;
+    const bool falling_phase = wait_generated_phase(cpld, false);
     rtl->eval();
     const bool release_z = rtl->DATA__en == 0;
-    check(low_z && high_drive && release_z,
+    check(low_phase && high_phase && falling_phase && low_z && high_drive && release_z,
           "B01/B04 IOU OE changes Z-to-drive-to-Z at settled low, high and turnaround phases");
 
     std::printf("B01/B04 raw physical DATA ownership: %u checks, %u failures\n",
@@ -583,23 +694,22 @@ static void test_mailbox_isolation(cpld_data_t &cpld)
                 checks - checks_before, failures - failures_before);
 }
 
-static bool drive_unqualified_c073_write(uint8_t value, bool reset_active,
+static bool drive_unqualified_c073_write(cpld_data_t &cpld, uint8_t value, bool reset_active,
                                          bool dma_granted)
 {
     // This direct pin helper represents a deliberately rejected reset/DMA
     // cycle, so it must not submit a CPU transaction to the video observer.
     rtl_model_t *rtl = p_model;
-    rtl->PHI_0 = FALSE;
     rtl->RESET = reset_active ? FALSE : TRUE;
     rtl->DMA_N = dma_granted ? TRUE : FALSE;
+    (void)wait_generated_phase(cpld, false);
     rtl->ADDR = 0xC073;
     rtl->CPU_RW = FALSE;
     rtl->DATA = value;
     rtl->eval();
-    rtl->PHI_0 = TRUE;
-    rtl->eval();
+    (void)wait_generated_phase(cpld, true);
     const bool write_strobe_inactive = rtl->BUS_WR_N != 0;
-    rtl->PHI_0 = FALSE;
+    (void)wait_generated_phase(cpld, false);
     rtl->eval();
     rtl->RESET = TRUE;
     rtl->DMA_N = TRUE;
@@ -613,10 +723,11 @@ static bool paddle_0_is_active(cpld_data_t &cpld)
     return (access(cpld, 0xC064) & 0x80) != 0;
 }
 
-static void phase_directed_c073_write(uint8_t early_value, uint8_t valid_value)
+static void phase_directed_c073_write(cpld_data_t &cpld, uint8_t early_value,
+                                      uint8_t valid_value)
 {
     rtl_model_t *rtl = p_model;
-    rtl->PHI_0 = FALSE;
+    (void)wait_generated_phase(cpld, false);
     rtl->RESET = TRUE;
     rtl->DMA_N = TRUE;
     rtl->ADDR = 0xC073;
@@ -628,11 +739,10 @@ static void phase_directed_c073_write(uint8_t early_value, uint8_t valid_value)
     // arrives after PHI_0 rises and remains present through falling-edge
     // capture. The next AUX bus cycle observes the selected bank through the
     // normal registered address path.
-    rtl->PHI_0 = TRUE;
-    rtl->eval();
+    (void)wait_generated_phase(cpld, true);
     rtl->DATA = valid_value;
     rtl->eval();
-    rtl->PHI_0 = FALSE;
+    (void)wait_generated_phase(cpld, false);
     rtl->eval();
 
     // This helper drives RTL directly for the late-data phase test, then
@@ -665,7 +775,7 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
     check(!paddle_0_is_active(cpld),
           "C073 reads leave an idle paddle timer idle");
 
-    const bool dma_strobes_inactive = drive_unqualified_c073_write(2, false, false);
+    const bool dma_strobes_inactive = drive_unqualified_c073_write(cpld, 2, false, false);
     check(dma_strobes_inactive,
           "DMA-owned C073 writes leave the memory write strobe inactive");
     check(!paddle_0_is_active(cpld),
@@ -676,7 +786,7 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
     check(cpld.MMU.mem_address == 0x1BFFFu,
           "DMA-owned C073 write leaves the reset-selected AUX bank unchanged");
 
-    const bool reset_strobes_inactive = drive_unqualified_c073_write(7, true, true);
+    const bool reset_strobes_inactive = drive_unqualified_c073_write(cpld, 7, true, true);
     check(reset_strobes_inactive,
           "reset-owned C073 writes leave the memory write strobe inactive");
     check(!paddle_0_is_active(cpld),
@@ -694,7 +804,7 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
     (void)access(cpld, 0xBFFF);
     check(cpld.MMU.mem_address == 0x1BFFFu,
           "phase-directed C073 test begins in the known old AUX bank");
-    phase_directed_c073_write(2, 4);
+    phase_directed_c073_write(cpld, 2, 4);
     (void)access(cpld, 0xBFFF);
     // The former posedge capture would keep stale logical bank 2 here (bank 3
     // physically), so this assertion is a regression guard for R01.
@@ -704,8 +814,8 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
 
     // Consecutive writes use different early/late bytes; the high bits in the
     // final late byte are ignored and logical bank 7 aliases AUX0.
-    phase_directed_c073_write(6, 1);
-    phase_directed_c073_write(6, 0xF7);
+    phase_directed_c073_write(cpld, 6, 1);
+    phase_directed_c073_write(cpld, 6, 0xF7);
     (void)access(cpld, 0xBFFF);
     check(cpld.MMU.mem_address == 0x1BFFFu,
           "consecutive C073 writes capture the late low bits and alias logical bank 7 to AUX0");
@@ -746,11 +856,11 @@ static void test_auxiliary_memory(cpld_data_t &cpld)
           "C073 reads leave the write-selected auxiliary bank unchanged");
 
     // C073 changes are accepted only on a granted, non-reset CPU write.
-    const bool dma_strobe_inactive = drive_unqualified_c073_write(2, false, false);
+    const bool dma_strobe_inactive = drive_unqualified_c073_write(cpld, 2, false, false);
     const uint8_t after_dma = access(cpld, 0xBFFF);
     check(dma_strobe_inactive && cpld.MMU.mem_address == 0x6BFFFu && after_dma == 0xFD,
           "DMA-owned C073 writes neither capture nor assert BUS_WR_N");
-    const bool reset_strobe_inactive = drive_unqualified_c073_write(7, true, true);
+    const bool reset_strobe_inactive = drive_unqualified_c073_write(cpld, 7, true, true);
     // RESET also clears the physical RAMRD soft switch. Re-select AUX before
     // observing that the auxiliary bank register itself reset to logical 0.
     (void)access(cpld, 0xC003, false); // RAMRD -> AUX
@@ -1692,6 +1802,9 @@ int main(int argc, char **argv)
     check(test_rom_bank_fixture::write_bank7(cpld) &&
           test_rom_bank_fixture::matches_canonical_image(),
           "isolated legacy ROM fixture writes canonical bytes through CPU/RTL/SRAM cycles");
+    rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+    mmu_controller_init();
+    test_oscillator_scheduler(cpld);
     rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
     mmu_controller_init();
     test_spi_mailbox(cpld);

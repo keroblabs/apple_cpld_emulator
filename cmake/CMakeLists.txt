@@ -106,6 +106,7 @@ set(SOURCE_FILES        ../cpld/rtl_model.cpp
                     )
 
 include_directories(    ${VERILATOR_INC}
+                        ${VERILATOR_INC}/vltstd
                         #${RTL_OBJ_DIR}
                         ${RTL_TB_OBJ_DIR}
                         #${RTL_MMU_OBJ_DIR}

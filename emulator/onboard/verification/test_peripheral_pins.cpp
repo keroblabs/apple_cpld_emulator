@@ -13,8 +13,25 @@ enum Select {
 
 struct PinTests {
     cpld_mode_t mode;
+    cpld_model_MMU_t *mmu;
+    cpld_model_IOU_t *iou;
     unsigned checks = 0;
     unsigned failures = 0;
+
+    PinTests(cpld_mode_t value, cpld_model_MMU_t *mmu_state,
+             cpld_model_IOU_t *iou_state)
+        : mode(value), mmu(mmu_state), iou(iou_state) {}
+
+    void step() { rtl_model_step_oscillator(mmu, iou); }
+
+    bool wait_phase(bool high)
+    {
+        for (unsigned cycle = 0; cycle < 14; ++cycle) {
+            if (static_cast<bool>(rtl_model_observe_phi0(p_model)) == high) return true;
+            step();
+        }
+        return static_cast<bool>(rtl_model_observe_phi0(p_model)) == high;
+    }
 
     const char *name() const { return mode == CPLD_MODE_INTEGRATED ? "Integrated" : "Desktop"; }
 
@@ -29,7 +46,7 @@ struct PinTests {
     {
         p_model->RESET = reset_n;
         p_model->DMA_N = dma_n;
-        p_model->PHI_0 = 0;
+        (void)wait_phase(false);
         p_model->ADDR = address;
         p_model->CPU_RW = read;
         p_model->DATA = 0xFF;
@@ -37,8 +54,7 @@ struct PinTests {
         const bool low_ok = selects() == NoSelect && !p_model->PHIO_0 &&
                             p_model->BUS_RD_N && p_model->BUS_WR_N && p_model->DATA__en == 0;
 
-        p_model->PHI_0 = 1;
-        p_model->eval();
+        const bool reached_high = wait_phase(true);
         const unsigned actual_select = selects();
         const bool actual_sram = !p_model->RAM_EN_N;
         const bool read_strobe = !p_model->BUS_RD_N;
@@ -50,16 +66,16 @@ struct PinTests {
         const bool granted = reset_n && dma_n;
         const bool expected_read = granted && read && sram;
         const bool expected_write = granted && !read && sram;
-        const bool high_ok = actual_select == expected_select &&
+        const bool high_ok = reached_high && actual_select == expected_select &&
                              actual_sram == sram && read_strobe == expected_read &&
                              write_strobe == expected_write && p_model->PHIO_0 == dma_n &&
                              raw_oe_ok;
 
-        p_model->PHI_0 = 0;
+        const bool reached_low = wait_phase(false);
         p_model->eval();
         const bool release_ok = selects() == NoSelect && !p_model->PHIO_0 &&
                                 p_model->BUS_RD_N && p_model->BUS_WR_N &&
-                                p_model->DATA__en == 0;
+                                p_model->DATA__en == 0 && reached_low;
         ++checks;
         if (!(low_ok && high_ok && release_ok)) {
             ++failures;
@@ -90,7 +106,7 @@ int run_peripheral_pin_tests(cpld_mode_t mode)
     cpld_data_t cpld;
 
     rtl_model_reset(&cpld, mode);
-    PinTests io{mode};
+    PinTests io{mode, &cpld.MMU, &cpld.IOU};
     if (!integrated) io.cycle(0xC0F0, false, NoSelect);
     for (uint16_t address = 0xC000; address < 0xC100; ++address) {
         const unsigned select = (address & 0xFFF0) == 0xC0B0 ? A2VGA :
@@ -106,7 +122,7 @@ int run_peripheral_pin_tests(cpld_mode_t mode)
     io.report("M03 raw DEVSEL/C0BX");
 
     rtl_model_reset(&cpld, mode);
-    PinTests slot_rom{mode};
+    PinTests slot_rom{mode, &cpld.MMU, &cpld.IOU};
     for (bool cx_internal : {false, true}) {
         for (bool c3_card : {false, true}) {
             slot_rom.cycle(cx_internal ? 0xC007 : 0xC006, false);
@@ -123,7 +139,7 @@ int run_peripheral_pin_tests(cpld_mode_t mode)
     slot_rom.report("M04 raw IOSEL");
 
     rtl_model_reset(&cpld, mode);
-    PinTests c8{mode};
+    PinTests c8{mode, &cpld.MMU, &cpld.IOU};
     // The existing C00x TTL latch retains its mapping until written. Set the
     // two switches explicitly after the preceding exhaustive override sweep.
     c8.cycle(0xC006, false);
@@ -169,7 +185,7 @@ int run_peripheral_pin_tests(cpld_mode_t mode)
     c8.report("M05 raw C800/CFFF");
 
     rtl_model_reset(&cpld, mode);
-    PinTests grant{mode};
+    PinTests grant{mode, &cpld.MMU, &cpld.IOU};
     for (uint16_t address : {0xC09F, 0xC0B0, 0xC0EC, 0xC0F1, 0xC0F2, 0xC0F3,
                              0xC400, 0xC600, 0xC800, 0xCFFF}) {
         const bool slot_page = address >= 0xC100 && address < 0xC800;
@@ -186,7 +202,7 @@ int run_peripheral_pin_tests(cpld_mode_t mode)
     grant.report("M06 raw reset/DMA");
 
     rtl_model_reset(&cpld, mode);
-    PinTests mem{mode};
+    PinTests mem{mode, &cpld.MMU, &cpld.IOU};
     mem.cycle(0xC046, false); // Verify ordinary physical ROM reads after POC handoff.
     const struct { bool reset_n; bool dma_n; } grants[] = {
         {true, true}, {false, true}, {true, false}

@@ -1,0 +1,35 @@
+[  3%] Building CXX object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_interface.cpp.o
+[  3%] Building CXX object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_model.cpp.o
+[  5%] Building CXX object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_memory_bus.cpp.o
+[  6%] Building CXX object CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_cpu_bus.cpp.o
+In file included from /home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_interface.h:12,
+                 from /home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_cpu_bus.cpp:1:
+/home/marcio/Projects/emulators/apple_cpld_emulator/cmake/../rtl_single/obj_dir/Vcpld_top.h:12:10: fatal error: svdpi.h: No such file or directory
+   12 | #include "svdpi.h"
+      |          ^~~~~~~~~
+compilation terminated.
+gmake[2]: *** [CMakeFiles/apple_cpld.dir/build.make:107: CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_cpu_bus.cpp.o] Error 1
+gmake[2]: *** Waiting for unfinished jobs....
+In file included from /home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_interface.h:12,
+                 from /home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_memory_bus.cpp:1:
+/home/marcio/Projects/emulators/apple_cpld_emulator/cmake/../rtl_single/obj_dir/Vcpld_top.h:12:10: fatal error: svdpi.h: No such file or directory
+   12 | #include "svdpi.h"
+      |          ^~~~~~~~~
+compilation terminated.
+gmake[2]: *** [CMakeFiles/apple_cpld.dir/build.make:121: CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_memory_bus.cpp.o] Error 1
+In file included from /home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_interface.h:12,
+                 from /home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_model.cpp:2:
+/home/marcio/Projects/emulators/apple_cpld_emulator/cmake/../rtl_single/obj_dir/Vcpld_top.h:12:10: fatal error: svdpi.h: No such file or directory
+   12 | #include "svdpi.h"
+      |          ^~~~~~~~~
+compilation terminated.
+gmake[2]: *** [CMakeFiles/apple_cpld.dir/build.make:79: CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_model.cpp.o] Error 1
+In file included from /home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_interface.h:12,
+                 from /home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_interface.cpp:10:
+/home/marcio/Projects/emulators/apple_cpld_emulator/cmake/../rtl_single/obj_dir/Vcpld_top.h:12:10: fatal error: svdpi.h: No such file or directory
+   12 | #include "svdpi.h"
+      |          ^~~~~~~~~
+compilation terminated.
+gmake[2]: *** [CMakeFiles/apple_cpld.dir/build.make:93: CMakeFiles/apple_cpld.dir/home/marcio/Projects/emulators/apple_cpld_emulator/cpld/rtl_interface.cpp.o] Error 1
+gmake[1]: *** [CMakeFiles/Makefile2:87: CMakeFiles/apple_cpld.dir/all] Error 2
+gmake: *** [Makefile:91: all] Error 2

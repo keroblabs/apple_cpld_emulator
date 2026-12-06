@@ -71,7 +71,6 @@ typedef struct cpld_model_MMU_t_
 
     uint32_t cpu_address; // original 16-bit address from the CPU
     uint32_t mem_address; // physical MMU address after translation
-    uint8_t  clock_div;
     uint8_t  bus_state;
     bool_t   cpu_rw;
     uint8_t  data_in;
@@ -79,6 +78,7 @@ typedef struct cpld_model_MMU_t_
     uint8_t  bus_xfer_phase;
 
     uint64_t clock_counter;
+    uint64_t oscillator_cycle_counter;
 
 } cpld_model_MMU_t;
 
@@ -106,9 +106,12 @@ typedef struct cpld_model_IOU_t_
     uint8_t  spi_bit_index;
     uint8_t  spi_slave_state;
     uint8_t  spi_clock_div;
+    uint8_t  spi_half_fraction;
+    uint8_t  spi_half_period;
     uint8_t  spi_init_clocks;
     uint8_t  spi_miso_latched;
     uint8_t  spi_id;
+    uint64_t spi_frame_counter;
 
     //uint64_t cycles_pdl_0;
     //uint64_t cycles_pdl_1;

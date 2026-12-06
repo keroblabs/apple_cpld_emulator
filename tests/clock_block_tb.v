@@ -1,4 +1,4 @@
-// Exercise the real hardware divider without VERILATOR_RUN bypass.
+// Exercise the same physical divider used by the Verilator coordinator.
 module clock_block_tb;
     reg CLK_14M = 1'b0;
     wire PHI_0;

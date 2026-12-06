@@ -1,5 +1,23 @@
 #include <cstdio>
 #include "Vcpld_top.h"
+#include "Vcpld_top___024root.h"
+
+static void oscillator_cycle(Vcpld_top &dut)
+{
+    dut.CLK_14M = 0;
+    dut.eval();
+    dut.CLK_14M = 1;
+    dut.eval();
+}
+
+static bool wait_phase(Vcpld_top &dut, bool high)
+{
+    for (unsigned cycle = 0; cycle < 14; ++cycle) {
+        if (static_cast<bool>(dut.rootp->cpld_top__DOT__PHI_0) == high) return true;
+        oscillator_cycle(dut);
+    }
+    return static_cast<bool>(dut.rootp->cpld_top__DOT__PHI_0) == high;
+}
 
 static bool sample(Vcpld_top &dut, unsigned mode, unsigned address,
                    bool read, bool reset_n, bool dma_n,
@@ -12,17 +30,16 @@ static bool sample(Vcpld_top &dut, unsigned mode, unsigned address,
     dut.ADDR = address;
     dut.CPU_RW = read;
     dut.DATA = 0;
-    dut.PHI_0 = 0;
+    (void)wait_phase(dut, false);
     dut.eval();
     const unsigned low_oe = dut.DATA__en;
 
-    dut.PHI_0 = 1;
-    dut.eval();
+    (void)wait_phase(dut, true);
     const unsigned high_oe = dut.DATA__en;
     const unsigned high_data = dut.DATA__out;
     const unsigned access_n = dut.DATA_EN_N;
 
-    dut.PHI_0 = 0;
+    (void)wait_phase(dut, false);
     dut.eval();
     const unsigned release_oe = dut.DATA__en;
 
@@ -42,7 +59,7 @@ static bool sample(Vcpld_top &dut, unsigned mode, unsigned address,
 int main()
 {
     Vcpld_top dut;
-    dut.PHI_0 = 0;
+    dut.CLK_14M = 0;
     dut.RESET = 0;
     dut.DMA_N = 1;
     dut.CPU_RW = 1;
@@ -55,10 +72,7 @@ int main()
     dut.VIDEO_VLB = 0;
     dut.CAS_IN = 0;
     dut.eval();
-    dut.PHI_0 = 1;
-    dut.eval();
-    dut.PHI_0 = 0;
-    dut.eval();
+    for (unsigned cycle = 0; cycle < 56; ++cycle) oscillator_cycle(dut);
     dut.RESET = 1;
     dut.eval();
 

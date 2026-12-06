@@ -23,16 +23,19 @@ typedef struct cpld_model_t_
 } cpld_model_t;
 
 void rtl_interface_init( void );
+// Read-only observation of the real divider output retained in the Verilated
+// model. This is internal model visibility, not a top-level input or pin.
+bool_t rtl_model_observe_phi0( rtl_model_t *model );
 
 // CPU-side bus request and data pins.
 void cpu_bus_request( cpld_model_t *context, uint32_t address, bool_t cpu_rw, uint8_t data_in );
-void cpu_bus_process( cpld_model_t *context );
 void cpu_bus_capture( cpld_model_t *context );
 
-// PHI_0 timing and memory transaction completion.
-void memory_bus_process( cpld_model_t *context );
+// Oscillator scheduler, generated PHI_0 timing and memory transaction completion.
+void rtl_model_step_oscillator( cpld_model_MMU_t *mmu, cpld_model_IOU_t *iou );
 void memory_bus_reset( cpld_model_t *context );
 void memory_bus_request( cpld_model_t *context );
+void memory_bus_cancel( cpld_model_t *context );
 void memory_bus_latch( cpld_model_t *context );
 bool_t memory_bus_is_done( cpld_model_t *context );
 void memory_bus_ack( cpld_model_t *context );

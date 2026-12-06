@@ -8,6 +8,7 @@
 #include "verilated.h"
 //#include "verilated_vcd_c.h"
 #include "rtl_interface.h"
+#include "Vcpld_top___024root.h"
 
 ////////////////////////////////////////////////////////////////////////////////////
 
@@ -49,4 +50,9 @@ void rtl_interface_init( void )
     #else
     p_model            = new rtl_model_t;
     #endif
+}
+
+bool_t rtl_model_observe_phi0( rtl_model_t *model )
+{
+    return model->rootp->cpld_top__DOT__PHI_0 != 0;
 }
