@@ -11,6 +11,20 @@
 boot_entry_point:
         SEI
         CLD
+        
+        BIT $C051          ; text mode
+        BIT $C054          ; page 1
+        STZ $C00C          ; 40 columns
+
+        LDX #$00
+print_message:
+        LDA message,X
+        ORA #$80
+        STA $0400,X
+        INX
+        CPX #$0F
+        BNE print_message
+
         STZ $C000          ; disable 80STORE
         STZ $C002          ; RAMRD MAIN
         STZ $C004          ; RAMWR MAIN
@@ -19,6 +33,7 @@ boot_entry_point:
         STA $C073          ; select AUX6 / physical bank 7
         STZ $C009          ; ALTZP AUX6
         STZ $C005          ; RAMWR AUX6
+
         LDX #$FC
         TXS                ; known stack; retain reset stack state through handoff
         STZ DEST_LO
@@ -105,6 +120,9 @@ wait_byte:
         BPL wait_byte
         LDA $C0F2          ; consume exactly one mailbox byte
         RTS
+
+message:
+        .byt $31,$53,$54,$20,$42,$4F,$4F,$54,$20,$2D,$20,$57,$41,$49,$54
 
 record_headers:
         .byt $01,$10,$10
