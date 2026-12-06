@@ -10,28 +10,17 @@ controller.
 
 ## Responsibilities
 
-- `rtl_model.cpp`: reset, one Verilator `eval()` per scheduler tick,
-  and the synchronous 65816-facing compatibility wrapper.
+- `rtl_model.cpp`: reset, one Verilator `eval()` per `CLK_14M` tick, and the synchronous 65816-facing compatibility wrapper.
 - `rtl_cpu_bus.cpp`: CPU address/data direction and read-data capture.
-- `rtl_memory_bus.cpp`: memory transaction phases and PHI_0 generation.
-- `rtl_spi_slave.cpp`: independent serial bit/edge state machine.
-- `rtl_interconnect.cpp`: sample the Verilog testbench's MMU and IOU
-  outputs into the emulator data structures.
-- `spi_controller.c`: retain the existing request/response queue,
-  consuming the new SPI state machine's DONE indication.
+- `rtl_memory_bus.cpp`: CPU bus phases scheduled from the RTL-generated `PHI_0`.
+- `clock_block.v`: physical 14.318180 MHz to `/14` CPU clock divider, shared by hardware and Verilator.
+- `rtl_spi_slave.cpp`: host-side SPI master pin scheduler. The RTL synchronizes those pins into `CLK_14M`.
+- `rtl_interconnect.cpp`: sample the Verilog testbench's MMU and IOU outputs into the emulator data structures.
+- `spi_controller.c`: retain the existing request/response queue, consuming the new SPI state machine's DONE indication.
 
-The CPU and physical MMU addresses must **never** share a field. Each
-CPU request performs four low-PHI ticks, four high-PHI ticks and one
-falling-edge settle tick. The caller's CPU model completes its bus
-operation only after the transaction's DONE state is observed.
+The CPU and physical MMU addresses must **never** share a field. A CPU request is scheduled around generated `PHI_0` low, high and falling phases. The caller's CPU model completes its bus operation only after the transaction's DONE state is observed. The host drives the oscillator into the same RTL instance used by hardware; it does not supply a second CPU clock.
 
-SPI uses four scheduler ticks per half-clock, with a CS-high rising
-clock before the 13-bit transfer, and sampling of MISO before the
-shift-register-advancing clock edge. SPI proceeds while CPU bus
-transactions are being evaluated. The current integration still advances
-its virtual clock only when the board schedules a CPU access; truly
-independent wall-clock or DMA-driven scheduling is future work. Its completion is sticky until the
-existing queue consumes it.
+The host models SPI as an independent external master. It sends five CS-high clocks, then the existing 13-bit transfer and optional trailing clock. It samples MISO in the low phase before the next rising edge. The current 6/7-`CLK_14M` half-period pattern averages about 1.15 MHz and stays below the documented 2.386 MHz wire limit. The RTL uses only `CLK_14M` for SPI state and synchronizes CS, SCLK and MOSI.
 
 ## Transitional limitation
 
@@ -61,5 +50,8 @@ and their explicit pin-level interconnect are revisited.
 7. Confirm no deadlock when the CPU enters its existing throttle/halt
    path. The adapter should not run the CPU's complete step early.
 
-Current status: integration implementation, **not yet build-tested or
-runtime-verified** in the user's development environment.
+Current status: the generated-clock scheduler, oscillator-domain SPI and
+paddle logic, and two-stage bootstrap have passed the local Verilator build and
+onboard integration regression. HW-0014 and HW-0015 evidence is retained under
+[`docs/verification/`](verification/CPLD-HW-0014/README.md); fit data does not
+qualify package pins, board I/O timing or metastability behavior.

@@ -44,6 +44,12 @@ CC="${CC:-cc}"
 export VERILATOR_ROOT="${VERILATOR_ROOT:-$HOME/Tools/verilator}"
 verilator="$VERILATOR_ROOT/bin/verilator"
 
+# Oscillator-domain peripherals use the same real /14 divider as the system
+# integration. Run their directed asynchronous-clock and timing checks first.
+bash "$repo_dir/tests/test_clock_block.sh"
+bash "$repo_dir/tests/test_mailbox_cdc.sh"
+bash "$repo_dir/tests/test_paddle_block.sh"
+
 onboard="$repo_dir/emulator/onboard"
 cpld="$repo_dir/cpld"
 rtl_single="$repo_dir/rtl_single"

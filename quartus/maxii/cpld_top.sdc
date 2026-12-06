@@ -1,6 +1,6 @@
 # EXPERIMENTAL clocks ONLY; NOT physical/timing sign-off.
 # Nominal 14.318180 MHz oscillator (69.841279 ns) and its registered /14
-# CPU clock. SPI retains the previous experimental 125 kHz constraint.
+# CPU clock. SPI pins are asynchronous data/control inputs, not a clock.
 # The actual board clocks, I/O delays, setup/hold and CDC policy MUST be
 # qualified against the schematic and connected W65C02S/STM32/SRAM/Flash.
 create_clock -name CLK_14M -period 69.841279 [get_ports {CLK_14M}]
@@ -10,8 +10,22 @@ set phi0_reg [get_registers {*u_clock_block|PHI_0}]
 if {[get_collection_size $phi0_reg] != 1} {
     error "Expected exactly one u_clock_block PHI_0 divider register"
 }
-create_generated_clock -name PHI_0 -source [get_ports {CLK_14M}] -divide_by 14 $phi0_reg
-create_clock -name SPI_CLK -period 8000.000 [get_ports {spi_clk}]
-# Intentionally no set_clock_groups -asynchronous: the SPI/PHI_0 mailbox
-# transfers are not validated by simply hiding inter-clock paths.
-# No fabricated pin locations, false paths, input or output delay values.
+# SDC edge numbers count rising and falling transitions separately. The /14
+# divider starts low and toggles on CLK_14M rising edges 7, 14 and 21.
+create_generated_clock -name PHI_0 -source [get_ports {CLK_14M}] -edges {13 27 41} $phi0_reg
+# Only the asynchronous input-to-first-stage arcs are excepted. The second
+# synchronizer stages and every functional path remain timed by CLK_14M.
+set spi_cs_first [get_registers {*u_spi_iface|spi_cs_sync[0]}]
+set spi_clk_first [get_registers {*u_spi_iface|spi_clk_sync[0]}]
+set spi_mosi_first [get_registers {*u_spi_iface|spi_mosi_sync[0]}]
+if {[get_collection_size $spi_cs_first] != 1 ||
+    [get_collection_size $spi_clk_first] != 1 ||
+    [get_collection_size $spi_mosi_first] != 1} {
+    error "Expected exactly three first-stage SPI input synchronizer registers"
+}
+set spi_input_first_stages [add_to_collection $spi_cs_first $spi_clk_first]
+set spi_input_first_stages [add_to_collection $spi_input_first_stages $spi_mosi_first]
+set_false_path -from [get_ports {spi_cs spi_clk spi_mosi}] -to $spi_input_first_stages
+# Intentionally no SPI clock, clock group, bundled-data exception, or broad
+# false path. Pin setup/hold and output timing remain unqualified until actual
+# board constraints and the external controller timing contract are supplied.

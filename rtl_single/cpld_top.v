@@ -146,6 +146,7 @@ wire            SW_80STORE;
 wire            C0XX_N;
 
 paddle_block u_paddle_block (
+    .CLK_14M            (CLK_14M),
     .PHI_0              (PHI_0),
     .RESET              (RESET),
 
@@ -221,6 +222,7 @@ io_common u_io_common (
 );
 
 iomem_block iomem_instance (
+    .CLK_14M                   (CLK_14M),
     .RESET                     (RESET),
     .PHI_0                     (PHI_0),
     .CPU_RW                    (CPU_RW),
@@ -257,6 +259,7 @@ iomem_block iomem_instance (
 
 spi_iface u_spi_iface (
     .reset                  (RESET),
+    .CLK_14M                (CLK_14M),
     .phi0                   (PHI_0),
     .spi_cs                 (spi_cs),
     .spi_clk                (spi_clk),
