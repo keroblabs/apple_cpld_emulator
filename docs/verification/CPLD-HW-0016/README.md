@@ -12,7 +12,7 @@ the source/evidence checkpoint commit. No board timing sign-off is claimed.
   `c7e67585cb880bad57da08de5c183a1c411ab8d9`.
 - Local baseline verification used Verilator 5.045 devel
   (`v5.044-96-g30e6cd909`), GCC 15.2.1, CMake 3.31.6 and Python 3.13.11.
-- Exact implementation commit: recorded below after the source commit.
+- Exact implementation commit: `7bac310fa0763fd7c1b9b609304c703438d7459e`.
 
 The owner-provided assignment and architecture are in
 `attachments/apple-cpld/prompt_hw-0016_em-0001.md` and
