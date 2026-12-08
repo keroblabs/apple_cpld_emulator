@@ -1,0 +1,11 @@
+raw split-inout probe: 0 failures
+B07 raw OE mismatch unowned read       address=$0200 low=FF high=FF data=00 tail=FF release=FF DATA_EN_N=1 expected=00/00
+B07 raw OE mismatch SRAM ROM read      address=$D000 low=FF high=FF data=00 tail=FF release=FF DATA_EN_N=1 expected=00/00
+B07 raw OE mismatch IOU zero read      address=$C000 low=FF high=FF data=00 tail=FF release=FF DATA_EN_N=0 expected=FF/00
+B07 raw OE mismatch reset read         address=$C000 low=FF high=FF data=00 tail=FF release=FF DATA_EN_N=1 expected=00/00
+B07 raw OE mismatch DMA-denied read    address=$C000 low=FF high=FF data=00 tail=FF release=FF DATA_EN_N=1 expected=00/00
+B07 raw OE mismatch external ROM read  address=$C400 low=FF high=FF data=00 tail=FF release=FF DATA_EN_N=1 expected=00/00
+B07 raw OE mismatch unowned IOSTB read address=$C800 low=FF high=FF data=00 tail=FF release=FF DATA_EN_N=1 expected=00/00
+raw split-inout probe: 7 failures
+B07 mutation detected: actual CPLD output-enable violates the pin contract
+B07: clean RTL passed; old unconditional DATA mutation failed as required (exit 1)

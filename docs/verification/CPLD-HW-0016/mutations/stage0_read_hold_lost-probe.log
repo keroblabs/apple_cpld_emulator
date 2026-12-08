@@ -1,0 +1,2 @@
+FAIL: CPLD read data remains enabled through the PH3 tail
+HW-0016 raw pin timing probe: 1 failures

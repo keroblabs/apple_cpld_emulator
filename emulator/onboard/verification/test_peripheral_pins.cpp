@@ -33,6 +33,15 @@ struct PinTests {
         return static_cast<bool>(rtl_model_observe_phi0(p_model)) == high;
     }
 
+    bool wait_ph3(bool high)
+    {
+        for (unsigned cycle = 0; cycle < 14; ++cycle) {
+            if (static_cast<bool>(rtl_model_observe_ph3(p_model)) == high) return true;
+            step();
+        }
+        return static_cast<bool>(rtl_model_observe_ph3(p_model)) == high;
+    }
+
     const char *name() const { return mode == CPLD_MODE_INTEGRATED ? "Integrated" : "Desktop"; }
 
     unsigned selects() const
@@ -47,14 +56,16 @@ struct PinTests {
         p_model->RESET = reset_n;
         p_model->DMA_N = dma_n;
         (void)wait_phase(false);
+        (void)wait_ph3(false);
         p_model->ADDR = address;
         p_model->CPU_RW = read;
         p_model->DATA = 0xFF;
         p_model->eval();
-        const bool low_ok = selects() == NoSelect && !p_model->PHIO_0 &&
+        const bool low_ok = selects() == NoSelect && !p_model->PHI2_O &&
                             p_model->BUS_RD_N && p_model->BUS_WR_N && p_model->DATA__en == 0;
 
         const bool reached_high = wait_phase(true);
+        const bool reached_read_phase = !read || wait_ph3(true);
         const unsigned actual_select = selects();
         const bool actual_sram = !p_model->RAM_EN_N;
         const bool read_strobe = !p_model->BUS_RD_N;
@@ -66,27 +77,39 @@ struct PinTests {
         const bool granted = reset_n && dma_n;
         const bool expected_read = granted && read && sram;
         const bool expected_write = granted && !read && sram;
-        const bool high_ok = reached_high && actual_select == expected_select &&
+        const bool high_ok = reached_high && reached_read_phase && actual_select == expected_select &&
                              actual_sram == sram && read_strobe == expected_read &&
-                             write_strobe == expected_write && p_model->PHIO_0 == dma_n &&
+                             write_strobe == expected_write && p_model->PHI2_O == dma_n &&
                              raw_oe_ok;
+        const uint8_t high_oe = static_cast<uint8_t>(p_model->DATA__en);
 
-        const bool reached_low = wait_phase(false);
+        const bool reached_fall = wait_phase(false);
         p_model->eval();
-        const bool release_ok = selects() == NoSelect && !p_model->PHIO_0 &&
+        const unsigned tail_select = (read && reset_n && dma_n) ? expected_select : NoSelect;
+        const bool tail_oe_ok = p_model->DATA__en ==
+                                ((read && reset_n && dma_n) ? high_oe : 0);
+        const bool tail_hold_ok = reached_fall && rtl_model_observe_ph3(p_model) &&
+                                  !p_model->PHI2_O &&
+                                  selects() == tail_select &&
+                                  p_model->BUS_RD_N == !expected_read &&
+                                  p_model->BUS_WR_N && tail_oe_ok;
+
+        const bool reached_low = wait_ph3(false);
+        p_model->eval();
+        const bool release_ok = selects() == NoSelect && !p_model->PHI2_O &&
                                 p_model->BUS_RD_N && p_model->BUS_WR_N &&
                                 p_model->DATA__en == 0 && reached_low;
         ++checks;
-        if (!(low_ok && high_ok && release_ok)) {
+        if (!(low_ok && high_ok && tail_hold_ok && release_ok)) {
             ++failures;
             std::printf("FAIL %s cycle %u $%04X %s reset_n=%u dma_n=%u selects=%u/%u "
                         "sram=%u/%u rd=%u/%u wr=%u/%u OE=%02X oe_ok=%u "
-                        "low/active/release=%u/%u/%u\n",
+                        "low/active/tail/release=%u/%u/%u/%u\n",
                         name(), checks, address, read ? "read" : "write", reset_n, dma_n,
                         actual_select, expected_select, actual_sram, sram,
                         read_strobe, expected_read, write_strobe, expected_write,
                         p_model->DATA__en, raw_oe_ok,
-                        low_ok, high_ok, release_ok);
+                        low_ok, high_ok, tail_hold_ok, release_ok);
         }
     }
 
@@ -180,7 +203,7 @@ int run_peripheral_pin_tests(cpld_mode_t mode)
     c8.cycle(0xC006, false);
     c8.cycle(0xC800, true, expansion);
     c8.cycle(0xC400, true, slot, integrated);
-    c8.cycle(0xC800, true, NoSelect, integrated, false);  // Reset with an owner.
+    c8.cycle(0xC800, true, NoSelect, false, false);       // Reset clears owner; no active SRAM cycle.
     c8.cycle(0xC800, true, expansion);
     c8.report("M05 raw C800/CFFF");
 

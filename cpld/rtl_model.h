@@ -57,6 +57,8 @@ typedef struct cpld_model_MMU_t_
     bool_t reset_n;
     bool_t dma_n;
     bool_t phi_0;
+    bool_t phi_3;
+    bool_t phi2_o;
     bool_t cpu_bus_valid;
     bool_t cpu_driver_valid;
     bool_t cpld_driver_valid;

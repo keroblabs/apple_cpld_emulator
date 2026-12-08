@@ -1,0 +1,29 @@
+------------------------------------------------------------
+Timing Analyzer Summary
+------------------------------------------------------------
+
+Type  : Setup 'CLK_14M'
+Slack : 52.147
+TNS   : 0.000
+
+Type  : Setup 'PHI_0'
+Slack : 480.912
+TNS   : 0.000
+
+Type  : Hold 'CLK_14M'
+Slack : 1.078
+TNS   : 0.000
+
+Type  : Hold 'PHI_0'
+Slack : 1.659
+TNS   : 0.000
+
+Type  : Minimum Pulse Width 'CLK_14M'
+Slack : 34.654
+TNS   : 0.000
+
+Type  : Minimum Pulse Width 'PHI_0'
+Slack : 488.621
+TNS   : 0.000
+
+------------------------------------------------------------

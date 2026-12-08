@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 #include <cstring>
+#include <cstdlib>
 #include <csignal>
 #include <sys/resource.h>
 #include <sys/wait.h>
@@ -87,6 +88,176 @@ static bool wait_generated_phase(cpld_data_t &cpld, bool high)
         rtl_model_step_oscillator(&cpld.MMU, &cpld.IOU);
     }
     return static_cast<bool>(rtl_model_observe_phi0(p_model)) == high;
+}
+
+static bool wait_generated_ph3(cpld_data_t &cpld, bool high)
+{
+    for (unsigned cycle = 0; cycle < 14; ++cycle) {
+        if (static_cast<bool>(rtl_model_observe_ph3(p_model)) == high) return true;
+        rtl_model_step_oscillator(&cpld.MMU, &cpld.IOU);
+    }
+    return static_cast<bool>(rtl_model_observe_ph3(p_model)) == high;
+}
+
+static uint8_t iomem_write_data_register()
+{
+    return static_cast<uint8_t>(p_model->rootp->cpld_top__DOT__iomem_instance__DOT__reg_out_r);
+}
+
+static void trace_hw0016_timing(std::ofstream &trace, const char *case_name,
+                                unsigned edge, const char *event)
+{
+    if (!trace) return;
+    trace << case_name << ',' << edge << ',' << event << ','
+          << static_cast<unsigned>(p_model->CLK_14M) << ','
+          << static_cast<unsigned>(rtl_model_observe_phi0(p_model)) << ','
+          << static_cast<unsigned>(p_model->PHI2_O) << ','
+          << static_cast<unsigned>(rtl_model_observe_ph3(p_model)) << ','
+          << std::hex << static_cast<unsigned>(p_model->ADDR) << ','
+          << static_cast<unsigned>(p_model->CPU_RW) << ','
+          << static_cast<unsigned>(p_model->DATA) << ','
+          << static_cast<unsigned>(p_model->DATA__out) << ','
+          << static_cast<unsigned>(p_model->DATA__en) << ','
+          << static_cast<unsigned>(p_model->DATA_EN_N) << ','
+          << static_cast<unsigned>(p_model->RAM_EN_N) << ','
+          << static_cast<unsigned>(p_model->BUS_RD_N) << ','
+          << static_cast<unsigned>(p_model->BUS_WR_N) << ','
+          << static_cast<unsigned>(p_model->MEM_ADDR_OUT) << ','
+          << std::dec << iomem_write_data_register() << '\n';
+}
+
+static int run_hw0016_timing_tests()
+{
+    checks = 0;
+    failures = 0;
+    cpld_data_t cpld{};
+    cpld.mode = CPLD_MODE_INTEGRATED;
+    std::ofstream trace;
+    if (const char *path = std::getenv("HW0016_TIMING_TRACE")) {
+        trace.open(path);
+        check(static_cast<bool>(trace), "open HW-0016 timing CSV trace");
+        if (trace) {
+            trace << "case,master_edge,event,clk_14m,phi0,phi2_o,ph3,address,cpu_rw,"
+                     "data_pin,cpld_data_out,cpld_data_oe,data_en_n,ram_en_n,bus_rd_n,"
+                     "bus_wr_n,mem_addr_out,iomem_write_data\n";
+        }
+    }
+
+    auto reset = [&]() {
+        rtl_model_reset(&cpld, CPLD_MODE_INTEGRATED);
+        const bool low_phase = wait_generated_phase(cpld, false) &&
+                               wait_generated_ph3(cpld, false);
+        return low_phase && !p_model->PHI2_O && !rtl_model_observe_ph3(p_model);
+    };
+    auto step = [&](const char *case_name, unsigned &edge, const char *event) {
+        rtl_model_step_oscillator(&cpld.MMU, &cpld.IOU);
+        ++edge;
+        trace_hw0016_timing(trace, case_name, edge, event);
+    };
+
+    // SRAM reads start only after PH3 rises, stay enabled through the
+    // post-PHI2 tail, and release when PH3 falls.
+    check(reset(), "SRAM read starts with both CPU phases low");
+    p_model->ADDR = 0x0200;
+    p_model->CPU_RW = TRUE;
+    p_model->eval();
+    unsigned edge = 0;
+    trace_hw0016_timing(trace, "sram_read", edge, "setup");
+    unsigned wait = 0;
+    while (!p_model->PHI2_O && wait++ < 14) step("sram_read", edge, "master_rise");
+    check(p_model->PHI2_O && !rtl_model_observe_ph3(p_model) &&
+          p_model->BUS_RD_N && p_model->BUS_WR_N,
+          "SRAM read strobe waits for PH3 after PHI2_O rises");
+    step("sram_read", edge, "ph3_rise");
+    check(rtl_model_observe_ph3(p_model) && !p_model->BUS_RD_N &&
+          !p_model->RAM_EN_N && p_model->BUS_WR_N,
+          "selected SRAM read asserts BUS_RD_N in PH3");
+    while (p_model->PHI2_O && wait++ < 28) step("sram_read", edge, "master_rise");
+    check(!p_model->PHI2_O && rtl_model_observe_ph3(p_model) &&
+          !p_model->BUS_RD_N && p_model->BUS_WR_N,
+          "SRAM read ownership continues after PHI2_O falls");
+    step("sram_read", edge, "ph3_fall");
+    check(!rtl_model_observe_ph3(p_model) && p_model->BUS_RD_N && p_model->BUS_WR_N,
+          "SRAM read strobes end when PH3 falls");
+
+    // Writes use the undelayed high phase and never continue in the PH3 tail.
+    check(reset(), "SRAM write starts with both CPU phases low");
+    p_model->ADDR = 0x0200;
+    p_model->CPU_RW = FALSE;
+    p_model->DATA = 0xA5;
+    p_model->eval();
+    edge = 0;
+    wait = 0;
+    trace_hw0016_timing(trace, "sram_write", edge, "setup");
+    while (!p_model->PHI2_O && wait++ < 14) step("sram_write", edge, "master_rise");
+    check(p_model->PHI2_O && !p_model->BUS_WR_N && p_model->BUS_RD_N &&
+          p_model->DATA__en == 0,
+          "SRAM write asserts WE only during PHI2 and keeps CPLD DATA high impedance");
+    while (p_model->PHI2_O && wait++ < 28) step("sram_write", edge, "master_rise");
+    check(!p_model->PHI2_O && rtl_model_observe_ph3(p_model) && p_model->BUS_WR_N,
+          "SRAM write terminates at PHI2_O fall and is not extended by PH3");
+    step("sram_write", edge, "ph3_fall");
+    check(p_model->BUS_WR_N && p_model->BUS_RD_N,
+          "SRAM strobes remain inactive after PH3 falls");
+
+    // Stage 0 is an actual CPLD data driver; logical DATA_EN_N may be active
+    // before the physical PH3-qualified pin enables the output.
+    check(reset(), "Stage 0 read starts with both CPU phases low");
+    p_model->ADDR = 0xFFC0;
+    p_model->CPU_RW = TRUE;
+    p_model->eval();
+    edge = 0;
+    wait = 0;
+    trace_hw0016_timing(trace, "stage0_read", edge, "setup");
+    while (!p_model->PHI2_O && wait++ < 14) step("stage0_read", edge, "master_rise");
+    check(p_model->PHI2_O && !rtl_model_observe_ph3(p_model) &&
+          !p_model->DATA_EN_N && p_model->DATA__en == 0,
+          "Stage 0 logical select does not enable the physical DATA driver before PH3");
+    step("stage0_read", edge, "ph3_rise");
+    check(rtl_model_observe_ph3(p_model) && p_model->DATA__en == 0xFF,
+          "Stage 0 ROM physically drives DATA after PH3 rises");
+    while (p_model->PHI2_O && wait++ < 28) step("stage0_read", edge, "master_rise");
+    check(!p_model->PHI2_O && rtl_model_observe_ph3(p_model) && p_model->DATA__en == 0xFF,
+          "Stage 0 ROM keeps its physical read driver through the PH3 tail");
+    step("stage0_read", edge, "ph3_fall");
+    check(p_model->DATA__en == 0,
+          "Stage 0 ROM physical DATA driver releases at PH3 fall");
+
+    // Publish a new CPU write byte after the +T master rising edge. IOMEM
+    // must keep the old payload through that edge and capture only at +2T.
+    for (uint8_t published : {static_cast<uint8_t>(0x00), static_cast<uint8_t>(0xFF)}) {
+        check(reset(), "IOMEM write starts with both CPU phases low");
+        const char *case_name = published == 0 ? "iomem_write_00" : "iomem_write_ff";
+        const uint8_t poison = static_cast<uint8_t>(~published);
+        p_model->ADDR = 0xC0F1;
+        p_model->CPU_RW = FALSE;
+        p_model->DATA = poison;
+        p_model->eval();
+        edge = 0;
+        wait = 0;
+        trace_hw0016_timing(trace, case_name, edge, "setup_poison");
+        while (!p_model->PHI2_O && wait++ < 14) step(case_name, edge, "master_rise");
+        check(p_model->PHI2_O && iomem_write_data_register() == 0,
+              "IOMEM does not capture CPU write data at PHI2_O rise");
+        step(case_name, edge, "plus_1T");
+        check(iomem_write_data_register() == 0,
+              "IOMEM payload remains unchanged at the +T publication boundary");
+        p_model->DATA = published;
+        p_model->eval();
+        check(iomem_write_data_register() == 0,
+              "settling newly published CPU DATA does not invent a capture edge");
+        trace_hw0016_timing(trace, case_name, edge, "publish_after_plus_1T");
+        step(case_name, edge, "plus_2T_capture");
+        check(iomem_write_data_register() == published,
+              "IOMEM captures valid 00/FF CPU write data at +2T");
+        while (p_model->PHI2_O && wait++ < 28) step(case_name, edge, "master_rise");
+        check(!p_model->PHI2_O && p_model->BUS_WR_N &&
+              iomem_write_data_register() == published,
+              "IOMEM retains the captured byte through write termination");
+    }
+
+    std::printf("HW-0016 directed timing: %u checks, %u failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
 }
 
 static uint16_t spi_exchange(cpld_data_t &cpld, uint8_t selector, uint8_t payload,
@@ -230,8 +401,8 @@ static void test_oscillator_scheduler(cpld_data_t &cpld)
         const bool phase = rtl_model_observe_phi0(p_model);
         if (phase != previous_phase) ++dma_edges;
         previous_phase = phase;
-        check(p_model->PHIO_0 == 0,
-              "HW-0014 DMA suppresses PHIO_0 while internal PHI_0 progresses");
+        check(p_model->PHI2_O == 0,
+              "HW-0016 DMA suppresses PHI2_O while internal PHI_0 progresses");
     }
     const uint64_t denied_bus_cycles = cpld.MMU.clock_counter;
     const uint64_t denied_oscillator = cpld.MMU.oscillator_cycle_counter;
@@ -254,8 +425,9 @@ static void test_oscillator_scheduler(cpld_data_t &cpld)
                                              &cpld.MMU, &cpld.IOU);
     check(first_bus && cpld.MMU.clock_counter - before_bus == 1 &&
           cpld.MMU.oscillator_cycle_counter - before_oscillator == 14 &&
-          cpld.MMU.cpu_bus_valid && cpld.MMU.phi_0 && p_model->PHIO_0 == 0,
-          "HW-0014 captures CPU pins in PHIO_0 high and completes after its falling edge");
+          cpld.MMU.cpu_bus_valid && cpld.MMU.phi_0 && cpld.MMU.phi_3 &&
+          p_model->PHI2_O == 0,
+          "HW-0016 captures CPU pins with PH3 active during PHI2_O high, then completes at PHI2_O fall");
 
     // C030 is a falling-edge toggle. A completed bus access changes it once;
     // a second access returns to the original state.
@@ -271,7 +443,7 @@ static void test_oscillator_scheduler(cpld_data_t &cpld)
                                              &cpld.MMU, &cpld.IOU);
     check(second_bus && third_bus && speaker_once != speaker_before &&
           p_model->SPK_OUT == speaker_before && second_edge_count &&
-          cpld.MMU.cpu_bus_valid && cpld.MMU.phi_0 && p_model->PHIO_0 == 0,
+          cpld.MMU.cpu_bus_valid && cpld.MMU.phi_0 && p_model->PHI2_O == 0,
           "HW-0014 falling-edge soft-switch effects occur once per completed CPU access");
 
     // A complete SPI frame consumes oscillator time alongside CPU cycles,
@@ -286,12 +458,12 @@ static void test_oscillator_scheduler(cpld_data_t &cpld)
                                                &cpld.MMU, &cpld.IOU);
     check(frame_bus_cycles > 0 && frame_oscillator_cycles == frame_bus_cycles * 14 &&
           reply_valid && cpld.MMU.phi_0 && cpld.MMU.cpld_driver_valid &&
-          cpld.MMU.cpld_driver_data == 0x5A && p_model->PHIO_0 == 0,
-          "HW-0014 concurrent SPI transfer preserves frame data through CPU high-phase capture");
+          cpld.MMU.cpld_driver_data == 0x5A && cpld.MMU.phi_3 && p_model->PHI2_O == 0,
+          "HW-0016 concurrent SPI transfer preserves frame data through PH3-active CPU capture");
 
     std::printf("HW-0014 generated oscillator and scheduler: %u checks, %u failures; ",
                 checks - checks_before, failures - failures_before);
-    std::printf("one PHIO_0 bus cycle=14 oscillator rises; SPI frame=%llu oscillator rises\n",
+    std::printf("one PHI2_O bus cycle=14 oscillator rises; SPI frame=%llu oscillator rises\n",
                 static_cast<unsigned long long>(frame_oscillator_cycles));
 }
 
@@ -385,12 +557,15 @@ static void test_physical_data_bus_ownership(void)
     rtl->ADDR = 0xC0F2;
     rtl->CPU_RW = TRUE;
     rtl->DATA = 0;
-    const bool low_phase = wait_generated_phase(cpld, false);
+    const bool low_phase = wait_generated_phase(cpld, false) &&
+                           wait_generated_ph3(cpld, false);
     rtl->eval();
     const bool low_z = rtl->DATA__en == 0;
-    const bool high_phase = wait_generated_phase(cpld, true);
+    const bool high_phase = wait_generated_phase(cpld, true) &&
+                            wait_generated_ph3(cpld, true);
     const bool high_drive = rtl->DATA__en == 0xFF && rtl->DATA__out == 0xFF;
-    const bool falling_phase = wait_generated_phase(cpld, false);
+    const bool falling_phase = wait_generated_phase(cpld, false) &&
+                               wait_generated_ph3(cpld, false);
     rtl->eval();
     const bool release_z = rtl->DATA__en == 0;
     check(low_phase && high_phase && falling_phase && low_z && high_drive && release_z,
@@ -1742,6 +1917,10 @@ int run_boot_stage1_tests(const char *hex_path);
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && std::strcmp(argv[1], "--hw0016-timing") == 0) {
+        rtl_model_init();
+        return run_hw0016_timing_tests();
+    }
     if (argc == 3 && std::strcmp(argv[1], "--rom-download-stream") == 0) {
         return run_rom_download_stream_host_tests(argv[2]);
     }

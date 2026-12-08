@@ -1,0 +1,3 @@
+FAIL: SRAM WE asserts inside PHI2 while the CPLD releases DATA
+FAIL: SRAM WE terminates at PHI2_O fall and never extends into PH3
+HW-0016 raw pin timing probe: 2 failures

@@ -105,28 +105,28 @@ bool_t rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in,
         return FALSE;
     }
 
-    // PHIO_0 is the physical CPU grant. With DMA_N asserted it follows the
+    // PHI2_O is the physical CPU grant. With DMA_N asserted it follows the
     // free-running internal phase, so request setup waits for a real low
     // phase before driving address, direction and write data.
     unsigned low_phase_wait = 0;
-    while( p_model->PHIO_0 && low_phase_wait < 14 )
+    while( p_model->PHI2_O && low_phase_wait < 14 )
     {
         rtl_model_step_oscillator( mmu, iou );
         ++low_phase_wait;
         if( !p_model->RESET || !p_model->DMA_N )
             return FALSE;
     }
-    if( p_model->PHIO_0 )
+    if( p_model->PHI2_O )
     {
-        std::fprintf( stderr, "CLK_14M watchdog: PHIO_0 did not enter its low phase\n" );
+        std::fprintf( stderr, "CLK_14M watchdog: PHI2_O did not enter its low phase\n" );
         std::abort();
     }
 
     cpu_bus_request( &context, address, cpu_rw, data_in );
 
-    // A normal request reaches PHIO_0 rising and falling edges within one
-    // 14-cycle CPU period. Two periods bound unexpected ownership/clock
-    // changes while leaving ample margin for the generated /14 phase.
+    // A normal request reaches PHI2_O rising/falling edges and a PH3-active
+    // read snapshot within one 14-cycle CPU period. Two periods bound
+    // unexpected ownership/clock changes while leaving ample margin.
     for( unsigned cycle = 0; cycle < 28 && !memory_bus_is_done( &context ); ++cycle )
     {
         if( !p_model->RESET || !p_model->DMA_N )
@@ -141,7 +141,7 @@ bool_t rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in,
 
     if( !memory_bus_is_done( &context ) )
     {
-        std::fprintf( stderr, "CLK_14M watchdog: CPU request missed PHIO_0 rise/fall\n" );
+        std::fprintf( stderr, "CLK_14M watchdog: CPU request missed PHI2_O rise/fall\n" );
         std::abort();
     }
 

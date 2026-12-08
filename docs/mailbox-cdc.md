@@ -103,9 +103,11 @@ CPU clock. It false-paths only the three asynchronous input-pin to first-stage
 synchronizer arcs; no broad asynchronous clock groups, SCLK clock, bundled-data
 exception, or fabricated pin delays are used. Internal synchronized paths are
 kept visible to TimeQuest. The IOMEM read mux is combinational behind the
-top-level PHI_0 output gate, so the Verilator scheduler captures the selected
-read value at PHIO_0 rise. Write payloads and mailbox requests are sampled one
-oscillator edge into high phase while CPU pins remain stable.
+top-level PH3 output gate, so read ownership starts one master period after
+PHI2_O rises. The Verilator scheduler captures the selected read value once
+PH3 is active. IOMEM write payloads capture at +2 master periods; mailbox
+request intent is sampled at +1 master period. SRAM writes remain qualified
+only by the undelayed PHI2 high phase.
 Actual package pin locations and board input/output timing are absent, so
 fitting and TimeQuest results remain engineering data, not board timing
 sign-off. Reset assertion/release on the physical board, external controller

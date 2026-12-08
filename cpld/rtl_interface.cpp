@@ -56,3 +56,8 @@ bool_t rtl_model_observe_phi0( rtl_model_t *model )
 {
     return model->rootp->cpld_top__DOT__PHI_0 != 0;
 }
+
+bool_t rtl_model_observe_ph3( rtl_model_t *model )
+{
+    return model->rootp->cpld_top__DOT__PH3 != 0;
+}

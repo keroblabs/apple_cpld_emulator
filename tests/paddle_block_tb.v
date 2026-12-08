@@ -3,6 +3,7 @@
 module paddle_block_tb;
     reg CLK_14M = 1'b0;
     wire PHI_0;
+    wire PH3;
     reg RESET = 1'b0;
     reg PDL_STROBE_n = 1'b1;
     reg [7:0] PDL_VALUE_0 = 8'd128;
@@ -13,7 +14,7 @@ module paddle_block_tb;
     integer checks = 0;
 
     always #5 CLK_14M = ~CLK_14M;
-    clock_block u_clock_block (.CLK_14M(CLK_14M), .PHI_0(PHI_0));
+    clock_block u_clock_block (.CLK_14M(CLK_14M), .PHI_0(PHI_0), .PH3(PH3));
     paddle_block dut (
         .CLK_14M(CLK_14M), .PHI_0(PHI_0), .RESET(RESET),
         .PDL_STROBE_n(PDL_STROBE_n),

@@ -1,4 +1,5 @@
 module mmu_addr(
+    input           CLK_14M,
     input [15:0]    ADDR,
     input [2:0]     C073_BANK_DATA,
     input           MODE_SEL,
@@ -19,6 +20,7 @@ module mmu_addr(
     input           SW_SLOT3ROM,
 
     input           PHI_0,
+    input           PH3,
     input           RESET,
     input           DMA_N,
 
@@ -56,7 +58,9 @@ reg [2:0] aux_bank_select_r;
 wire        ram_enabled;
 wire        rom_enabled;
 wire        internal_cxrom;
-wire        bus_phase_valid     = RESET & DMA_N & PHI_0;
+wire        read_phase_valid    = RESET & DMA_N & PH3;
+wire        write_phase_valid   = RESET & DMA_N & PHI_0;
+wire        access_phase_valid = RESET & DMA_N & (CPU_RW ? PH3 : PHI_0);
 wire        exp16_ram_en        = CPU_RW ? EXP16_RAM : EXP16_WRITE;
 wire        aux_bank_invalid    = (aux_bank_select_r == 3'd7) |
                                   ((aux_bank_select_r == 3'd6) & ~BOOT_ACTIVE);
@@ -76,7 +80,7 @@ always @(negedge PHI_0) begin
     end
 end
 
-wire external_cx = bus_phase_valid & ~MODE_SEL & ~internal_cxrom;
+wire external_cx = access_phase_valid & ~MODE_SEL & ~internal_cxrom;
 assign IOSTB_N      = ~(external_cx & IOSTB_INT_map);
 assign IOSEL_N      = ~(external_cx & IOSEL_INT_map & (ADDR[10:8] != 3'd3));
 // DMA denial suppresses core CPU C0xx accesses. Keep the decoder live during
@@ -102,11 +106,11 @@ wire bank7_write_allowed = BOOT_ACTIVE & ram_enabled & addr_16 &
                            (aux_bank_select_r == 3'd6);
 wire physical_bank7 = (physical_ram_bank == 3'd7);
 
-// The single SRAM CE covers ordinary RAM and logical ROM reads. Shared
-// strobes qualify a granted, high PHI_0 phase.
+// The single SRAM CE covers ordinary RAM and logical ROM reads. Read enable
+// extends through PH3; SRAM writes remain strictly inside PHI_0/PHI2.
 assign RAM_EN_N = ~(ram_enabled | logical_rom_read);
-assign BUS_RD_N = ~(bus_phase_valid & CPU_RW & (ram_enabled | logical_rom_read));
-assign BUS_WR_N = ~(bus_phase_valid & ~CPU_RW & ram_enabled &
+assign BUS_RD_N = ~(read_phase_valid & CPU_RW & (ram_enabled | logical_rom_read));
+assign BUS_WR_N = ~(write_phase_valid & ~CPU_RW & ram_enabled &
                     (~physical_bank7 | bank7_write_allowed));
 
 // Internal/system ROM uses CPU-relative offsets. Card IOSEL uses
@@ -155,7 +159,9 @@ mmu_addr16 u_mmu_addr16 (
 );
 
 memory_select u_mmu_mem_select (
+    .CLK_14M          (CLK_14M),
     .PHI_0            (PHI_0),
+    .PH3              (PH3),
     .RESET            (RESET),
     .DMA_N            (DMA_N),
     .CPU_RW           (CPU_RW),

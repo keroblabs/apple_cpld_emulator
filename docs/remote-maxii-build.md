@@ -30,7 +30,7 @@ The mock test validates target selection, source transfer, configuration, failur
 
 Retain the exact `sources.sha256`, Quartus versions, compile log, map and fit reports, pin report, and timing report. Confirm the high SRAM address outputs remain functional, the fitted design contains only `boot_stage0_rom` for bootstrap, bank 7 is selected for logical ROM reads, and the physical SRAM address reaches `$7FFFF`. Stage 1 is controller firmware delivered through IOMEM and does not add a second synthesized ROM. Check the four active peripheral selects against the [ownership interface](peripheral-ownership.md).
 
-The tracked SDC describes nominal clocks only. It has no board-specific input/output delay, pin, voltage, reset, or PCB timing data. A successful fit and timing report therefore show implementation feasibility, not PCB timing closure, electrical compatibility, or hardware validation.
+The tracked SDC constrains `CLK_14M` and the related generated `PHI_0` and `PH3` phases only. It has no board-specific input/output delay, pin, voltage, reset, or PCB timing data. A successful fit and timing report therefore show implementation feasibility, not PCB timing closure, electrical compatibility, or hardware validation.
 
 ## Historical HW-0008 result (pre-Phase 1)
 

@@ -1,0 +1,7 @@
+FAIL: logical read selection does not drive DATA before PH3
+FAIL: CPLD read data remains enabled through the PH3 tail
+FAIL: logical read selection does not drive DATA before PH3
+FAIL: CPLD read data remains enabled through the PH3 tail
+IOMEM tail state PHI2=0 PH3=1 EN=00 OUT=00 pending=1/0 data=A5
+FAIL: IOMEM reply remains driven until the post-PHI2 read sample
+HW-0016 raw pin timing probe: 5 failures

@@ -6,7 +6,7 @@ module cpld_top(
 
     input           DMA_N,
     input           MODE_SEL,
-    output          PHIO_0,
+    output          PHI2_O,
     output          BUS_N,
 
     input           spi_cs,
@@ -68,7 +68,7 @@ boot_stage0_rom u_boot_rom (
 );
 
 assign DATA_EN_N = dbus_en & ~boot_select;
-wire cpld_data_drive = ~DATA_EN_N & CPU_RW & RESET & DMA_N & PHI_0;
+wire cpld_data_drive = ~DATA_EN_N & CPU_RW & RESET & DMA_N & PH3;
 assign DATA = cpld_data_drive ? cpld_data_out : 8'bzzzzzzzz;
 assign cpld_data_out = boot_rom_select ? boot_instruction : dbus_out;
 // Mask the physical SRAM select and both shared strobes while the direct ROM
@@ -77,16 +77,18 @@ assign RAM_EN_N = mmu_ram_en_n | boot_select;
 assign BUS_RD_N = mmu_bus_rd_n | boot_select;
 assign BUS_WR_N = mmu_bus_wr_n | boot_select;
 
-// The same free-running divider is used in hardware and Verilator. The
-// generated model exposes this internal phase read-only to its scheduler;
-// there is no host-driven PHI_0 input or additional package pin.
+// The same free-running divider and delayed PH3 phase are used in hardware
+// and Verilator. Both phases are read-only scheduler observations; neither
+// adds a package pin or a host-driven CPU clock.
 wire PHI_0 /* verilator public_flat_rd */;
+wire PH3 /* verilator public_flat_rd */;
 clock_block u_clock_block (
     .CLK_14M         (CLK_14M),
-    .PHI_0           (PHI_0)
+    .PHI_0           (PHI_0),
+    .PH3             (PH3)
 );
 
-assign          PHIO_0        = PHI_0 & DMA_N;
+assign          PHI2_O        = PHI_0 & DMA_N;
 assign          BUS_N         = ~DMA_N;
 
 wire  [7:0]     dbus_in;
@@ -167,6 +169,7 @@ io_common u_io_common (
     // Inputs
     .RESET              (RESET),
     .PHI_0              (PHI_0),
+    .PH3                (PH3),
     .CPU_RW             (CPU_RW),
     .DMA_N              (DMA_N),
     .MODE_SEL           (MODE_SEL),
@@ -288,9 +291,11 @@ spi_iface u_spi_iface (
 );
 
 mmu_addr u_MMU_addr (
+    .CLK_14M        (CLK_14M),
     .ADDR            (ADDR),
     .C073_BANK_DATA  (dbus_in[2:0]),
     .PHI_0           (PHI_0),
+    .PH3             (PH3),
     .RESET           (RESET), 
     .DMA_N           (DMA_N),
     .CPU_RW          (CPU_RW),

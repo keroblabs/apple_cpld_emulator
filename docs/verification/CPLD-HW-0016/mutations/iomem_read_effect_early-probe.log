@@ -1,0 +1,5 @@
+IOMEM sample state PHI2=1 PH3=1 EN=FF OUT=00 pending=1/0 data=00
+FAIL: IOMEM read side effect preserves the pending byte through PH3 sample
+IOMEM tail state PHI2=0 PH3=1 EN=FF OUT=00 pending=1/0 data=00
+FAIL: IOMEM reply remains driven until the post-PHI2 read sample
+HW-0016 raw pin timing probe: 2 failures

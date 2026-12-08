@@ -51,6 +51,7 @@ wire            D7_status_en        = ~(C01X_N & C06X_N & DHIRES_state_n);
 reg             dbus_en_int;
 reg             D7_status_line;
 reg             phi0_sampled;
+reg             phi0_rise_d;
 wire            phi0_rise = PHI_0 && !phi0_sampled;
 
 always @(*) begin
@@ -63,9 +64,8 @@ end
 always @(*) begin
     reg_out_x           = reg_out_r;
 
-    // The top-level gates the CPLD driver with PHI_0, so this mux is visible
-    // only during the CPU high phase. Keep the selected read value
-    // combinational so it is valid as soon as PHI_0 rises.
+    // The top-level gates the CPLD driver with PH3. Keep the selected read
+    // value combinational so it is valid throughout the read aperture.
     dbus_out_x          = 8'b0;
     dbus_en_int         = 1'b1;
 
@@ -117,19 +117,19 @@ always @(*) begin
     end
 end
 
-// Keep CPU write timing aligned to generated PHI_0 phases while using
-// CLK_14M as the only functional clock. The enable occurs one master edge
-// after PHI_0 rises, while CPU address/data are stable throughout the high
-// phase. Read data remains combinational and is exposed only when the top-level
-// PHI_0 gate opens, preserving immediate high-phase bus ownership. SPI commits
-// the latched request on its later low-phase enable.
+// Keep CPU write timing in the CLK_14M domain. The first sampled phase enable
+// marks the emulator's +T data-publication boundary; capture on the following
+// master edge (+2T), after the newly published byte has settled. Read data
+// remains combinational and is exposed by the top-level PH3 output gate.
 always @(posedge CLK_14M) begin
     phi0_sampled <= PHI_0;
+    phi0_rise_d <= phi0_rise;
     if (~RESET) begin
+        phi0_rise_d <= 1'b0;
         kbd_data_last <= 7'd0;
         reg_out_r     <= 8'd0;
     end else begin
-        if (phi0_rise) begin
+        if (phi0_rise_d) begin
             reg_out_r <= reg_out_x;
             if (reg_kbd_pending_state)
                 kbd_data_last <= reg_kbd_data;

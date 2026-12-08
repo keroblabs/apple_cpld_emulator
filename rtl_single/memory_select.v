@@ -1,5 +1,7 @@
 module memory_select(
+    input           CLK_14M,
     input           PHI_0,
+    input           PH3,
     input           RESET,
     input           DMA_N,
     input           CPU_RW,
@@ -22,7 +24,9 @@ module memory_select(
 );
 
 slot_control U_slot_control (
+    .CLK_14M        (CLK_14M),
     .PHI_0          (PHI_0),
+    .PH3            (PH3),
     .RESET          (RESET),
     .DMA_N          (DMA_N),
     .IOSEL_INT      (IOSEL_INT),

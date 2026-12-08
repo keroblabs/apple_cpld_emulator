@@ -26,12 +26,13 @@ void rtl_interface_init( void );
 // Read-only observation of the real divider output retained in the Verilated
 // model. This is internal model visibility, not a top-level input or pin.
 bool_t rtl_model_observe_phi0( rtl_model_t *model );
+bool_t rtl_model_observe_ph3( rtl_model_t *model );
 
 // CPU-side bus request and data pins.
 void cpu_bus_request( cpld_model_t *context, uint32_t address, bool_t cpu_rw, uint8_t data_in );
 void cpu_bus_capture( cpld_model_t *context );
 
-// Oscillator scheduler, generated PHI_0 timing and memory transaction completion.
+// Oscillator scheduler, generated PHI_0/PH3 timing and memory transaction completion.
 void rtl_model_step_oscillator( cpld_model_MMU_t *mmu, cpld_model_IOU_t *iou );
 void memory_bus_reset( cpld_model_t *context );
 void memory_bus_request( cpld_model_t *context );

@@ -1,0 +1,5 @@
+FAIL: IOMEM does not capture the poison byte at +T
+FAIL: CPU write publication settles without creating a clock edge
+FAIL: IOMEM captures the published 00/FF byte at +2T
+FAIL: IOMEM captures the published 00/FF byte at +2T
+HW-0016 raw pin timing probe: 4 failures

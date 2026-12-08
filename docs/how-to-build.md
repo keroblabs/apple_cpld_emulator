@@ -87,8 +87,11 @@ CMake expects it:
 ```
 
 This step produces the `Vcpld_top` Verilator model in `rtl_single/obj_dir`.
-The model always includes the physical `/14` clock divider; `PHI_0` is an
-internal generated signal observed read-only by the host scheduler.
+The model always includes the physical `/14` clock divider. `PHI_0` is the
+undelayed internal phase, `PHI2_O` is its DMA-qualified package output, and
+`PH3` is the internal full-width phase delayed by one master-clock period.
+The host observes these generated signals read-only; it does not supply a
+second CPU clock.
 The emulator's CMake target links that model; CMake does not invoke Verilator
 or the boot ROM generator for you.
 

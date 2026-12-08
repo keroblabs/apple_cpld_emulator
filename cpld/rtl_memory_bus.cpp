@@ -17,22 +17,23 @@ enum
     BUS_XFER_PHASE_DONE
 };
 
-// The host observes generated clocks only. Capture once while PHIO_0 is high,
-// then wait for the falling edge which commits RTL writes before acknowledging
-// the synchronous CPU core.
+// The host observes generated clocks only. Sample once after PH3 has risen
+// inside the active PHI2_O high phase, then wait for the PHI2_O falling edge
+// which terminates writes before acknowledging the synchronous CPU core.
 void memory_bus_latch( cpld_model_t *context )
 {
     cpld_model_MMU_t *mmu = context->mmu;
     rtl_model_t *rtl = context->p_model;
 
-    if( mmu->bus_state == BUS_STATE_WAIT_RISE && rtl->PHIO_0 )
+    if( mmu->bus_state == BUS_STATE_WAIT_RISE && rtl->PHI2_O &&
+        rtl_model_observe_ph3( rtl ) )
     {
         cpu_bus_capture( context );
         rtl_interconnect_capture( context );
         mmu->bus_state = BUS_STATE_WAIT_FALL;
         mmu->bus_xfer_phase = BUS_XFER_PHASE_PROCESS;
     }
-    else if( mmu->bus_state == BUS_STATE_WAIT_FALL && !rtl_model_observe_phi0( rtl ) )
+    else if( mmu->bus_state == BUS_STATE_WAIT_FALL && !rtl->PHI2_O )
     {
         mmu->bus_state = BUS_STATE_IDLE;
         mmu->bus_xfer_phase = BUS_XFER_PHASE_DONE;

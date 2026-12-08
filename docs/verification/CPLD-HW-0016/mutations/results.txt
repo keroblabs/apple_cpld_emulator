@@ -1,0 +1,9 @@
+PASS clean RTL
+PASS sram_read_uses_phi2 (exit 1; matched: FAIL: SRAM read enable waits until the delayed PH3 rising edge)
+PASS cpld_oe_uses_phi2 (exit 1; matched: FAIL: logical read selection does not drive DATA before PH3)
+PASS stage0_read_hold_lost (exit 1; matched: FAIL: CPLD read data remains enabled through the PH3 tail)
+PASS iomem_capture_at_plus1t (exit 1; matched: FAIL: IOMEM does not capture the poison byte at +T)
+PASS sram_we_extends_into_ph3 (exit 1; matched: FAIL: SRAM WE terminates at PHI2_O fall and never extends into PH3)
+PASS cfff_retires_at_phi2_fall (exit 1; matched: FAIL: CFFF retains read ownership after PHI2_O falls until the sample boundary)
+PASS iomem_read_effect_early (exit 1; matched: FAIL: IOMEM read side effect preserves the pending byte through PH3 sample)
+HW-0016: 7 targeted timing mutations detected

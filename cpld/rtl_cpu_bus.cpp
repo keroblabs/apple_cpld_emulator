@@ -17,7 +17,7 @@ void cpu_bus_request( cpld_model_t *context, uint32_t address, bool_t cpu_rw, ui
     memory_bus_request( context );
 }
 
-// Called only after evaluating the final high PHI_0 phase.
+// Called after evaluating a settled PH3-active phase while PHI2_O is high.
 void cpu_bus_capture( cpld_model_t *context )
 {
     cpld_model_MMU_t *mmu = context->mmu;
@@ -30,7 +30,7 @@ void cpu_bus_capture( cpld_model_t *context )
     mmu->external_driver_data = 0;
     mmu->external_driver_owner = 0;
 
-    mmu->cpu_driver_valid = !mmu->cpu_rw && rtl->RESET && rtl->PHIO_0;
+    mmu->cpu_driver_valid = !mmu->cpu_rw && rtl->RESET && rtl->PHI2_O;
     mmu->cpu_driver_data = rtl->DATA;
     mmu->cpld_driver_enable = static_cast<uint8_t>( rtl->DATA__en );
     mmu->cpld_driver_valid = mmu->cpld_driver_enable != 0;

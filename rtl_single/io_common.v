@@ -1,6 +1,7 @@
 module io_common (
     input           RESET,
     input           PHI_0,
+    input           PH3,
     input           CPU_RW,
     input           DMA_N,
     input           MODE_SEL,
@@ -85,7 +86,9 @@ wire        C073_BANK_WRITE   = RESET & DMA_N & ~C07X & (ADDR[3:0] == 4'h3) & ~C
 wire        PDL_STROBE_wire   = ~(RESET & DMA_N & (C070_ACCESS | C073_BANK_WRITE));
 wire        CXROM_SWITCH      = (ADDR[3:1] == 3'd3) | (ADDR[3:1] == 3'd5);
 
-wire        expansion_phase   = RESET & DMA_N & PHI_0;
+// External reads retain ownership through the post-PHI2 PH3 tail; writes
+// remain confined to the CPU's PHI2 high phase.
+wire        expansion_phase   = RESET & DMA_N & (CPU_RW ? PH3 : PHI_0);
 // C0Fx is desktop slot 7 except while its mailbox is the bootstrap owner.
 wire        external_io_n     = C09X & C0AX & C0CX & C0DX & C0EX & (C0FX | BOOT_ACTIVE);
 

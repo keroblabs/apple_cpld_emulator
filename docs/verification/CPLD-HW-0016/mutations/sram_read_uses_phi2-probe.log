@@ -1,0 +1,4 @@
+FAIL: SRAM read enable waits until the delayed PH3 rising edge
+FAIL: SRAM read enable remains active through the PH3 tail
+FAIL: CFFF retains read ownership after PHI2_O falls until the sample boundary
+HW-0016 raw pin timing probe: 3 failures

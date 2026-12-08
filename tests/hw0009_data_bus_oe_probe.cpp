@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <cstring>
 #include "Vcpld_top.h"
 #include "Vcpld_top___024root.h"
 
@@ -19,6 +20,15 @@ static bool wait_phase(Vcpld_top &dut, bool high)
     return static_cast<bool>(dut.rootp->cpld_top__DOT__PHI_0) == high;
 }
 
+static bool wait_ph3(Vcpld_top &dut, bool high)
+{
+    for (unsigned cycle = 0; cycle < 14; ++cycle) {
+        if (static_cast<bool>(dut.rootp->cpld_top__DOT__PH3) == high) return true;
+        oscillator_cycle(dut);
+    }
+    return static_cast<bool>(dut.rootp->cpld_top__DOT__PH3) == high;
+}
+
 static bool sample(Vcpld_top &dut, unsigned mode, unsigned address,
                    bool read, bool reset_n, bool dma_n,
                    unsigned expected_oe, unsigned expected_data,
@@ -31,26 +41,33 @@ static bool sample(Vcpld_top &dut, unsigned mode, unsigned address,
     dut.CPU_RW = read;
     dut.DATA = 0;
     (void)wait_phase(dut, false);
+    (void)wait_ph3(dut, false);
     dut.eval();
     const unsigned low_oe = dut.DATA__en;
 
-    (void)wait_phase(dut, true);
+    const bool reached_high = wait_phase(dut, true);
+    const bool reached_read_phase = wait_ph3(dut, true);
     const unsigned high_oe = dut.DATA__en;
     const unsigned high_data = dut.DATA__out;
     const unsigned access_n = dut.DATA_EN_N;
 
-    (void)wait_phase(dut, false);
+    const bool reached_fall = wait_phase(dut, false);
+    dut.eval();
+    const unsigned tail_oe = dut.DATA__en;
+    const bool reached_release = wait_ph3(dut, false);
     dut.eval();
     const unsigned release_oe = dut.DATA__en;
 
     const bool ok = low_oe == 0 && high_oe == expected_oe &&
+                    reached_high && reached_read_phase && reached_fall &&
+                    tail_oe == expected_oe && reached_release &&
                     release_oe == 0 &&
                     (expected_oe == 0 || high_data == expected_data) &&
-                    (name[0] != 'I' || access_n == 0);
+                    (std::strcmp(name, "IOU zero read") != 0 || access_n == 0);
     if (!ok) {
         std::printf("B07 raw OE mismatch %-18s address=$%04X low=%02X high=%02X "
-                    "data=%02X release=%02X DATA_EN_N=%u expected=%02X/%02X\n",
-                    name, address, low_oe, high_oe, high_data, release_oe,
+                    "data=%02X tail=%02X release=%02X DATA_EN_N=%u expected=%02X/%02X\n",
+                    name, address, low_oe, high_oe, high_data, tail_oe, release_oe,
                     access_n, expected_oe, expected_data);
     }
     return ok;

@@ -4,6 +4,7 @@ module mailbox_cdc_tb;
     localparam real CLK_PERIOD_NS = 69.841279;
     reg CLK_14M = 1'b0;
     wire PHI_0;
+    wire PH3;
     reg reset = 1'b0;
 
     reg spi_cs = 1'b1;
@@ -30,7 +31,7 @@ module mailbox_cdc_tb;
 
     always #(CLK_PERIOD_NS / 2.0) CLK_14M = ~CLK_14M;
 
-    clock_block u_clock_block (.CLK_14M(CLK_14M), .PHI_0(PHI_0));
+    clock_block u_clock_block (.CLK_14M(CLK_14M), .PHI_0(PHI_0), .PH3(PH3));
     spi_iface dut (
         .reset(reset), .CLK_14M(CLK_14M), .phi0(PHI_0),
         .spi_cs(spi_cs), .spi_clk(spi_clk), .spi_mosi(spi_mosi), .spi_miso(spi_miso),

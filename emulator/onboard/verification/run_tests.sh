@@ -156,6 +156,8 @@ fi
 "$build_dir/cpld_top/Vcpld_top" --boot-rom-registers "$repo_dir/firmware/bootloader/boot_stage0.hex" || exit $?
 ROM_BOOT_MODE=integrated "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/images" || exit $?
 ROM_BOOT_MODE=desktop "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/images" || exit $?
+HW0016_TIMING_TRACE="$repo_dir/docs/verification/CPLD-HW-0016/traces/cpu-bus-timing.csv" \
+    "$build_dir/cpld_top/Vcpld_top" --hw0016-timing || exit $?
 if [[ "${ROM_BOOT_TEST_ONLY:-0}" == 1 ]]; then
     exit 0
 fi
@@ -174,4 +176,5 @@ fi
 verify_image "$build_dir/bus-default.bin"
 bash "$repo_dir/tests/test_hw0009_data_bus_mutation.sh"
 bash "$repo_dir/tests/test_hw0010_bank7_mutation.sh"
+bash "$repo_dir/tests/test_hw0016_timing_mutations.sh"
 exit "$status"
