@@ -1,0 +1,4 @@
+FAIL: EM-0001 read remains pending while the PH3 physical driver is still active
+FAIL: EM-0001 read resolves current physical DATA drivers at the post-PHI2 sample
+FAIL: EM-0001 bus resolver returns the sampled physical byte and driver validity
+EM-0001 directed CPU bus timing: 20 checks, 3 failures

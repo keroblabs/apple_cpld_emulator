@@ -1,0 +1,10 @@
+7afc8501687fdd185f51b7625c9ff8dd6685f90d03bdfeb6b5fb8b8d01d0fddc  docs/verification/CPLD-EM-0001/logs/boot-generator-check.log
+aeae2dd55525438334e91338d590f724681b833e79c48563627494ba9d71459a  docs/verification/CPLD-EM-0001/logs/cmake-build.log
+b3d617d18fe956c395cf8d54799ca33203b324f94237d82903efcce4016fd532  docs/verification/CPLD-EM-0001/logs/cmake-configure.log
+39f68cc609ab2bc704cc49490a3309bd95c0427b163f94e3a33676d4c55c12a9  docs/verification/CPLD-EM-0001/logs/full-regression.log
+0d506e91f8fdc6b845a245d13c4012cdf582a7e47af9ec9b2fe91d28888d34eb  docs/verification/CPLD-EM-0001/mutations/cached_read_at_phi2_fall-build.log
+463d354f0487106a5152a4cdc2ae0701ee876dfae7d38fd8b1e6cc933646bc05  docs/verification/CPLD-EM-0001/mutations/cached_read_at_phi2_fall-probe.log
+710f29c8277c4f452ef36ef56ec11c79c46246261f13a364dbede006c4797e15  docs/verification/CPLD-EM-0001/mutations/clean-build.log
+27953003c7d82e9c24fd37e6d2a0605bc70d34e7fea55fd3c829f25d558fd357  docs/verification/CPLD-EM-0001/mutations/clean-probe.log
+2959939723895d0e33e73ea35bb96e8a61263a322ecec6ca0eca928abd150bff  docs/verification/CPLD-EM-0001/mutations/results.txt
+eb3c247777b4ad8d50cd41b18ca5614127a17b5be798f4c8d42bba84e29127cf  docs/verification/CPLD-EM-0001/traces/cpu-bus-timing.csv
