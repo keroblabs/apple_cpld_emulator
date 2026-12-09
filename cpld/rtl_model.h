@@ -60,11 +60,18 @@ typedef struct cpld_model_MMU_t_
     bool_t phi_3;
     bool_t phi2_o;
     bool_t cpu_bus_valid;
+    bool_t resolved_data_valid;
     bool_t cpu_driver_valid;
+    bool_t cpu_write_publish_pending;
+    bool_t cpu_write_data_valid;
+    bool_t cpu_write_cycle_valid;
+    bool_t cpu_write_terminated;
+    bool_t cpu_write_sram_committed;
     bool_t cpld_driver_valid;
     bool_t ram_driver_valid;
     bool_t external_driver_valid;
     uint8_t cpu_driver_data;
+    uint8_t cpu_write_data;
     uint8_t cpld_driver_data;
     uint8_t cpld_driver_enable;
     uint8_t ram_driver_data;
@@ -73,11 +80,37 @@ typedef struct cpld_model_MMU_t_
 
     uint32_t cpu_address; // original 16-bit address from the CPU
     uint32_t mem_address; // physical MMU address after translation
+    uint32_t cpu_write_address;
+    uint32_t cpu_write_mem_address;
     uint8_t  bus_state;
     bool_t   cpu_rw;
     uint8_t  data_in;
     uint8_t  data_out;
     uint8_t  bus_xfer_phase;
+
+    // Write completion uses the pins captured while PHI2_O still makes them
+    // valid; these stored selects are consumed after the later read/completion
+    // sample because write-side selects have already deasserted by then.
+    bool_t cpu_write_devsel_n;
+    bool_t cpu_write_iosel_n;
+    bool_t cpu_write_iostb_n;
+    bool_t cpu_write_c0bx_n;
+    bool_t cpu_write_ram_en_n;
+    bool_t cpu_write_bus_rd_n;
+    bool_t cpu_write_bus_wr_n;
+    bool_t cpu_write_data_en_n;
+
+    // Half-master-edge timestamps make the prescribed +T publication and
+    // +T/2 completion boundaries directly observable in directed tests.
+    uint64_t master_half_edge_counter;
+    uint64_t last_phi2_rise_edge;
+    uint64_t last_write_publish_edge;
+    uint64_t last_phi2_fall_edge;
+    uint64_t last_bus_sample_edge;
+    uint64_t last_data_capture_edge;
+    uint64_t last_sram_write_commit_edge;
+    uint64_t sram_write_commit_count;
+    uint64_t cpu_write_sram_commit_count_before;
 
     uint64_t clock_counter;
     uint64_t oscillator_cycle_counter;
@@ -162,6 +195,11 @@ void rtl_model_reset( cpld_data_t *cpld_data, cpld_mode_t mode );
 bool_t rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in,
                           cpld_model_MMU_t * cpld_model_MMU,
                           cpld_model_IOU_t * cpld_model_IOU );
+
+// Advance exactly one CLK_14M transition through the central evaluation
+// scheduler. Directed timing checks use this to inspect both half edges.
+bool_t rtl_model_step_master_edge( cpld_model_MMU_t *mmu,
+                                   cpld_model_IOU_t *iou );
 
 ////////////////////////////////////////////////////////////////////////////////////
 

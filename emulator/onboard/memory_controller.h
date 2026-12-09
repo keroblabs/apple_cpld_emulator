@@ -15,6 +15,13 @@ extern "C" {
 
 void memory_controller_init( void );
 
+// Apply one SRAM write at the physical CE/WE termination edge observed by
+// the oscillator scheduler. The caller supplies only the connected pins'
+// translated address and valid CPU DATA byte; no host-side decode occurs.
+bool_t memory_controller_commit_write( uint32_t physical_address,
+                                       uint8_t data );
+uint64_t memory_controller_write_commit_count( void );
+
 // Read-only debugger inspection of the physical SRAM model. This does not
 // participate in CPU transactions or memory selection.
 bool_t memory_controller_inspect_physical( uint32_t physical_address,

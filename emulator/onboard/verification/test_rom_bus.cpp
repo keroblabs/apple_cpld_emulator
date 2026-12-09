@@ -52,6 +52,7 @@ int run_slot7_firmware_tests(const char *fixture_root, const char *original_imag
 int run_desktop_cpu_test(const char *scenario);
 int run_peripheral_pin_tests(cpld_mode_t mode);
 int run_external_peripheral_tests();
+int run_em0001_timing_tests(const char *trace_path);
 
 static void check(bool ok, const char *message)
 {
@@ -60,6 +61,14 @@ static void check(bool ok, const char *message)
         ++failures;
         printf("FAIL: %s\n", message);
     }
+}
+
+static bool completed_sram_write(const cpld_model_MMU_t &mmu)
+{
+    return mmu.cpu_bus_valid && !mmu.cpu_rw && mmu.cpu_write_cycle_valid &&
+           mmu.cpu_write_data_valid && mmu.cpu_write_terminated &&
+           mmu.cpu_write_sram_committed && !mmu.cpu_write_ram_en_n &&
+           mmu.cpu_write_bus_rd_n && !mmu.cpu_write_bus_wr_n;
 }
 
 static bool_t observe_completed_cpu_cycle(cpld_data_t &cpld, uint16_t addr,
@@ -417,17 +426,19 @@ static void test_oscillator_scheduler(cpld_data_t &cpld)
     p_model->eval();
 
     // From a settled low phase, one CPU request consumes one /14 period.
-    // The retained bus snapshot is captured high, while the external pin is
-    // low again by the time the synchronous CPU receives completion.
+    // The scheduler completes at the falling CLK_14M edge after PHI2_O falls,
+    // while PH3 still owns the physical read bus.
     uint64_t before_bus = cpld.MMU.clock_counter;
     before_oscillator = cpld.MMU.oscillator_cycle_counter;
     const bool first_bus = rtl_model_iterate(0xC030, TRUE, 0,
                                              &cpld.MMU, &cpld.IOU);
     check(first_bus && cpld.MMU.clock_counter - before_bus == 1 &&
           cpld.MMU.oscillator_cycle_counter - before_oscillator == 14 &&
-          cpld.MMU.cpu_bus_valid && cpld.MMU.phi_0 && cpld.MMU.phi_3 &&
-          p_model->PHI2_O == 0,
-          "HW-0016 captures CPU pins with PH3 active during PHI2_O high, then completes at PHI2_O fall");
+          cpld.MMU.cpu_bus_valid && !cpld.MMU.phi_0 && cpld.MMU.phi_3 &&
+          p_model->PHI2_O == 0 &&
+          cpld.MMU.last_bus_sample_edge == cpld.MMU.last_phi2_fall_edge + 1 &&
+          cpld.MMU.last_data_capture_edge == cpld.MMU.last_bus_sample_edge,
+          "EM-0001 completes and captures current CPU bus pins at the post-PHI2 master-falling sample");
 
     // C030 is a falling-edge toggle. A completed bus access changes it once;
     // a second access returns to the original state.
@@ -443,11 +454,11 @@ static void test_oscillator_scheduler(cpld_data_t &cpld)
                                              &cpld.MMU, &cpld.IOU);
     check(second_bus && third_bus && speaker_once != speaker_before &&
           p_model->SPK_OUT == speaker_before && second_edge_count &&
-          cpld.MMU.cpu_bus_valid && cpld.MMU.phi_0 && p_model->PHI2_O == 0,
-          "HW-0014 falling-edge soft-switch effects occur once per completed CPU access");
+          cpld.MMU.cpu_bus_valid && !cpld.MMU.phi_0 && p_model->PHI2_O == 0,
+          "falling-edge soft-switch effects occur once before post-PHI2 CPU completion");
 
     // A complete SPI frame consumes oscillator time alongside CPU cycles,
-    // and the final data bit is visible in the high-phase CPU bus snapshot.
+    // and the final data bit is visible at the post-PHI2 PH3-active sample.
     before_bus = cpld.MMU.clock_counter;
     before_oscillator = cpld.MMU.oscillator_cycle_counter;
     (void)spi_exchange(cpld, 1, 0x5A);
@@ -457,9 +468,9 @@ static void test_oscillator_scheduler(cpld_data_t &cpld)
     const bool reply_valid = rtl_model_iterate(0xC0F2, TRUE, 0,
                                                &cpld.MMU, &cpld.IOU);
     check(frame_bus_cycles > 0 && frame_oscillator_cycles == frame_bus_cycles * 14 &&
-          reply_valid && cpld.MMU.phi_0 && cpld.MMU.cpld_driver_valid &&
+          reply_valid && !cpld.MMU.phi_0 && cpld.MMU.cpld_driver_valid &&
           cpld.MMU.cpld_driver_data == 0x5A && cpld.MMU.phi_3 && p_model->PHI2_O == 0,
-          "HW-0016 concurrent SPI transfer preserves frame data through PH3-active CPU capture");
+          "concurrent SPI transfer preserves frame data through the PH3-active post-PHI2 sample");
 
     std::printf("HW-0014 generated oscillator and scheduler: %u checks, %u failures; ",
                 checks - checks_before, failures - failures_before);
@@ -507,8 +518,13 @@ static void test_physical_data_bus_ownership(void)
                                 cpld.MMU.ram_driver_data == 0xA0 &&
                                 !cpld.MMU.cpld_driver_valid;
     (void)access(cpld, 0x0201, false, 0x3C);
-    const bool cpu_write_owned = cpld.MMU.cpu_driver_valid &&
-                                 cpld.MMU.cpu_driver_data == 0x3C &&
+    const bool cpu_write_owned = cpld.MMU.cpu_write_data_valid &&
+                                 cpld.MMU.cpu_write_data == 0x3C &&
+                                 cpld.MMU.cpu_write_terminated &&
+                                 cpld.MMU.cpu_write_sram_committed &&
+                                 !cpld.MMU.cpu_driver_valid &&
+                                 cpld.MMU.cpu_write_bus_rd_n &&
+                                 !cpld.MMU.cpu_write_bus_wr_n &&
                                  !cpld.MMU.cpld_driver_valid;
     const uint8_t ram_readback = access(cpld, 0x0201);
     check(ram_read_owned && cpu_write_owned && ram_readback == 0x3C &&
@@ -815,7 +831,8 @@ static void test_mailbox_isolation(cpld_data_t &cpld)
 
         access(cpld, 0xC046, false, 0);
         (void)access(cpld, 0xC0F1, false, 0xFF);
-        check(!cpld.MMU.DEVSEL_N && cpld.IOU.data_en_n,
+        check(!cpld.MMU.cpu_write_devsel_n && cpld.MMU.cpu_write_data_en_n &&
+              cpld.MMU.DEVSEL_N && cpld.IOU.data_en_n,
               "desktop handoff releases C0Fx to external slot 7 and disables onboard IOMEM");
         (void)spi_exchange(cpld, 1, 0xFF);
         check(spi_exchange(cpld, 0, 0) == 0x2FF &&
@@ -823,7 +840,11 @@ static void test_mailbox_isolation(cpld_data_t &cpld)
               "SPI selectors remain mode-independent after desktop handoff");
         for (uint16_t addr = 0xC0F0; addr <= 0xC0FF; ++addr) {
             access(cpld, addr, false, 0xFF);
-            check(cpld.IOU.data_en_n && !cpld.MMU.DEVSEL_N,
+            check(cpld.MMU.cpu_write_cycle_valid &&
+                  cpld.MMU.cpu_write_address == addr &&
+                  cpld.MMU.cpu_write_data_en_n &&
+                  !cpld.MMU.cpu_write_devsel_n &&
+                  cpld.IOU.data_en_n && cpld.MMU.DEVSEL_N,
                   "desktop post-handoff C0Fx belongs to the external slot-7 bus");
         }
         for (uint16_t addr = 0xC0F0; addr <= 0xC0FF; ++addr) {
@@ -1691,14 +1712,19 @@ static void test_single_sram_bank7_cpu_writer(cpld_data_t &cpld, cpld_mode_t mod
     for (; steps < 1800000u; ++steps) {
         board_service_cpu_cycle(&cpu, &cpld, nullptr);
         const cpld_model_MMU_t &bus = cpld.MMU;
-        if (bus.cpu_address == 0xC046u && bus.cpu_rw == FALSE) {
+        const bool completed_write = bus.cpu_bus_valid && !bus.cpu_rw &&
+                                     bus.cpu_write_cycle_valid &&
+                                     bus.cpu_write_data_valid &&
+                                     bus.cpu_write_terminated;
+        if (completed_write && bus.cpu_write_address == 0xC046u) {
             ++handoff_writes;
-            if (!bus.ram_en_n || !bus.bus_rd_n || !bus.bus_wr_n ||
+            if (!bus.cpu_write_ram_en_n || !bus.cpu_write_bus_rd_n ||
+                !bus.cpu_write_bus_wr_n ||
                 bus.cpld_driver_valid || bus.cpld_driver_enable != 0)
                 ++invalid_bank7_write_pins;
         }
-        if (bus.cpu_address == 0xD123u && bus.cpu_rw == FALSE &&
-            bus.data_in == 0x55u && bus.bus_wr_n)
+        if (completed_write && bus.cpu_write_address == 0xD123u &&
+            bus.cpu_write_data == 0x55u && bus.cpu_write_bus_wr_n)
             ++forbidden_write_attempts;
         if (bus.cpu_address == 0xFFFCu && bus.cpu_rw) {
             ++boot_vector_reads;
@@ -1708,13 +1734,16 @@ static void test_single_sram_bank7_cpu_writer(cpld_data_t &cpld, cpld_mode_t mod
                 !cpld.IOU.data_en_n)
                 ++boot_vector_drive_ok;
         }
-        if (!bus.bus_wr_n) {
+        if (completed_sram_write(bus)) {
             ++physical_writes;
-            if (bus.mem_address >= 0x70000u && bus.mem_address < 0x80000u) {
-                const uint32_t offset = bus.mem_address - 0x70000u;
-                if (!bus.cpu_driver_valid || bus.cpu_rw || bus.ram_en_n ||
-                    !bus.bus_rd_n || bus.cpld_driver_valid ||
-                    bus.cpld_driver_enable != 0 || bus.external_driver_valid)
+            if (bus.cpu_write_mem_address >= 0x70000u &&
+                bus.cpu_write_mem_address < 0x80000u) {
+                const uint32_t offset = bus.cpu_write_mem_address - 0x70000u;
+                if (!bus.cpu_write_data_valid || bus.cpu_driver_valid ||
+                    bus.cpu_rw || bus.cpu_write_ram_en_n ||
+                    !bus.cpu_write_bus_rd_n || bus.cpu_write_bus_wr_n ||
+                    bus.cpld_driver_valid || bus.cpld_driver_enable != 0 ||
+                    bus.external_driver_valid)
                     ++invalid_bank7_write_pins;
                 if (!observed[offset]) {
                     observed[offset] = 1;
@@ -1842,8 +1871,11 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     access(cpld, 0x0000, false, 0x5C);
     uint8_t main_zero_page_after_write = 0;
     (void)memory_controller_inspect_physical(0x00000u, &main_zero_page_after_write);
-    check(cpld.MMU.bus_rd_n && !cpld.MMU.bus_wr_n,
-          "RAM write strobe is sampled and mutually exclusive");
+    check(cpld.MMU.cpu_write_cycle_valid && cpld.MMU.cpu_write_data_valid &&
+          cpld.MMU.cpu_write_terminated && cpld.MMU.cpu_write_sram_committed &&
+          !cpld.MMU.cpu_write_ram_en_n && cpld.MMU.cpu_write_bus_rd_n &&
+          !cpld.MMU.cpu_write_bus_wr_n && cpld.MMU.bus_wr_n,
+          "RAM write strobe is captured, committed once, and released before CPU completion");
     access(cpld, 0xC009, false); // ALTZP selects auxiliary zero page.
     access(cpld, 0x0000, false, 0xA6);
     uint8_t aux_zero_page_after_write = 0;
@@ -1853,15 +1885,20 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     check(access(cpld, 0x0000) == 0xA6 && cpld.MMU.bus_rd_n == 0 && cpld.MMU.bus_wr_n &&
           !cpld.MMU.ram_en_n &&
           cpld.MMU.mem_address == 0x10000, "auxiliary zero-page read uses RAM address bit 16");
+    // The following direct strobe probes are synthetic and are no longer a
+    // completed scheduler-owned CPU read, so clear the sampled-cycle marker.
+    cpld.MMU.cpu_bus_valid = FALSE;
     cpld.MMU.cpu_rw = FALSE;
     check(memory_controller_access(&cpld, 0x0000, 0xFF) == 0xA6,
           "sampled BUS_RD_N controls the RAM read independently of CPU R/W");
     cpld.MMU.cpu_rw = TRUE;
     cpld.IOU.data_bus = 0xFF;
     cpld.MMU.bus_rd_n = TRUE;
+    cpld.MMU.cpu_bus_valid = FALSE;
     check(memory_controller_access(&cpld, 0x0000, 0xFF) == 0 && access(cpld, 0x0000) == 0xA6,
           "inactive strobes block SRAM access and a deselected IOU cannot drive stale data");
     cpld.MMU.bus_rd_n = TRUE;
+    cpld.MMU.cpu_bus_valid = FALSE;
     cpld.MMU.bus_wr_n = FALSE;
     memory_controller_access(&cpld, 0x0000, 0x3C);
     cpld.MMU.bus_wr_n = TRUE;
@@ -1889,17 +1926,21 @@ static void test_common_core(cpld_data_t &cpld, cpld_mode_t mode, const uint8_t 
     access(cpld, 0xC082);
     expect_apple_rom(cpld, 0xD123);
     cpld.MMU.bus_rd_n = TRUE;
+    cpld.MMU.cpu_bus_valid = FALSE;
     check(memory_controller_access(&cpld, 0xD123, 0) == 0,
           "SRAM CE alone does not drive data with the shared read strobe inactive");
     cpld.MMU.bus_rd_n = FALSE;
 
     cpld.MMU.mem_address = RAM_MEMORY_SIZE;
+    cpld.MMU.cpu_bus_valid = FALSE;
     check(expect_memory_abort(cpld, 0x0000, 0),
           "out-of-range SRAM read aborts before indexing memory");
     cpld.MMU.bus_rd_n = TRUE;
     cpld.MMU.bus_wr_n = FALSE;
     check(expect_memory_abort(cpld, 0x0000, 0x5A),
           "out-of-range SRAM write aborts before mutating memory");
+    cpld.MMU.bus_rd_n = TRUE;
+    cpld.MMU.bus_wr_n = TRUE;
 
     test_video_observer(cpld);
     test_board_service_video_observer(cpld);
@@ -1917,6 +1958,10 @@ int run_boot_stage1_tests(const char *hex_path);
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && std::strcmp(argv[1], "--em0001-timing") == 0) {
+        const char *trace_path = std::getenv("CPLD_EM0001_TIMING_TRACE");
+        return run_em0001_timing_tests(trace_path);
+    }
     if (argc == 2 && std::strcmp(argv[1], "--hw0016-timing") == 0) {
         rtl_model_init();
         return run_hw0016_timing_tests();

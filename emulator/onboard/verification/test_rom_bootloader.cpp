@@ -58,6 +58,14 @@ static void check(bool ok, const char *message)
     }
 }
 
+static bool completed_sram_write(const cpld_model_MMU_t &mmu)
+{
+    return mmu.cpu_bus_valid && !mmu.cpu_rw && mmu.cpu_write_cycle_valid &&
+           mmu.cpu_write_data_valid && mmu.cpu_write_terminated &&
+           mmu.cpu_write_sram_committed && !mmu.cpu_write_ram_en_n &&
+           mmu.cpu_write_bus_rd_n && !mmu.cpu_write_bus_wr_n;
+}
+
 static bool read_physical(uint32_t address, uint8_t *value)
 {
     return memory_controller_inspect_physical(address, value) != FALSE;
@@ -209,23 +217,26 @@ static void run_mode(cpld_mode_t mode, const char *name)
         last_f2_read = f2_read;
         last_c046_write = c046_write;
 
-        if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
-            mmu.mem_address >= 0x70000u && mmu.mem_address <= 0x7FFFFu) {
-            bank7_writes.push_back(mmu.mem_address);
+        if (completed_sram_write(mmu) &&
+            mmu.cpu_write_mem_address >= 0x70000u &&
+            mmu.cpu_write_mem_address <= 0x7FFFFu) {
+            bank7_writes.push_back(mmu.cpu_write_mem_address);
         }
-        if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
-            mmu.cpu_address >= 0x0800u && mmu.cpu_address <= 0x08FFu) {
-            const uint32_t offset = mmu.cpu_address - 0x0800u;
+        if (completed_sram_write(mmu) &&
+            mmu.cpu_write_address >= 0x0800u &&
+            mmu.cpu_write_address <= 0x08FFu) {
+            const uint32_t offset = mmu.cpu_write_address - 0x0800u;
             ++stage1_main_writes;
-            if (mmu.mem_address != mmu.cpu_address || mmu.ram_en_n ||
-                !mmu.bus_rd_n || mmu.cpld_driver_valid ||
-                mmu.external_driver_valid || !mmu.cpu_driver_valid ||
-                mmu.cpu_driver_data != mmu.data_in ||
+            if (mmu.cpu_write_mem_address != mmu.cpu_write_address ||
+                mmu.cpu_write_ram_en_n || !mmu.cpu_write_bus_rd_n ||
+                mmu.cpu_write_bus_wr_n || mmu.cpld_driver_valid ||
+                mmu.external_driver_valid || mmu.cpu_driver_valid ||
+                mmu.cpu_write_data != mmu.data_in ||
                 offset >= BOOT_STAGE1_IMAGE_SIZE) {
                 wrong_stage1_main_mapping = true;
             } else {
                 ++stage1_write_counts[offset];
-                stage1_write_data[offset] = mmu.data_in;
+                stage1_write_data[offset] = mmu.cpu_write_data;
             }
         }
         if (mmu.cpu_bus_valid && mmu.cpu_rw &&
@@ -494,11 +505,13 @@ static void run_boot_fault_case(const char *name,
             ++request_writes;
             request_opcodes.push_back(mmu.data_in);
         }
-        if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
-            mmu.cpu_address >= 0x0800u && mmu.cpu_address <= 0x08FFu) {
+        if (completed_sram_write(mmu) &&
+            mmu.cpu_write_address >= 0x0800u &&
+            mmu.cpu_write_address <= 0x08FFu) {
             if (stage1_main_writes + stage1_other_writes == 0u)
-                first_stage1_physical = mmu.mem_address;
-            if (mmu.mem_address == mmu.cpu_address) ++stage1_main_writes;
+                first_stage1_physical = mmu.cpu_write_mem_address;
+            if (mmu.cpu_write_mem_address == mmu.cpu_write_address)
+                ++stage1_main_writes;
             else ++stage1_other_writes;
         }
         if (release_write && !last_release) ++overlay_release_writes;
@@ -595,9 +608,10 @@ static void run_stage1_fault_case(const char *name,
         if (mailbox_read && !last_read) ++mailbox_reads;
         if (request_write && !last_request) ++request_writes;
         if (release_write && !last_release) ++overlay_release_writes;
-        if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
-            mmu.cpu_address >= 0x0800u && mmu.cpu_address <= 0x08FFu &&
-            mmu.mem_address == mmu.cpu_address) ++stage1_writes;
+        if (completed_sram_write(mmu) &&
+            mmu.cpu_write_address >= 0x0800u &&
+            mmu.cpu_write_address <= 0x08FFu &&
+            mmu.cpu_write_mem_address == mmu.cpu_write_address) ++stage1_writes;
         if (cpu.exec_state == Exec_State_Fetch && cpu.regs.pc >= 0x0800u &&
             cpu.regs.pc <= 0x08FFu) entered_stage1 = true;
         last_read = mailbox_read;
@@ -734,9 +748,10 @@ static void run_reset_recovery_case(const char *name, uint64_t request_target,
         first_last_request = request;
         first_last_release = release;
 
-        if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
-            mmu.cpu_address >= 0x0800u && mmu.cpu_address <= 0x08FFu &&
-            mmu.mem_address == mmu.cpu_address) {
+        if (completed_sram_write(mmu) &&
+            mmu.cpu_write_address >= 0x0800u &&
+            mmu.cpu_write_address <= 0x08FFu &&
+            mmu.cpu_write_mem_address == mmu.cpu_write_address) {
             ++first_stage1_writes;
         }
 

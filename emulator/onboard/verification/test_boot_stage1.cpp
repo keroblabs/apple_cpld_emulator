@@ -471,9 +471,15 @@ static bool fixture_write(cpld_data_t &cpld, uint16_t address, uint8_t data)
     const bool_t valid = rtl_model_iterate(address, FALSE, data,
                                            &cpld.MMU, &cpld.IOU);
     board_service_validate_data_bus(&cpld);
-    if (!valid || cpld.MMU.bus_wr_n || cpld.MMU.mem_address != address) return false;
+    if (!valid || !cpld.MMU.cpu_write_data_valid ||
+        !cpld.MMU.cpu_write_terminated || !cpld.MMU.cpu_write_sram_committed ||
+        cpld.MMU.cpu_write_data != data ||
+        cpld.MMU.cpu_write_address != address ||
+        cpld.MMU.cpu_write_mem_address != address ||
+        cpld.MMU.cpu_write_ram_en_n || !cpld.MMU.cpu_write_bus_rd_n ||
+        cpld.MMU.cpu_write_bus_wr_n || !cpld.MMU.bus_wr_n) return false;
     (void)memory_controller_access(&cpld, address, data);
-    return board_service_resolve_data_bus(&cpld) == data;
+    return true;
 }
 
 static void test_relocated_stage1_execution(void)
@@ -558,8 +564,12 @@ static void test_relocated_stage1_execution(void)
             ++main_stage1_reads;
             if (mmu.mem_address != mmu.cpu_address) wrong_stage1_read_address = true;
         }
-        if (mmu.cpu_bus_valid && !mmu.cpu_rw && !mmu.bus_wr_n &&
-            mmu.mem_address >= 0x00800u && mmu.mem_address <= 0x008FFu) {
+        if (mmu.cpu_bus_valid && !mmu.cpu_rw && mmu.cpu_write_cycle_valid &&
+            mmu.cpu_write_data_valid && mmu.cpu_write_terminated &&
+            mmu.cpu_write_sram_committed && !mmu.cpu_write_ram_en_n &&
+            mmu.cpu_write_bus_rd_n && !mmu.cpu_write_bus_wr_n &&
+            mmu.cpu_write_mem_address >= 0x00800u &&
+            mmu.cpu_write_mem_address <= 0x008FFu) {
             ++main_stage1_writes;
         }
         if (overlay_release_writes != 0u && cpu.regs.pc == apple_vector &&

@@ -42,9 +42,22 @@ void board_service_validate_data_bus(cpld_data_t *cpld)
         invalid_board_bus(cpld, "memory strobe asserted outside granted CPU transfer", 0);
     }
     if (mmu->cpu_bus_valid && !mmu->cpu_rw &&
-        ( !mmu->cpu_driver_valid || mmu->bus_rd_n == FALSE ))
+        ( !mmu->cpu_write_data_valid || !mmu->cpu_write_terminated ||
+          !mmu->bus_rd_n || !mmu->bus_wr_n ))
     {
-        invalid_board_bus(cpld, "CPU write lacks sole bus ownership", 0);
+        invalid_board_bus(cpld, "CPU write data or PHI2 termination invalid", 0);
+    }
+    if (mmu->cpu_bus_valid && !mmu->cpu_rw) {
+        const bool_t physical_sram_write = !mmu->cpu_write_ram_en_n &&
+                                            mmu->cpu_write_bus_rd_n &&
+                                            !mmu->cpu_write_bus_wr_n;
+        const uint64_t expected_commit_count =
+            mmu->cpu_write_sram_commit_count_before + physical_sram_write;
+        if (physical_sram_write != mmu->cpu_write_sram_committed ||
+            mmu->sram_write_commit_count != expected_commit_count ||
+            (physical_sram_write &&
+             mmu->last_sram_write_commit_edge >= mmu->last_bus_sample_edge))
+            invalid_board_bus(cpld, "SRAM write did not commit once before CPU completion", 0);
     }
     if (mmu->cpu_bus_valid && mmu->cpu_rw && !mmu->bus_wr_n)
     {
@@ -64,6 +77,7 @@ uint8_t board_service_resolve_data_bus(cpld_data_t *cpld)
         invalid_board_bus(cpld, "multiple physical DATA drivers", mmu->external_driver_owner);
     }
 
+    mmu->resolved_data_valid = drivers != 0;
     if (mmu->cpu_driver_valid) return mmu->cpu_driver_data;
     if (mmu->ram_driver_valid) return mmu->ram_driver_data;
     if (mmu->cpld_driver_valid) return mmu->cpld_driver_data;
@@ -80,21 +94,37 @@ bool_t board_service_external_access(cpld_data_t *cpld,
     cpld->MMU.external_driver_data = 0;
     cpld->MMU.external_driver_owner = 0;
     board_service_validate_data_bus(cpld);
+    const bool_t write_snapshot = !cpld->MMU.cpu_rw &&
+                                  cpld->MMU.cpu_write_cycle_valid;
+    const bool_t ram_en_n = write_snapshot ? cpld->MMU.cpu_write_ram_en_n
+                                           : cpld->MMU.ram_en_n;
+    const bool_t bus_rd_n = write_snapshot ? cpld->MMU.cpu_write_bus_rd_n
+                                           : cpld->MMU.bus_rd_n;
+    const bool_t bus_wr_n = write_snapshot ? cpld->MMU.cpu_write_bus_wr_n
+                                           : cpld->MMU.bus_wr_n;
+    const bool_t data_en_n = write_snapshot ? cpld->MMU.cpu_write_data_en_n
+                                            : cpld->IOU.data_en_n;
     const slot_bus_cycle_t cycle = {
-        .address = cpld->MMU.cpu_address,
-        .data = cpld->MMU.data_in,
+        .address = write_snapshot ? cpld->MMU.cpu_write_address
+                                  : cpld->MMU.cpu_address,
+        .data = write_snapshot ? cpld->MMU.cpu_write_data
+                               : cpld->MMU.data_in,
         .is_read = cpld->MMU.cpu_rw,
         .reset_n = cpld->MMU.reset_n,
         .valid = cpld->MMU.cpu_bus_valid,
-        .devsel_n = cpld->MMU.DEVSEL_N,
-        .iosel_n = cpld->MMU.IOSEL_N,
-        .iostb_n = cpld->MMU.IOSTB_N,
-        .c0bx_n = cpld->IOU.c0bx_n
+        .devsel_n = write_snapshot ? cpld->MMU.cpu_write_devsel_n
+                                   : cpld->MMU.DEVSEL_N,
+        .iosel_n = write_snapshot ? cpld->MMU.cpu_write_iosel_n
+                                  : cpld->MMU.IOSEL_N,
+        .iostb_n = write_snapshot ? cpld->MMU.cpu_write_iostb_n
+                                  : cpld->MMU.IOSTB_N,
+        .c0bx_n = write_snapshot ? cpld->MMU.cpu_write_c0bx_n
+                                 : cpld->IOU.c0bx_n
     };
     const bool_t selected = !cycle.devsel_n || !cycle.iosel_n ||
                             !cycle.iostb_n || !cycle.c0bx_n;
-    if (selected && (!cycle.valid || !cpld->MMU.ram_en_n ||
-                     !cpld->MMU.bus_rd_n || !cpld->MMU.bus_wr_n || !cpld->IOU.data_en_n)) {
+    if (selected && (!cycle.valid || !ram_en_n || !bus_rd_n ||
+                     !bus_wr_n || !data_en_n)) {
         fprintf(stderr, "Invalid or overlapping logical slot selection at $%04X\n", cycle.address);
         abort();
     }
@@ -120,6 +150,7 @@ void board_service_cpu_cycle(rtl_access_t *cpu, cpld_data_t *cpld,
     bool_t is_read;
     bool_t is_cpu_bus_transaction;
     bool_t rtl_bus_valid;
+    uint8_t cpu_cycle_data;
 
     if (cpu == NULL || cpld == NULL) return;
 
@@ -135,21 +166,29 @@ void board_service_cpu_cycle(rtl_access_t *cpu, cpld_data_t *cpld,
                                  (cpu->instr_state == Instr_State_BusWrite);
         rtl_bus_valid = rtl_model_iterate(cpu->addr_req, is_read, cpu->data_xfer,
                                           &cpld->MMU, &cpld->IOU);
-        board_service_validate_data_bus(cpld);
-        if (is_cpu_bus_transaction && rtl_bus_valid) {
-            // The observer sees only the completed CPU transaction and its
-            // original bus signals. It never consumes decoded MMU outputs.
-            mmu_controller_access((uint16_t)cpu->addr_req, cpu->data_xfer,
-                                  is_read);
+        if (rtl_bus_valid) {
+            cpu_cycle_data = cpu->data_xfer;
+            board_service_validate_data_bus(cpld);
+            if (is_cpu_bus_transaction && external) {
+                uint8_t external_data = 0;
+                (void)board_service_external_access(cpld, external, &external_data);
+            }
+            (void)memory_controller_access(cpld, cpu->addr_req, cpu_cycle_data);
+            if (is_read)
+                cpu->data_xfer = board_service_resolve_data_bus(cpld);
+            else
+                cpu->data_xfer = cpu_cycle_data;
+            if (is_cpu_bus_transaction) {
+                // The video observer sees the completed bus byte and original
+                // CPU address exactly once, after physical drivers resolve.
+                mmu_controller_access((uint16_t)cpu->addr_req, cpu->data_xfer,
+                                      is_read);
+            }
+            rtl_cpu_complete(cpu);
         }
-        if (is_cpu_bus_transaction && external) {
-            uint8_t external_data = 0;
-            (void)board_service_external_access(cpld, external, &external_data);
-        }
-        (void)memory_controller_access(cpld, cpu->addr_req, cpu->data_xfer);
-        cpu->data_xfer = board_service_resolve_data_bus(cpld);
     }
+    else
+        rtl_cpu_complete(cpu);
 
-    rtl_cpu_complete(cpu);
     if (external && external->tick) external->tick(cpu->cpu_cycles);
 }

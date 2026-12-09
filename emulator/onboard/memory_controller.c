@@ -5,12 +5,28 @@
 #include <string.h>
 
 static uint8_t ram_memory[RAM_MEMORY_SIZE];
+static uint64_t write_commit_count;
 
 void memory_controller_init(void)
 {
     // SRAM powers up with a deterministic poison pattern in this model. All
     // later contents come only from sampled physical CPU/RTL bus cycles.
     memset(ram_memory, 0xA0, sizeof(ram_memory));
+    write_commit_count = 0;
+}
+
+bool_t memory_controller_commit_write(uint32_t physical_address, uint8_t data)
+{
+    if (physical_address >= RAM_MEMORY_SIZE)
+        return FALSE;
+    ram_memory[physical_address] = data;
+    ++write_commit_count;
+    return TRUE;
+}
+
+uint64_t memory_controller_write_commit_count(void)
+{
+    return write_commit_count;
 }
 
 bool_t memory_controller_inspect_physical(uint32_t physical_address,
@@ -64,6 +80,9 @@ void memory_controller_validate(cpld_data_t *cpld, uint32_t cpu_address)
         (memory_read && !ram_selected) ||
         (memory_write && (!ram_selected || memory_read)))
         invalid_bus(cpld, cpu_address, "invalid logical select or memory strobe");
+
+    if (mmu->cpu_bus_valid && mmu->cpu_rw && ram_selected && !memory_read)
+        invalid_bus(cpld, cpu_address, "selected SRAM read lacks physical BUS_RD_N");
 
     if (mmu->cpld_driver_enable != 0 && mmu->cpld_driver_enable != 0xFF)
         invalid_bus(cpld, cpu_address, "partial split-inout output enable");

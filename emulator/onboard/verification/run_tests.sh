@@ -142,8 +142,15 @@ fi
     "$tests_dir/test_boot_storage.cpp" "$tests_dir/test_rom_download.cpp" \
     "$tests_dir/test_boot_stage1.cpp" \
     "$tests_dir/test_rom_bootloader.cpp" \
+    "$tests_dir/test_em0001_timing.cpp" \
     "$cpld/rtl_model.cpp" "$cpld/rtl_interface.cpp" "$cpld/rtl_cpu_bus.cpp" \
     "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
+
+if [[ "${ROM_BUS_ONLY:-0}" == 1 ]]; then
+    "$build_dir/cpld_top/Vcpld_top" "$build_dir/bus-default.bin" || exit $?
+    verify_image "$build_dir/bus-default.bin"
+    exit 0
+fi
 
 if [[ "${LEGACY_DESKTOP_ONLY:-0}" == 1 ]]; then
     "$build_dir/cpld_top/Vcpld_top" --desktop-cpu basic
@@ -158,6 +165,8 @@ ROM_BOOT_MODE=integrated "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "
 ROM_BOOT_MODE=desktop "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/images" || exit $?
 HW0016_TIMING_TRACE="$repo_dir/docs/verification/CPLD-HW-0016/traces/cpu-bus-timing.csv" \
     "$build_dir/cpld_top/Vcpld_top" --hw0016-timing || exit $?
+CPLD_EM0001_TIMING_TRACE="$repo_dir/docs/verification/CPLD-EM-0001/traces/cpu-bus-timing.csv" \
+    "$build_dir/cpld_top/Vcpld_top" --em0001-timing || exit $?
 if [[ "${ROM_BOOT_TEST_ONLY:-0}" == 1 ]]; then
     exit 0
 fi
@@ -177,4 +186,5 @@ verify_image "$build_dir/bus-default.bin"
 bash "$repo_dir/tests/test_hw0009_data_bus_mutation.sh"
 bash "$repo_dir/tests/test_hw0010_bank7_mutation.sh"
 bash "$repo_dir/tests/test_hw0016_timing_mutations.sh"
+bash "$repo_dir/tests/test_em0001_timing_mutations.sh"
 exit "$status"

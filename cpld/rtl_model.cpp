@@ -19,24 +19,41 @@ static void eval_clock_cycle_without_services( void )
     p_model->eval();
 }
 
-void rtl_model_step_oscillator( cpld_model_MMU_t *mmu, cpld_model_IOU_t *iou )
+bool_t rtl_model_step_master_edge( cpld_model_MMU_t *mmu,
+                                   cpld_model_IOU_t *iou )
 {
     cpld_model_t context = { mmu, iou, p_model };
 
-    // Keep request pins stable for a complete low master-clock phase before
-    // the next CLK_14M rising edge. The SPI model is another external device;
-    // its pin transitions are scheduled from oscillator time, independently
-    // of the CPU bus phase.
-    p_model->CLK_14M = FALSE;
-    spi_slave_process( &context );
-    p_model->eval();
+    if( p_model->CLK_14M )
+    {
+        p_model->CLK_14M = FALSE;
+        p_model->eval();
+        ++mmu->master_half_edge_counter;
+        memory_bus_latch( &context );
+        return memory_bus_is_done( &context );
+    }
 
+    // SPI remains one event per oscillator rising edge. Its pins settle before
+    // that edge and the slave latch observes the resulting RTL outputs after.
+    spi_slave_process( &context );
     p_model->CLK_14M = TRUE;
     p_model->eval();
 
+    ++mmu->master_half_edge_counter;
     ++mmu->oscillator_cycle_counter;
     memory_bus_latch( &context );
     spi_slave_latch( &context );
+    return memory_bus_is_done( &context );
+}
+
+void rtl_model_step_oscillator( cpld_model_MMU_t *mmu, cpld_model_IOU_t *iou )
+{
+    // Preserve the historical one-rising-edge step for the central scheduler.
+    // A CPU completion may return immediately after the master-falling sample,
+    // leaving CLK_14M low; the next call then advances directly to rising.
+    if( p_model->CLK_14M && rtl_model_step_master_edge( mmu, iou ) )
+        return;
+    (void)rtl_model_step_master_edge( mmu, iou );
 }
 
 void rtl_model_reset( cpld_data_t *cpld_data, cpld_mode_t mode )
@@ -92,13 +109,14 @@ bool_t rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in,
     // Leave the generated clock free-running and report no transaction.
     if( !p_model->RESET || !p_model->DMA_N )
     {
+        memory_bus_cancel( &context );
         mmu->cpu_address = address & 0x0FFFF;
         mmu->cpu_rw = cpu_rw;
         mmu->data_in = data_in;
         p_model->ADDR = mmu->cpu_address;
         p_model->CPU_RW = cpu_rw;
-        if( !cpu_rw )
-            p_model->DATA = data_in;
+        p_model->DATA = static_cast<uint8_t>( data_in ^ 0xFFu );
+        mmu->cpu_driver_valid = FALSE;
         p_model->eval();
         cpu_bus_capture( &context );
         rtl_interconnect_capture( &context );
@@ -114,7 +132,10 @@ bool_t rtl_model_iterate( uint32_t address, bool_t cpu_rw, uint8_t data_in,
         rtl_model_step_oscillator( mmu, iou );
         ++low_phase_wait;
         if( !p_model->RESET || !p_model->DMA_N )
+        {
+            memory_bus_cancel( &context );
             return FALSE;
+        }
     }
     if( p_model->PHI2_O )
     {
