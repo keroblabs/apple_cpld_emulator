@@ -1,0 +1,3 @@
+PASS missing_sram_read_driver (exit 134; production completion rejected the missing driver)
+PASS missing_cpld_read_driver (exit 134; production completion rejected the missing driver)
+EM-0001: production CPU completion rejected both missing read drivers

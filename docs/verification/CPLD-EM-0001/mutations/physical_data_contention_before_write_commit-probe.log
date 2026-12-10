@@ -1,0 +1,2 @@
+Invalid CPU SRAM write (physical DATA contention during SRAM write) CPU=$0200 physical=$00200 PHI2_O=0 PH3=1 RESET=1 DMA_N=1 CPU_RW=0 CE_N=0 RD_N=1 WE_N=1 CPU_DATA_VALID=1 DATA=00
+SRAM_BEFORE_MUTATION valid=1 value=$A0

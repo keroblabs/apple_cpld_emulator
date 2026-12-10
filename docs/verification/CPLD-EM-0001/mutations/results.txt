@@ -1,3 +1,4 @@
 PASS clean scheduler
 PASS cached_read_at_phi2_fall (exit 1; failed at post-PHI2 physical sample assertion)
-EM-0001: 1 targeted emulator early-read mutation detected
+PASS physical_data_contention_before_write_commit (exit 134; rejected before SRAM mutation, sentinel remained $A0)
+EM-0001: early-read and pre-commit physical-contention mutations detected

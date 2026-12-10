@@ -53,6 +53,7 @@ int run_desktop_cpu_test(const char *scenario);
 int run_peripheral_pin_tests(cpld_mode_t mode);
 int run_external_peripheral_tests();
 int run_em0001_timing_tests(const char *trace_path);
+int run_em0001_production_completion_probe(const char *target);
 
 static void check(bool ok, const char *message)
 {
@@ -1960,7 +1961,12 @@ int main(int argc, char **argv)
 {
     if (argc == 2 && std::strcmp(argv[1], "--em0001-timing") == 0) {
         const char *trace_path = std::getenv("CPLD_EM0001_TIMING_TRACE");
-        return run_em0001_timing_tests(trace_path);
+        const int timing_status = run_em0001_timing_tests(trace_path);
+        if (timing_status != 0) return timing_status;
+        return run_em0001_production_completion_probe("both");
+    }
+    if (argc == 3 && std::strcmp(argv[1], "--em0001-production-probe") == 0) {
+        return run_em0001_production_completion_probe(argv[2]);
     }
     if (argc == 2 && std::strcmp(argv[1], "--hw0016-timing") == 0) {
         rtl_model_init();

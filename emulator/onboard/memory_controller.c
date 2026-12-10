@@ -44,14 +44,15 @@ static void invalid_bus(const cpld_data_t *cpld, uint32_t cpu_address,
     const cpld_model_MMU_t *mmu = &cpld->MMU;
     fprintf(stderr,
             "Invalid physical DATA bus (%s) mode=%s CPU=$%04X physical=$%05X "
-            "phase=%u RESET=%u DMA_N=%u CPU_RW=%u RAM_EN_N=%u "
+            "phase=%u CPU_BUS_VALID=%u RESET=%u DMA_N=%u CPU_RW=%u RAM_EN_N=%u "
             "BUS_RD_N=%u BUS_WR_N=%u DATA_EN_N=%u CPLD_OE=%02X drivers="
             "CPU:%u SRAM:%u CPLD:%u EXT:%u(owner=%u) "
             "values CPU=%02X SRAM=%02X CPLD=%02X EXT=%02X\n",
             reason,
             cpld->mode == CPLD_MODE_INTEGRATED ? "integrated" : "desktop",
             (unsigned)cpu_address, (unsigned)mmu->mem_address,
-            mmu->phi_0, mmu->reset_n, mmu->dma_n, mmu->cpu_rw,
+            mmu->phi_0, mmu->cpu_bus_valid, mmu->reset_n,
+            mmu->dma_n, mmu->cpu_rw,
             mmu->ram_en_n, mmu->bus_rd_n, mmu->bus_wr_n,
             cpld->IOU.data_en_n, mmu->cpld_driver_enable,
             mmu->cpu_driver_valid, mmu->ram_driver_valid,

@@ -67,6 +67,9 @@ typedef struct cpld_model_MMU_t_
     bool_t cpu_write_cycle_valid;
     bool_t cpu_write_terminated;
     bool_t cpu_write_sram_committed;
+    bool_t cpu_write_phase_started;
+    bool_t cpu_write_phase_contention;
+    bool_t cpu_write_phase_pin_invalid;
     bool_t cpld_driver_valid;
     bool_t ram_driver_valid;
     bool_t external_driver_valid;
@@ -82,6 +85,7 @@ typedef struct cpld_model_MMU_t_
     uint32_t mem_address; // physical MMU address after translation
     uint32_t cpu_write_address;
     uint32_t cpu_write_mem_address;
+    uint32_t cpu_write_phase_mem_address;
     uint8_t  bus_state;
     bool_t   cpu_rw;
     uint8_t  data_in;

@@ -24,6 +24,11 @@ void rtl_interconnect_capture( cpld_model_t *context )
     mmu->phi_0 = rtl_model_observe_phi0( rtl );
     mmu->phi_3 = rtl_model_observe_ph3( rtl );
     mmu->phi2_o = rtl->PHI2_O;
+    // Keep the physical split-inout ownership current at every master edge.
+    // Write termination is validated before the SRAM model commits, so it
+    // cannot rely on the later post-PHI2 CPU sample to discover contention.
+    mmu->cpld_driver_enable = static_cast<uint8_t>( rtl->DATA__en );
+    mmu->cpld_driver_valid = mmu->cpld_driver_enable != 0;
     iou->data_en_n = rtl->DATA_EN_N;
     iou->c0bx_n = rtl->C0BX_N;
     iou->spk = rtl->SPK_OUT;

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+ulimit -c 0
 
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 evidence_dir=${EM0001_MUTATION_EVIDENCE_DIR:-"$repo_dir/docs/verification/CPLD-EM-0001/mutations"}
@@ -20,6 +21,7 @@ fi
 
 summary="$evidence_dir/results.txt"
 : > "$summary"
+trace_path=${EM0001_TIMING_TRACE:-"$repo_dir/docs/verification/CPLD-EM-0001/traces/cpu-bus-timing.csv"}
 
 build_probe() {
     local name=$1 rtl_dir="$tmp/$1/rtl" obj_dir="$tmp/$1/obj"
@@ -65,6 +67,19 @@ text = text.replace(old_sample,
                     "        mmu->cpu_bus_valid = TRUE;\n")
 path.write_text(text)
 PY
+    elif [[ "$name" == physical_data_contention_before_write_commit ]]; then
+        python3 - "$rtl_dir/cpld_top.v" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+old = "wire cpld_data_drive = ~DATA_EN_N & CPU_RW & RESET & DMA_N & PH3;"
+new = "wire cpld_data_drive = (~DATA_EN_N & CPU_RW & RESET & DMA_N & PH3) | ~BUS_WR_N;"
+if text.count(old) != 1:
+    raise SystemExit("physical DATA contention mutation: expected one CPLD output gate")
+path.write_text(text.replace(old, new))
+PY
     fi
 
     local c_includes="-I$repo_dir/cpld -I$repo_dir/system -I$repo_dir/framework -I$repo_dir/emulator/onboard -I$repo_dir/emulator/rtl_cpu_65816 -I$repo_dir/emulator/rtl_video_ctrl -I$repo_dir/emulator/slot_peripherals"
@@ -94,7 +109,7 @@ PY
 }
 
 build_probe clean
-if ! "$tmp/clean/obj/Vcpld_top" > "$evidence_dir/clean-probe.log" 2>&1; then
+if ! "$tmp/clean/obj/Vcpld_top" "$trace_path" > "$evidence_dir/clean-probe.log" 2>&1; then
     cat "$evidence_dir/clean-probe.log"
     echo "FAIL: unmodified EM-0001 scheduler failed its directed timing probe" >&2
     exit 1
@@ -119,4 +134,23 @@ cat "$evidence_dir/cached_read_at_phi2_fall-probe.log"
 printf 'PASS cached_read_at_phi2_fall (exit %s; failed at post-PHI2 physical sample assertion)\n' \
     "$status" | tee -a "$summary"
 
-echo "EM-0001: 1 targeted emulator early-read mutation detected" | tee -a "$summary"
+build_probe physical_data_contention_before_write_commit
+set +e
+"$tmp/physical_data_contention_before_write_commit/obj/Vcpld_top" \
+    > "$evidence_dir/physical_data_contention_before_write_commit-probe.log" 2>&1
+status=$?
+set -e
+if [[ $status -eq 0 ]] || \
+   ! rg -Fq -- "Invalid CPU SRAM write (physical DATA contention during SRAM write)" \
+       "$evidence_dir/physical_data_contention_before_write_commit-probe.log" || \
+   ! rg -Fq -- "SRAM_BEFORE_MUTATION valid=1 value=\$A0" \
+       "$evidence_dir/physical_data_contention_before_write_commit-probe.log"; then
+    cat "$evidence_dir/physical_data_contention_before_write_commit-probe.log"
+    echo "FAIL: write contention was not rejected before the SRAM sentinel changed" >&2
+    exit 1
+fi
+cat "$evidence_dir/physical_data_contention_before_write_commit-probe.log"
+printf 'PASS physical_data_contention_before_write_commit (exit %s; rejected before SRAM mutation, sentinel remained $A0)\n' \
+    "$status" | tee -a "$summary"
+
+echo "EM-0001: early-read and pre-commit physical-contention mutations detected" | tee -a "$summary"

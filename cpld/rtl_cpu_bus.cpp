@@ -19,6 +19,10 @@ void cpu_bus_request( cpld_model_t *context, uint32_t address, bool_t cpu_rw, ui
     mmu->cpu_write_terminated = FALSE;
     mmu->cpu_write_sram_committed = FALSE;
     mmu->cpu_write_data = 0;
+    mmu->ram_driver_valid = FALSE;
+    mmu->external_driver_valid = FALSE;
+    mmu->external_driver_data = 0;
+    mmu->external_driver_owner = 0;
     mmu->last_phi2_rise_edge = 0;
     mmu->last_write_publish_edge = 0;
     mmu->last_phi2_fall_edge = 0;

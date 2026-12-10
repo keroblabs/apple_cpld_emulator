@@ -46,13 +46,15 @@ verilator="$VERILATOR_ROOT/bin/verilator"
 
 # Oscillator-domain peripherals use the same real /14 divider as the system
 # integration. Run their directed asynchronous-clock and timing checks first.
-bash "$repo_dir/tests/test_clock_block.sh"
-bash "$repo_dir/tests/test_mailbox_cdc.sh"
-bash "$repo_dir/tests/test_paddle_block.sh"
+if [[ "${EM0001_PRODUCTION_PROBE_ONLY:-0}" != 1 ]]; then
+    bash "$repo_dir/tests/test_clock_block.sh"
+    bash "$repo_dir/tests/test_mailbox_cdc.sh"
+    bash "$repo_dir/tests/test_paddle_block.sh"
+fi
 
 onboard="$repo_dir/emulator/onboard"
 cpld="$repo_dir/cpld"
-rtl_single="$repo_dir/rtl_single"
+rtl_single="${CPLD_RTL_DIR:-$repo_dir/rtl_single}"
 rtl_files=("$rtl_single"/*.v)
 headers=("-I$onboard" "-I$cpld" "-I$repo_dir/system"
          "-I$repo_dir/source" "-I$repo_dir/framework"
@@ -143,8 +145,15 @@ fi
     "$tests_dir/test_boot_stage1.cpp" \
     "$tests_dir/test_rom_bootloader.cpp" \
     "$tests_dir/test_em0001_timing.cpp" \
+    "$tests_dir/test_em0001_production_completion.cpp" \
     "$cpld/rtl_model.cpp" "$cpld/rtl_interface.cpp" "$cpld/rtl_cpu_bus.cpp" \
     "$cpld/rtl_memory_bus.cpp" "$cpld/rtl_interconnect.cpp" "$cpld/rtl_spi_slave.cpp"
+
+if [[ "${EM0001_PRODUCTION_PROBE_ONLY:-0}" == 1 ]]; then
+    "$build_dir/cpld_top/Vcpld_top" --em0001-production-probe \
+        "${EM0001_PROBE_TARGET:-both}"
+    exit $?
+fi
 
 if [[ "${ROM_BUS_ONLY:-0}" == 1 ]]; then
     "$build_dir/cpld_top/Vcpld_top" "$build_dir/bus-default.bin" || exit $?
@@ -187,4 +196,5 @@ bash "$repo_dir/tests/test_hw0009_data_bus_mutation.sh"
 bash "$repo_dir/tests/test_hw0010_bank7_mutation.sh"
 bash "$repo_dir/tests/test_hw0016_timing_mutations.sh"
 bash "$repo_dir/tests/test_em0001_timing_mutations.sh"
+bash "$repo_dir/tests/test_em0001_production_mutations.sh"
 exit "$status"

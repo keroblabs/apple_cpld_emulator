@@ -1,11 +1,13 @@
 # CPLD-EM-0001 — delayed CPU writes and post-PHI2 completion
 
-**Status:** implementation and evidence complete; submitted for independent
-review. No owner acceptance, merge, closure, or physical sign-off is implied.
+**Status:** F01–F03 review follow-up complete and submitted for review. Owner
+acceptance, merge, closure, and physical sign-off remain pending.
 
 ## Source identity and environment
 
 - Source branch: `maxii-bus-work`.
+- Review follow-up code commit: recorded in the canonical CPLD-EM-0001 ticket;
+  this correction is based on the preserved `3038f57` checkpoint.
 - Exact EM-0001 starting baseline: HW-0016 source/evidence checkpoint
   `b881488eb8abaadd9304f0a575925ab39c11157c`.
 - HW-0016 RTL implementation in that checkpoint: `7bac310fa0763fd7c1b9b609304c703438d7459e`.
@@ -37,7 +39,7 @@ remains on oscillator rising edges.
 | CPU request during low phase | Set address and R/W. Keep requested write byte private; numeric DATA contains poison and `cpu_driver_valid` is false. |
 | Actual `PHI2_O` rising edge | Record the edge and arm write publication. A write remains invalid on this edge and the following master falling edge. |
 | One full master period after PHI2 rise (`+T`) | After evaluating the actual master rising edge, publish the requested byte and settle DATA with `eval()` without another clock transition. |
-| Physical SRAM CE/WE termination during PHI2 | Detect the real active-to-inactive CE/WE transition. Validate the physical SRAM address and published pin byte, then commit the SRAM model exactly once. Capture the final write address, data and selects before they deassert; release the CPU driver at PHI2 fall. |
+| Physical SRAM CE/WE termination during PHI2 | Track physical DATA ownership, CPU byte and SRAM address across the active write phase. Reject extra drivers, invalid strobes or changing write pins before mutating SRAM; commit the validated byte once at the real CE/WE termination. Capture final selects before they deassert; release the CPU driver at PHI2 fall. |
 | Half a master period after PHI2 fall (`+T/2`) | On the next master falling edge, check reset/DMA grant and that WE is inactive. Capture the current physical CPLD DATA enable/value, mark the transaction valid, and finish the scheduler request. |
 | Board-service completion | Service the current external read or captured write transaction, resolve the current SRAM/CPLD/external drivers, notify the video observer once, and call `rtl_cpu_complete()` once. |
 
@@ -70,8 +72,9 @@ The completion and write-data path was checked end-to-end:
    `cpu_bus_request()`, and lets the central scheduler observe both clock
    edges until `memory_bus_latch()` reports the post-PHI2 sample.
 3. `cpu_bus_request()` keeps the write byte invalid until `+T`;
-   `memory_bus_latch()` detects real SRAM strobe termination, captures the
-   pre-release write cycle, and calls the physical SRAM commit function once.
+   `memory_bus_latch()` tracks the physical output enable, CPU byte and
+   translated address while SRAM WE is active, validates exclusive ownership
+   before mutation, then captures the pre-release write cycle and commits once.
 4. `cpu_bus_capture()` runs only at `+T/2` after PHI2 fall. It records actual
    DATA pin output-enable/value and does not invent SRAM or external drivers.
 5. After the granted sample, `board_service_cpu_cycle()` calls external
@@ -89,19 +92,42 @@ interval. It does not model nanosecond CPU output transitions; PH3 therefore
 does not imply that real hardware holds the old address for the complete
 read-tail interval.
 
+## Reviewer follow-up findings (2026-12-10)
+
+The correction starts from the preserved source/evidence checkpoint `3038f57`.
+The source RTL was not changed.
+
+| Finding | Result |
+| --- | --- |
+| F01 — Validate SRAM write ownership before mutation | `memory_bus_latch()` now records CPLD DATA output-enable state on every master edge, detects contention or changing address/data throughout the active SRAM write phase, verifies the terminating CE/WE and read strobes, and only then calls `memory_controller_commit_write()`. A disposable RTL mutation that drives CPLD DATA during SRAM WE aborts before commit; the probe reports the physical SRAM sentinel still `$A0`. |
+| F02 — Exercise early address and R/W changes in the PH3 tail | The trace and external card fixture cover `$C090`→`$C200` (DEVSEL→IOSEL), `$C400`→`$C800` (IOSEL→IOSTB), and read→write direction change after PHI2 fall. The fixture follows the new address and returns `$82` and `$F4`; the direction change releases DEVSEL/IOSEL/IOSTB/C0BX and the CPLD DATA output-enable. The host CPU request remains the original address/RW through its simplified completion interval, which the trace records separately from live RTL pins. |
+| F03 — Verify missing drivers through production CPU completion | The clean `board_service_cpu_cycle()` probe completes an SRAM fetch and a synthesized boot-ROM fetch through `rtl_cpu_complete()`. Separate temporary PHI2-instead-of-PH3 mutations fail at the production post-PHI2 sample with `CPU_BUS_VALID=1`: missing SRAM `BUS_RD_N` and missing CPLD DATA output-enable are both rejected before the CPU core accepts the read. |
+
+The full onboard regression exited 0 with 47 directed EM timing checks. The
+clean CMake build and boot image generator check passed. Since no RTL changed,
+Quartus was not rerun. The follow-up raw log and mutation outputs are in
+[`review-followup-regression.log`](logs/review-followup-regression.log),
+[`mutations/results.txt`](mutations/results.txt), and
+[`mutations/production-results.txt`](mutations/production-results.txt). The
+expanded trace records request and live pin address/RW separately, plus
+DEVSEL/IOSEL/IOSTB/C0BX and driver state at each tail edge.
+
 ## Verification results
 
 | Verification | Result | Evidence |
 | --- | --- | --- |
-| Full onboard regression | PASS; command exited 0 | [`full-regression.log`](logs/full-regression.log) |
+| Original onboard regression | PASS; command exited 0 | [`full-regression.log`](logs/full-regression.log) |
+| Review follow-up full onboard regression | PASS; command exited 0; integrated and desktop CPU/bus/oscillator/SPI counts unchanged | [`review-followup-regression.log`](logs/review-followup-regression.log) |
 | Directed PHI2/PH3 and IOMEM timing | HW-0016: 27 checks, 0 failures | Full regression log |
-| Directed EM write/read timing | 21 checks, 0 failures; includes `00`, `FF`, open bus and a live read-source change during the PH3 tail | Full regression log and [edge trace](traces/cpu-bus-timing.csv) |
+| Original directed EM write/read timing | 21 checks, 0 failures; includes `00`, `FF`, open bus and a live read-source change during the PH3 tail | Original full regression log |
+| Review follow-up directed EM timing | 47 checks, 0 failures; adds early address/RW changes and external select traces | Follow-up regression log and [edge trace](traces/cpu-bus-timing.csv) |
+| Production completion probes | PASS for SRAM `$0200` and boot ROM `$FFC0` CPU fetches | Follow-up regression log |
 | Integrated/desktop common ROM bus | 47,116 checks, 0 failures; both shared cores report 16,547 checks, 0 failures | Full regression log |
 | Clock/phase test | PASS; PHI_0 /14 divider and both PH3 edges delayed one master period | Full regression log |
 | Mailbox/SPI CDC | PASS; 162 checks | Full regression log |
 | Paddle timing/snapshots | PASS; 181,788 checks | Full regression log |
-| Production CMake build | PASS; clean build reached 100%; one existing unused-variable warning in `xa_embedded/xat.c` | [`cmake-build.log`](logs/cmake-build.log) |
-| Boot image generator | PASS | [`boot-generator-check.log`](logs/boot-generator-check.log) |
+| Production CMake build | PASS; clean build reached 100%; existing unused-variable warnings in XA assembler sources | [`review-cmake-build.log`](logs/review-cmake-build.log) |
+| Boot image generator | PASS | [`review-boot-generator-check.log`](logs/review-boot-generator-check.log) |
 | HDD, BASIC, slot card and Disk II | PASS; ProDOS returned to BASIC prompt, desktop BASIC `PRINT 6*7` returned 42, Disk II sector matched | Full regression log |
 | Production reset recovery | PASS; 63 checks, 0 failures across seven recovery cut points | Full regression log |
 | Media preservation | PASS; source HDD and Disk II SHA-256 values unchanged | Full regression log |
@@ -115,9 +141,10 @@ exited successfully.
 
 ### Timing mutations
 
-The combined regression builds disposable faulty RTL/scheduler copies, leaves
-the production source untouched, and requires a named assertion for each
-mutation. All clean probes pass and all eight targeted faults are detected:
+The original submission covered eight targeted faults. The review follow-up
+adds one pre-commit contention fault and two production missing-driver faults.
+Each mutation uses a disposable RTL or scheduler copy; production source stays
+untouched. All clean probes pass and all eleven targeted faults are detected:
 
 | Mutation | Intended detected failure |
 | --- | --- |
@@ -129,11 +156,17 @@ mutation. All clean probes pass and all eight targeted faults are detected:
 | CFFF retires at PHI2 fall | Slot ROM ownership is lost before the sample boundary |
 | IOMEM read side effect clears early | Required pending data disappears before the sample |
 | Emulator caches read data at PHI2 fall | Live DATA source changes from `A5` to `5A`; the post-PHI2 assertion detects the stale value |
+| CPLD DATA output overlaps an SRAM write | Write-phase contention is rejected before commit; SRAM sentinel remains `$A0` |
+| SRAM read gate uses PHI2 instead of PH3 in production probe | `board_service_cpu_cycle()` rejects selected SRAM read without `BUS_RD_N` at `CPU_BUS_VALID=1` |
+| CPLD read output-enable uses PHI2 instead of PH3 in production probe | `board_service_cpu_cycle()` rejects selected boot-ROM read without CPLD DATA output-enable at `CPU_BUS_VALID=1` |
 
 The seven RTL mutations each failed their named timing assertion. The
 emulator cache mutation failed the focused live-physical-sample assertions;
-the clean scheduler probe passed. See
-[`mutations/results.txt`](mutations/results.txt) and its build/probe logs.
+the clean scheduler probe passed. The F01 contention and F03 production
+mutations failed at their intended pre-mutation/sample validators. See
+[`mutations/results.txt`](mutations/results.txt),
+[`mutations/production-results.txt`](mutations/production-results.txt), and
+their build/probe logs.
 
 ## Performance and preserved behavior
 
