@@ -1,0 +1,7 @@
+# USB host power
+
+Source: daughter J4, U2; core sheet 1 JP1 and sheet 2 U5/U6. J4 mini USB pin 1 VBUS/Vcc and pin 4 ID are unconnected. Pin 2 D− to USB_DM, pin 3 D+ to USB_DP, pin 5 GND; shield grounded. RP2040 USB_VDD powered at 3.3 V. Fixed host firmware does not require ID role detection. Automatic OTG role switching not designed.
+
+A passive OTG adapter alone cannot power a bus-powered keyboard. Proposed external adapter connects data pair and common ground to RP2040, supplies downstream USB-A VBUS from regulated 5 V via current-limited, reverse-current-protected power switch. No 5 V on RP2040 signal or 3.3 V rail. Core VIN is available on pins 63/64 of U5/U6; daughter pins 63/64 NC as drawn; physical access and current budget need confirmation. Prefer a separate protected branch from system 5 V input rather than fragile header modifications. Do not backfeed PC/other powered hub; verify connector orientation and continuity while unpowered. Ensure ground reference, short appropriate USB cable, power switch, overcurrent handling, inrush, adequate supply, correct voltage and no contention. Powered hub only if upstream arrangement is verified not to backfeed.
+
+Bring-up: measure supply and VBUS unloaded/loaded, test current limit safely, enumerate low-power keyboard then mouse/hub, disconnect/reconnect and error recovery. RP2040 host stack (e.g. TinyUSB) and VBUS policy required. No power budget or USB compliance claim. Do not power board through J4.

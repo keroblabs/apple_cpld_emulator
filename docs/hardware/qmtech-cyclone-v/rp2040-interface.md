@@ -1,0 +1,38 @@
+# RP2040 interface
+
+Source: daughter sheet 1, U2/J2/J3. 24 GPIO signals reach core headers; 4 JTAG, one key, one LED are separate. Confirm core mating first.
+
+| RP2040 pin | Daughterboard net |
+| --- | --- |
+| GPIO0 | J3_IO7 |
+| GPIO1 | J3_IO8 |
+| GPIO2 | J2_IO44 |
+| GPIO3 | J2_IO43 |
+| GPIO4 | J2_IO42 |
+| GPIO5 | J2_IO41 |
+| GPIO6 | J2_IO40 |
+| GPIO7 | J2_IO39 |
+| GPIO8 | J2_IO38 |
+| GPIO9 | J2_IO37 |
+| GPIO10 | J2_IO36 |
+| GPIO11 | J2_IO35 |
+| GPIO12 | J2_IO34 |
+| GPIO13 | J2_IO33 |
+| GPIO14 | J2_IO32 |
+| GPIO15 | J2_IO31 |
+| GPIO20 | J2_IO30 |
+| GPIO21 | J2_IO29 |
+| GPIO22 | J2_IO28 |
+| GPIO23 | J2_IO27 |
+| GPIO26 | J2_IO26 |
+| GPIO27 | J2_IO25 |
+| GPIO28 | J2_IO16 |
+| GPIO29 | J2_IO15 |
+
+GPIO16 TMS, 17 TDI, 18 TDO, 19 TCK at J1; GPIO24 user key SW2 (active low), GPIO25 LED D1. SW1 BOOTSEL acts on flash CS, SW3 RUN reset, JP4 SWD. W25Q16 2 MiB dedicated QSPI flash. USB_DP/DM go to J4, not FPGA.
+
+## Proposed transport (not assigned)
+
+Preserve existing Apple IOMEM SPI mailbox ABI at first. RP2040 master, FPGA slave; assign a legal SPI pin group after SDK function-mux validation; IRQ and reset/ready as required, directions explicit. Existing UART GPIO28 TX/GPIO29 RX convention is a firmware choice, not dedicated hardware. Reserve another SPI peripheral or PIO for SD routing and optional parallel/PIO Ethernet FIFO bus. No need to consume JTAG pins. Use documented CDC, synchronized reset, safe output enables, transaction framing and flow control. FPGA and RP2040 clocks independent; no combinational cross-domain multi-bit capture.
+
+RP2040 firmware bring-up: UART/timer, communication loopback, keyboard/mouse USB host with powered adapter, SD, then Ethernet. No assumed protocol performance; benchmark. RTC software/network synchronization loses time on power loss unless external retained clock supplied.
