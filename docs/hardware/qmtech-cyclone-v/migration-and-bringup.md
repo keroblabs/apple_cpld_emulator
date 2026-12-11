@@ -15,3 +15,7 @@ Owner direction 2026-12-11: continue within keroblabs/apple_cpld_emulator; migra
 These stages are a proposal, not developer dispatch or new tickets. Evaluate imported architecture before fixing scope; reuse rather than redesign working controllers. Maintain same core RTL in hardware and simulation, no host-side MMU/IOU correction. Existing CPLD regression and production read-hold mutations remain meaningful for MAX II; FPGA internal bus can use common clock enables and explicit valid/ready, with Apple-visible cycle timing preserved. Do not blindly transplant external SRAM timing, PH3 or tri-state pin semantics to an internal SDRAM interface. Verify CPU core instruction behavior and clock/cycle compatibility; no assertion that imported core is validated yet.
 
 Before board programming: actual QSF verified against both schematics, power and reset safety, Quartus fit/STA with generated clocks and actual external constraints, staged bring-up. USB host power unresolved; no external card support needed for FPGA target. No existing RTL was inspected or transported by documentation commit.
+
+## Platform migration follow-up
+
+The multi-FPGA staging branch moves imported FPGA RTL to rtl/apple_fpga/rtl_archive and reserves rtl/apple_fpga/rtl_fpga for the production implementation. The consolidated MAX II reference becomes rtl/apple_fpga/rtl_single. Board diagnostics live in rtl/board_tests. See [platform layout](../../multi-fpga-layout.md). Historical stage descriptions above are retained as decisions at the time of original bring-up.

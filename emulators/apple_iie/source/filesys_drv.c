@@ -40,11 +40,11 @@ void filesys_drv_init(void)
     // the platform root and its host CMake build directory.
     static const char * const candidates[] = {
         "images",
-        "../images",
-        "../../images",
         "emulators/apple_iie/images",
         "../emulators/apple_iie/images",
-        "../../emulators/apple_iie/images"
+        "../../emulators/apple_iie/images",
+        "../images",
+        "../../images"
     };
     struct stat info;
     size_t i;

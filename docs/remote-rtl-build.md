@@ -7,8 +7,8 @@
 
 - `devel` contains the authoritative Git checkout, RTL source and combined Verilator testbench; the build driver runs here.
 - `devel-rtl` contains Yosys, `~/Tools/atf15xx_yosys`, Wine and the Atmel `fit1508.exe` fitter. Its `~/rtl-build/src/` holds disposable, isolated remote run directories.
-- `rtl_IOU_MMU_TB` remains exclusively a Verilator top. Physical CPLDs have *different* synthesis tops: `rtl_MMU/MMU.v` → `MMU` and `rtl_IOU/IOU.v` → `IOU`.
-- The historical `rtl_MMU/{MMU.edif,MMU.fit,MMU.jed}` and `rtl_IOU/{IOU.edif,IOU.fit,IOU.jed}` are **not** transferred or used; do not interpret them as current-fit evidence.
+- `rtl/apple_fpga/rtl_IOU_MMU_TB` remains exclusively a Verilator top. Physical CPLDs have *different* synthesis tops: `rtl/apple_fpga/rtl_MMU/MMU.v` → `MMU` and `rtl/apple_fpga/rtl_IOU/IOU.v` → `IOU`.
+- The historical `rtl/apple_fpga/rtl_MMU/{MMU.edif,MMU.fit,MMU.jed}` and `rtl/apple_fpga/rtl_IOU/{IOU.edif,IOU.fit,IOU.jed}` are **not** transferred or used; do not interpret them as current-fit evidence.
 
 ## Prerequisites
 
@@ -33,7 +33,7 @@ From any directory in the Apple CPLD checkout on `devel`:
 
 The split ATF1508 flow is retained for the historical two-chip design. It is
 not the acceptance target for the active consolidated physical MMU interface;
-HW-0007 uses `rtl_single/cpld_top.v` and the single MAX II flow in
+HW-0007 uses `rtl/apple_fpga/rtl_single/cpld_top.v` and the single MAX II flow in
 [`remote-maxii-build.md`](remote-maxii-build.md).
 
 The split tops still have their own legacy IO feature defines:
@@ -49,12 +49,12 @@ The default split build has no extra defines. For its historical CPLD-HW-0004 pi
 
 ## How it works
 
-For *each* selected top, the driver creates an isolated remote `~/rtl-build/src/cpld.<TOP>.<random>/` and transfers Verilog files for that physical design. For the MMU, the source set also includes four shared helper modules currently stored under `rtl_IOU/`: `TTL_ls138_2.v`, `TTL_ls259.v`, `IOU_exp16.v` and `IOU_toggle_d.v` (the latter is used by the `SPK_IN_MMU` variant). These are *RTL dependencies*, not the IOU CPLD top: `IOU.v`, its SPI slave and the combined testbench are not transferred for an MMU build. Missing shared files cause an explicit failure. The script then streams `scripts/remote-fit-cpld.sh` over SSH. The remote helper creates `synth.ys` reading every module, explicitly selects the top, maps the Atmel logic primitives, generates EDIF using `write_edif -lsbidx`, and calls the upstream fitter with explicit `-d ATF1508ASV -p PLCC84 -s 15`.
+For *each* selected top, the driver creates an isolated remote `~/rtl-build/src/cpld.<TOP>.<random>/` and transfers Verilog files for that physical design. For the MMU, the source set also includes four shared helper modules currently stored under `rtl/apple_fpga/rtl_IOU/`: `TTL_ls138_2.v`, `TTL_ls259.v`, `IOU_exp16.v` and `IOU_toggle_d.v` (the latter is used by the `SPK_IN_MMU` variant). These are *RTL dependencies*, not the IOU CPLD top: `IOU.v`, its SPI slave and the combined testbench are not transferred for an MMU build. Missing shared files cause an explicit failure. The script then streams `scripts/remote-fit-cpld.sh` over SSH. The remote helper creates `synth.ys` reading every module, explicitly selects the top, maps the Atmel logic primitives, generates EDIF using `write_edif -lsbidx`, and calls the upstream fitter with explicit `-d ATF1508ASV -p PLCC84 -s 15`.
 
 Outputs are copied into unique ignored directories such as:
 
 ```text
-build/rtl-cpld/MMU_20261121_171134/
+rtl/build/rtl-cpld/MMU_20261121_171134/
     MMU.edif
     MMU.fit
     MMU.jed
@@ -69,7 +69,7 @@ build/rtl-cpld/MMU_20261121_171134/
 ```
 
 The equivalent IOU results use a distinct directory such as
-`build/rtl-cpld/IOU_20261121_171134/`. Timestamps are generated on `devel`
+`rtl/build/rtl-cpld/IOU_20261121_171134/`. Timestamps are generated on `devel`
 using its **local clock and timezone**, in `YYYYMMDD_HHMMSS` format. The
 created directory is exclusive: if a build with the same timestamp already
 exists, an atomic `mkdir` retry appends `_01`, `_02`, etc., so earlier builds

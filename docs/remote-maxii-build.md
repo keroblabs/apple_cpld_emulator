@@ -1,6 +1,6 @@
 # MAX II build for the single physical MMU interface
 
-This is the tracked Quartus flow for the active consolidated `rtl_single/cpld_top.v` design. The physical interface has one address format: CPLD outputs `MEM_ADDR_OUT[18:8]`; CPU `A7..A0` connect directly to the single SRAM. The active design has no parallel-flash select or flash device model.
+This is the tracked Quartus flow for the active consolidated `rtl/apple_fpga/rtl_single/cpld_top.v` design. The physical interface has one address format: CPLD outputs `MEM_ADDR_OUT[18:8]`; CPU `A7..A0` connect directly to the single SRAM. The active design has no parallel-flash select or flash device model.
 
 ## Targets
 
@@ -10,7 +10,7 @@ This is the tracked Quartus flow for the active consolidated `rtl_single/cpld_to
 | `bash scripts/build-maxii.sh epm240` | `EPM240T100C5` | Smaller-device feasibility comparison |
 | `bash scripts/build-maxii.sh epm570t144` | `EPM570T144C5` | Higher-pin-count comparison |
 
-The scripts transfer only `rtl_single/*.v` and the tracked files in `quartus/maxii/` to an isolated remote work directory. They preserve reports and source hashes locally under ignored `build/rtl-maxii/` output. They make no board pin assignments and do not authorize programming a device.
+The scripts transfer only `rtl/apple_fpga/rtl_single/*.v` and the tracked files in `quartus/maxii/` to an isolated remote work directory. They preserve reports and source hashes locally under ignored `rtl/build/rtl-maxii/` output. They make no board pin assignments and do not authorize programming a device.
 
 ## Reproducible commands
 

@@ -29,12 +29,12 @@ add_compile_options(-Wno-sign-compare)
 
 add_definitions("-Wall")
 
-set(SOURCE_FILES        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_model.cpp
-                        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_interface.cpp
-                        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_cpu_bus.cpp
-                        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_memory_bus.cpp
-                        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_interconnect.cpp
-                        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_spi_slave.cpp
+set(SOURCE_FILES        ../emulators/apple_iie/cpld/rtl_model.cpp
+                        ../emulators/apple_iie/cpld/rtl_interface.cpp
+                        ../emulators/apple_iie/cpld/rtl_cpu_bus.cpp
+                        ../emulators/apple_iie/cpld/rtl_memory_bus.cpp
+                        ../emulators/apple_iie/cpld/rtl_interconnect.cpp
+                        ../emulators/apple_iie/cpld/rtl_spi_slave.cpp
                         
                         #../self_test/rtl_self_test.cpp
                         #../self_test/rtl_self_test_MMU.cpp
@@ -73,7 +73,7 @@ set(SOURCE_FILES        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_mode
                         ../host_common/graphics/draw.c
                         ../host_common/graphics/graphics.c
                         ../host_common/graphics/font_4x6.c
-                        ../host_common/graphics/font_8x8.c
+                        ../host_common/graphics/font8x8.c
                         ../host_common/graphics/font_12x16.c
 
                         ../host_common/sdl_library/sdl_input.c
@@ -116,6 +116,8 @@ include_directories(    ${VERILATOR_INC}
                         #/home/marcio/Projects/GIT_Dev/SDL/build/include/SDL2
 
                         ../
+                        ../host_common
+                        ../emulators/apple_iie
                         ../host_common/graphics
                         ../host_common/system
                         ../host_common/framework
@@ -136,7 +138,7 @@ include_directories(    ${VERILATOR_INC}
 
                         ../emulators/apple_iie/source
                         ../self_test
-                        ../emulators/apple_iie/emulators/apple_iie/cpld
+                        ../emulators/apple_iie/cpld
 
                         )
 
