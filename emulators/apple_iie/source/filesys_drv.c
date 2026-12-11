@@ -36,13 +36,15 @@ static bool_t filesys_set_root(const char *root)
 
 void filesys_drv_init(void)
 {
-    // Supported launches resolve the image root relative to the working
-    // directory: repository root (images), build/ (../images), or one
-    // directory below the repository root (../../images).
+    // Resolve the machine-local images directory, including launches from
+    // the platform root and its host CMake build directory.
     static const char * const candidates[] = {
         "images",
         "../images",
-        "../../images"
+        "../../images",
+        "emulators/apple_iie/images",
+        "../emulators/apple_iie/images",
+        "../../emulators/apple_iie/images"
     };
     struct stat info;
     size_t i;

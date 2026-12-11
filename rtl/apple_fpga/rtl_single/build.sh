@@ -2,4 +2,5 @@
 export VERILATOR_ROOT="$HOME/Tools/verilator/"
 export PROJECT_DEFINES="-D_DEBUG_GPIO -DEXTERNAL_CPU -DEXTERNAL_MEMORY"
 
-verilator  --cc --build -Wall -Wno-UNUSEDPARAM --pins-inout-enables $PROJECT_DEFINES -I$VERILATOR_ROOT/include $1
+mkdir -p "$(dirname "$0")/../../build/apple_fpga/rtl_single/obj_dir"
+verilator  --cc --build --Mdir "$(cd "$(dirname "$0")/../../build/apple_fpga/rtl_single/obj_dir" && pwd)" -Wall -Wno-UNUSEDPARAM --pins-inout-enables $PROJECT_DEFINES -I$VERILATOR_ROOT/include $1

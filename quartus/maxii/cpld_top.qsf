@@ -7,26 +7,26 @@ set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
 set_global_assignment -name SDC_FILE cpld_top.sdc
 
 # Explicit source list: no legacy two-chip top, tests or generated netlists.
-set_global_assignment -name VERILOG_FILE ../../rtl_single/cpld_top.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/io_common.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/iomem_block.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/spi_iface.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/mmu_addr.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/mmu_addr16.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/memory_map.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/memory_select.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/slot_control.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/mem_exp16.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/ff_toggle_d.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/ff_toggle_jk.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls138.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls138_2.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls251.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls251_2.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/TTL_ls259.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/paddle_block.v
-set_global_assignment -name VERILOG_FILE ../../rtl_single/clock_block.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/cpld_top.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/io_common.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/iomem_block.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/spi_iface.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/mmu_addr.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/mmu_addr16.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/memory_map.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/memory_select.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/slot_control.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/mem_exp16.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/ff_toggle_d.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/ff_toggle_jk.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/TTL_ls138.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/TTL_ls138_2.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/TTL_ls251.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/TTL_ls251_2.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/TTL_ls259.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/paddle_block.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/clock_block.v
 
 # Single-SRAM boot: synthesise only the exact 64-byte Stage 0 ROM.
 # Stage 1 is downloaded over the existing IOMEM mailbox into MAIN SRAM.
-set_global_assignment -name VERILOG_FILE ../../rtl_single/boot_stage0_rom.v
+set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/boot_stage0_rom.v

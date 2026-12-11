@@ -7,7 +7,7 @@ usage() {
     cat >&2 <<'HELP'
 Usage: ./scripts/build-maxii.sh {epm240|epm570|epm570t144}
 
-Build the tracked rtl_single/cpld_top.v for a MAX II device on devel-rtl.
+Build the tracked rtl/apple_fpga/rtl_single/cpld_top.v for a MAX II device on devel-rtl.
 The single interface exports physical address bits A18..A8 and uses CPU
 A7..A0 directly. No board pin assignments are made. These builds establish
 logic feasibility, not PCB timing closure or programming approval.
@@ -17,7 +17,7 @@ are DEVSEL_N, IOSEL_N, IOSTB_N, and the dedicated A2VGA select C0BX_N.
 Environment:
   RTL_BUILD_HOST   SSH host alias (default devel-rtl)
 
-Results are kept in ignored build/rtl-maxii/PART_YYYYMMDD_HHMMSS/
+Results are kept in ignored rtl/build/rtl-maxii/PART_YYYYMMDD_HHMMSS/
 with collision-safe _01, _02 ... suffixes.
 
 Examples:
@@ -39,8 +39,8 @@ host=${RTL_BUILD_HOST:-devel-rtl}
 [[ "$host" =~ ^[a-zA-Z0-9_.-]+$ ]] || {
     echo "Invalid RTL_BUILD_HOST: $host" >&2; exit 2;
 }
-[[ -f "$root/rtl_single/cpld_top.v" ]] || {
-    echo 'Missing rtl_single/cpld_top.v' >&2; exit 2;
+[[ -f "$root/rtl/apple_fpga/rtl_single/cpld_top.v" ]] || {
+    echo 'Missing rtl/apple_fpga/rtl_single/cpld_top.v' >&2; exit 2;
 }
 for required in cpld_top.qpf cpld_top.qsf cpld_top.sdc configure.tcl; do
     [[ -s "$root/quartus/maxii/$required" ]] || {
@@ -51,19 +51,19 @@ done
 # Check that ALL tracked Verilog sources listed in the project actually exist.
 # Do not silently build with one missing helper or with ignored obj_dir content.
 while IFS= read -r source; do
-    [[ -f "$root/rtl_single/$source" ]] || {
-        echo "Missing Quartus RTL dependency: rtl_single/$source" >&2; exit 2;
+    [[ -f "$root/rtl/apple_fpga/rtl_single/$source" ]] || {
+        echo "Missing Quartus RTL dependency: rtl/apple_fpga/rtl_single/$source" >&2; exit 2;
     }
-done < <(sed -n 's|^set_global_assignment -name VERILOG_FILE ../../rtl_single/\([^[:space:]]*\)$|\1|p' "$root/quartus/maxii/cpld_top.qsf")
+done < <(sed -n 's|^set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/\([^[:space:]]*\)$|\1|p' "$root/quartus/maxii/cpld_top.qsf")
 
-mkdir -p "$root/build/rtl-maxii"
+mkdir -p "$root/rtl/build/rtl-maxii"
 new_result_dir() {
     local prefix=$1 stamp base candidate suffix=0
     stamp=$(date '+%Y%m%d_%H%M%S') || return
     [[ "$stamp" =~ ^[0-9]{8}_[0-9]{6}$ ]] || {
         echo "Invalid timestamp: $stamp" >&2; return 1;
     }
-    base="$root/build/rtl-maxii/${prefix}_${stamp}"
+    base="$root/rtl/build/rtl-maxii/${prefix}_${stamp}"
     candidate=$base
     while ! mkdir -- "$candidate" 2>/dev/null; do
         [[ -d "$candidate" ]] || { echo "Cannot create $candidate" >&2; return 1; }
@@ -81,12 +81,12 @@ remote_dir=$(ssh -o BatchMode=yes "$host" \
     echo "Unexpected remote workspace: $remote_dir" >&2; exit 2;
 }
 ssh -o BatchMode=yes "$host" \
-    "mkdir -p '$remote_dir/input/rtl_single' '$remote_dir/input/quartus/maxii'"
+    "mkdir -p '$remote_dir/input/rtl/apple_fpga/rtl_single' '$remote_dir/input/quartus/maxii'"
 
 # Restrict transfer to RTL and tracked Quartus project files; NO object files,
 # source-tree db, output_files, historical reports or programming artifacts.
 rsync -a --include='*.v' --exclude='*' \
-    "$root/rtl_single/" "$host:$remote_dir/input/rtl_single/"
+    "$root/rtl/apple_fpga/rtl_single/" "$host:$remote_dir/input/rtl/apple_fpga/rtl_single/"
 rsync -a --include='*.qpf' --include='*.qsf' --include='*.sdc' --include='*.tcl' --exclude='*' \
     "$root/quartus/maxii/" "$host:$remote_dir/input/quartus/maxii/"
 

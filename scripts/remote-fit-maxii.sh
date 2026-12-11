@@ -9,7 +9,7 @@ case "$part" in
     EPM240T100C5|EPM570T100C5|EPM570T144C5) ;;
     *) echo "Unsupported MAX II target: $part" >&2; exit 2 ;;
 esac
-[[ -d "$workdir/input/rtl_single" && -d "$workdir/input/quartus/maxii" ]] || {
+[[ -d "$workdir/input/rtl/apple_fpga/rtl_single" && -d "$workdir/input/quartus/maxii" ]] || {
     echo "Incomplete source transfer" >&2; exit 2;
 }
 cd "$workdir"
@@ -37,20 +37,20 @@ trap collect_artifacts EXIT
     echo "Missing tracked Quartus project file" >&2; exit 2;
 }
 shopt -s nullglob
-rtl_sources=(input/rtl_single/*.v)
+rtl_sources=(input/rtl/apple_fpga/rtl_single/*.v)
 shopt -u nullglob
 mapfile -t required_sources < <(
-    sed -n 's|^set_global_assignment -name VERILOG_FILE ../../rtl_single/\([^[:space:]]*\)$|\1|p' "$project_dir/cpld_top.qsf"
+    sed -n 's|^set_global_assignment -name VERILOG_FILE ../../rtl/apple_fpga/rtl_single/\([^[:space:]]*\)$|\1|p' "$project_dir/cpld_top.qsf"
 )
 (("${#required_sources[@]}" > 0)) || {
     echo "Quartus project has no explicit Verilog dependencies" >&2; exit 2;
 }
 for source in "${required_sources[@]}"; do
-    [[ -s "input/rtl_single/$source" ]] || {
-        echo "Missing Quartus RTL dependency: rtl_single/$source" >&2; exit 2;
+    [[ -s "input/rtl/apple_fpga/rtl_single/$source" ]] || {
+        echo "Missing Quartus RTL dependency: rtl/apple_fpga/rtl_single/$source" >&2; exit 2;
     }
 done
-[[ -s input/rtl_single/cpld_top.v ]] || { echo "Missing cpld_top" >&2; exit 2; }
+[[ -s input/rtl/apple_fpga/rtl_single/cpld_top.v ]] || { echo "Missing cpld_top" >&2; exit 2; }
 
 # Strongly prefer the installation verified on Fedora devel-rtl. A non-
 # interactive SSH shell does NOT necessarily source ~/.bashrc.

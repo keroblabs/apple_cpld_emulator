@@ -23,9 +23,9 @@ EOF
 chmod +x "$tmp/bin/quartus_mock"
 for tool in sh map fit asm sta cpf; do ln -s quartus_mock "$tmp/bin/quartus_$tool"; done
 fixture() {
-    mkdir -p "$1/input/quartus/cyclonev" "$1/input/devel-rtl"
+    mkdir -p "$1/input/quartus/cyclonev" "$1/input/rtl/board_tests"
     cp -r "$root/quartus/cyclonev/led_test" "$1/input/quartus/cyclonev/"
-    cp -r "$root/devel-rtl/led_test" "$1/input/devel-rtl/"
+    cp -r "$root/rtl/board_tests/led_test" "$1/input/rtl/board_tests/"
 }
 fixture "$tmp/good"
 bash "$root/scripts/remote-fit-cyclonev.sh" "$tmp/good" led_test 5CEFA5F23I7

@@ -15,7 +15,7 @@ list=$(mktemp)
 trap 'rm -f -- "$list"' EXIT
 # Only tracked paths, but use the current working-tree contents, like the MAX II flow.
 # New RTL must first be git-added. No ignored Quartus databases or build outputs.
-git -C "$root" ls-files -z -- "$project_dir" devel-rtl rtl_c5 rtl_fpga > "$list"
+git -C "$root" ls-files -z -- "$project_dir" rtl/board_tests rtl/apple_fpga/rtl_fpga rtl/apple_fpga/rtl_single > "$list"
 for ext in qpf qsf sdc; do
     grep -Fzxq "$project_dir/$project.$ext" "$list" || { echo "Project input is not tracked: $project.$ext" >&2; exit 2; }
 done
@@ -23,8 +23,8 @@ remote=$(ssh -o BatchMode=yes "$host" 'mkdir -p "$HOME/rtl-build/src" && mktemp 
 [[ "$remote" =~ ^/[a-zA-Z0-9_./-]+/rtl-build/src/cyclonev\.[a-zA-Z0-9]+$ ]] || { echo "Unexpected remote directory: $remote" >&2; exit 2; }
 ssh -o BatchMode=yes "$host" "mkdir -p '$remote/input' '$remote/artifacts'"
 rsync -a --from0 --files-from="$list" "$root/" "$host:$remote/input/"
-mkdir -p "$root/build/rtl-cyclonev"
-result=$(mktemp -d "$root/build/rtl-cyclonev/${project}_$(date +%Y%m%d_%H%M%S).XXXXXXXX")
+mkdir -p "$root/rtl/build/rtl-cyclonev"
+result=$(mktemp -d "$root/rtl/build/rtl-cyclonev/${project}_$(date +%Y%m%d_%H%M%S).XXXXXXXX")
 printf -v command 'bash -s -- %q %q %q' "$remote" "$project" "$part"
 rc=0
 ssh -o BatchMode=yes "$host" "$command" < "$root/scripts/remote-fit-cyclonev.sh" || rc=$?

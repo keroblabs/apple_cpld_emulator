@@ -5,11 +5,11 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" PATH="$tmp/bin:$PATH" RTL_BUILD_HOST=fake-rtl
-mkdir -p "$HOME" "$tmp/bin" "$tmp/repo/scripts" "$tmp/repo/rtl_single" "$tmp/repo/quartus/maxii"
-cp "$root"/rtl_single/*.v "$tmp/repo/rtl_single/"
+mkdir -p "$HOME" "$tmp/bin" "$tmp/repo/scripts" "$tmp/repo/rtl/apple_fpga/rtl_single" "$tmp/repo/quartus/maxii"
+cp "$root"/rtl/apple_fpga/rtl_single/*.v "$tmp/repo/rtl/apple_fpga/rtl_single/"
 cp "$root"/quartus/maxii/*.{qpf,qsf,sdc,tcl} "$tmp/repo/quartus/maxii/"
 cp "$root/scripts/build-maxii.sh" "$root/scripts/remote-fit-maxii.sh" "$tmp/repo/scripts/"
-touch "$tmp/repo/rtl_single/old.pof" "$tmp/repo/rtl_single/old.edif"
+touch "$tmp/repo/rtl/apple_fpga/rtl_single/old.pof" "$tmp/repo/rtl/apple_fpga/rtl_single/old.edif"
 
 cat > "$tmp/bin/date" <<'SH'
 #!/usr/bin/env bash
@@ -33,7 +33,7 @@ dst=${@: -1}
 src=${src#fake-rtl:}
 dst=${dst#fake-rtl:}
 mkdir -p "$dst"
-if [[ $src == */rtl_single/ ]]; then
+if [[ $src == */rtl/apple_fpga/rtl_single/ ]]; then
     for f in "$src"/*.v; do cp "$f" "$dst/"; done
 elif [[ $src == */quartus/maxii/ ]]; then
     for f in "$src"/*.{qpf,qsf,sdc,tcl}; do cp "$f" "$dst/"; done
@@ -64,7 +64,7 @@ if [[ ${1:-} == --version ]]; then echo 'Quartus MOCK'; exit 0; fi
 mkdir -p output_files
 case "$tool" in
     quartus_map)
-        [[ -f ../../rtl_single/cpld_top.v ]] || exit 61
+        [[ -f ../../rtl/apple_fpga/rtl_single/cpld_top.v ]] || exit 61
         echo 'mock map passed' ;;
     quartus_fit)
         if [[ ${MOCK_COMPILER_FAIL:-0} != 0 ]]; then
@@ -98,28 +98,28 @@ expect_fail() {
 check() { echo "PASS: $1"; }
 
 run epm570
-out="$tmp/repo/build/rtl-maxii/EPM570T100C5_20261122_231500"
+out="$tmp/repo/rtl/build/rtl-maxii/EPM570T100C5_20261122_231500"
 [[ -s "$out/cpld_top.pof" && -s "$out/compile.log" && -s "$out/configure.log" ]]
 grep -q 'DEVICE EPM570T100C5' "$out/cpld_top.qsf"
 [[ ! -e "$out/old.pof" && ! -e "$out/old.edif" ]]
 [[ -s "$out/sources.sha256" && -s "$out/toolchain.txt" ]]
-grep -q 'output \[18:8\].*MEM_ADDR_OUT' "$tmp/repo/rtl_single/cpld_top.v"
+grep -q 'output \[18:8\].*MEM_ADDR_OUT' "$tmp/repo/rtl/apple_fpga/rtl_single/cpld_top.v"
 ! grep -q 'VERILOG_MACRO "BOOT_STORAGE_POC=1"' "$out/cpld_top.qsf"
-grep -q 'VERILOG_FILE ../../rtl_single/boot_stage0_rom.v' "$out/cpld_top.qsf"
-! grep -Eq 'VERILOG_FILE ../../rtl_single/(boot_direct_rom|boot_rom|block_storage|boot_storage_image)\.v' "$out/cpld_top.qsf"
-grep -q 'input  \[5:0\] addr' "$tmp/repo/rtl_single/boot_stage0_rom.v"
+grep -q 'VERILOG_FILE ../../rtl/apple_fpga/rtl_single/boot_stage0_rom.v' "$out/cpld_top.qsf"
+! grep -Eq 'VERILOG_FILE ../../rtl/apple_fpga/rtl_single/(boot_direct_rom|boot_rom|block_storage|boot_storage_image)\.v' "$out/cpld_top.qsf"
+grep -q 'input  \[5:0\] addr' "$tmp/repo/rtl/apple_fpga/rtl_single/boot_stage0_rom.v"
 check 'EPM570 single 11-bit interface, 64-byte Stage 0 QSF and filtered sources, artifacts returned'
 
 run epm570t144
-out_570="$tmp/repo/build/rtl-maxii/EPM570T144C5_20261122_231500"
+out_570="$tmp/repo/rtl/build/rtl-maxii/EPM570T144C5_20261122_231500"
 grep -q 'DEVICE EPM570T144C5' "$out_570/cpld_top.qsf"
 check 'EPM570T144 fallback part selected with the same interface'
 
 run epm240
-out_240="$tmp/repo/build/rtl-maxii/EPM240T100C5_20261122_231500"
+out_240="$tmp/repo/rtl/build/rtl-maxii/EPM240T100C5_20261122_231500"
 grep -q 'DEVICE EPM240T100C5' "$out_240/cpld_top.qsf"
 run epm240
-[[ -s "$tmp/repo/build/rtl-maxii/EPM240T100C5_20261122_231500_01/cpld_top.pof" ]]
+[[ -s "$tmp/repo/rtl/build/rtl-maxii/EPM240T100C5_20261122_231500_01/cpld_top.pof" ]]
 check 'timestamp collisions never overwrite existing output'
 
 expect_fail invalid
@@ -128,12 +128,12 @@ RTL_BUILD_HOST='host;bad' expect_fail epm240
 check 'invalid targets/arguments/host rejected'
 
 MOCK_COMPILER_FAIL=1 expect_fail epm570
-failed="$tmp/repo/build/rtl-maxii/EPM570T100C5_20261122_231500_01"
+failed="$tmp/repo/rtl/build/rtl-maxii/EPM570T100C5_20261122_231500_01"
 [[ -s "$failed/compile.log" && -s "$failed/cpld_top.fit.rpt" && ! -e "$failed/cpld_top.pof" ]]
 check 'failed fitter returns nonzero with diagnostic report, no stale POF'
 
 MOCK_CONFIG_FAIL=1 expect_fail epm570
-[[ -s "$tmp/repo/build/rtl-maxii/EPM570T100C5_20261122_231500_02/configure.log" ]]
+[[ -s "$tmp/repo/rtl/build/rtl-maxii/EPM570T100C5_20261122_231500_02/configure.log" ]]
 check 'configuration failure retains log'
 
 MOCK_MISSING_POF=1 expect_fail epm570
@@ -142,7 +142,7 @@ check 'no false successful fit when POF missing'
 MOCK_SSH_FAIL=1 expect_fail epm240
 check 'SSH failure returns nonzero'
 
-mv "$tmp/repo/rtl_single/slot_control.v" "$tmp/repo/rtl_single/slot_control.v.hidden"
+mv "$tmp/repo/rtl/apple_fpga/rtl_single/slot_control.v" "$tmp/repo/rtl/apple_fpga/rtl_single/slot_control.v.hidden"
 expect_fail epm240
 grep -q 'Missing Quartus RTL dependency' "$tmp/last.log"
 check 'missing RTL helper rejected before transfer'

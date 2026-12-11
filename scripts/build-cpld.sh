@@ -7,7 +7,7 @@ usage() {
 Usage: scripts/build-cpld.sh {mmu|iou|all}
 
 Build each physical CPLD independently on devel-rtl, returning results to
-build/rtl-cpld/<TOP>_YYYYMMDD_HHMMSS/ (ignored by Git).
+rtl/build/rtl-cpld/<TOP>_YYYYMMDD_HHMMSS/ (ignored by Git).
 If a build starts in the same second, use suffix _01, _02, and so on.
 
 Environment:
@@ -48,7 +48,7 @@ validate_defines() {
 validate_defines "${CPLD_MMU_DEFINES:-}"
 validate_defines "${CPLD_IOU_DEFINES:-}"
 
-mkdir -p "$root/build/rtl-cpld"
+mkdir -p "$root/rtl/build/rtl-cpld"
 
 # Local timestamps are taken on devel. mkdir is atomic, so a concurrent
 # invocation cannot overwrite another run using the same timestamp.
@@ -59,7 +59,7 @@ new_result_dir() {
         echo "Invalid build timestamp: $stamp" >&2
         return 1
     }
-    base="$root/build/rtl-cpld/${top}_${stamp}"
+    base="$root/rtl/build/rtl-cpld/${top}_${stamp}"
     candidate=$base
     while ! mkdir -- "$candidate" 2>/dev/null; do
         if [[ ! -d "$candidate" ]]; then
@@ -77,17 +77,17 @@ new_result_dir() {
 }
 
 build_one() {
-    local top=$1 source_dir="$root/rtl_$1" defines remote_dir result_dir run_cmd rc=0
+    local top=$1 source_dir="$root/rtl/apple_fpga/rtl_$1" defines remote_dir result_dir run_cmd rc=0
     local shared_name shared_path
     local -a shared_sources=()
     [[ -f "$source_dir/$top.v" ]] || { echo "Missing $source_dir/$top.v" >&2; return 2; }
     if [[ "$top" == MMU ]]; then
         defines=${CPLD_MMU_DEFINES:-}
         # MMU_io instantiates these shared decoders/latches, which currently
-        # live in rtl_IOU. Include only these modules, not the IOU top or SPI.
+        # live in rtl/apple_fpga/rtl_IOU. Include only these modules, not the IOU top or SPI.
         # IOU_toggle_d is needed when SPK_IN_MMU is defined.
         for shared_name in TTL_ls138_2 TTL_ls259 IOU_exp16 IOU_toggle_d; do
-            shared_path="$root/rtl_IOU/$shared_name.v"
+            shared_path="$root/rtl/apple_fpga/rtl_IOU/$shared_name.v"
             [[ -f "$shared_path" ]] || {
                 echo "Missing shared MMU dependency: $shared_path" >&2
                 return 2
@@ -110,7 +110,7 @@ build_one() {
     ssh -o BatchMode=yes "$host" "mkdir -p '$remote_dir/input'"
 
     # The chosen CPLD top is the only physical design; the MMU additionally
-    # imports four specific shared helper modules from rtl_IOU.
+    # imports four specific shared helper modules from rtl/apple_fpga/rtl_IOU.
     # Historical EDIF/JED, verification and the Verilator top are excluded.
     rsync -a --include='*.v' --exclude='*' \
         "$source_dir/" "$host:$remote_dir/input/"

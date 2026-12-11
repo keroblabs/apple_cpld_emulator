@@ -8,8 +8,8 @@ set(RTL_MODEL           Vsystem)
 #set(RTL_MODEL_TB        VIOU_MMU_tb)
 set(RTL_MODEL_TB        Vcpld_top)
 
-#set(RTL_TB_OBJ_DIR      ../rtl_IOU_MMU_TB/obj_dir)
-set(RTL_TB_OBJ_DIR      ../rtl_single/obj_dir)
+#set(RTL_TB_OBJ_DIR      ../rtl/apple_fpga/rtl_IOU_MMU_TB/obj_dir)
+set(RTL_TB_OBJ_DIR      ../rtl/build/apple_fpga/rtl_single/obj_dir)
 
 set(RTL_MMU_OBJ_DIR     ../rtl_MMU_v2/obj_dir)
 set(RTL_IOU_OBJ_DIR     ../rtl_IOU_v2/obj_dir)
@@ -29,80 +29,80 @@ add_compile_options(-Wno-sign-compare)
 
 add_definitions("-Wall")
 
-set(SOURCE_FILES        ../cpld/rtl_model.cpp
-                        ../cpld/rtl_interface.cpp
-                        ../cpld/rtl_cpu_bus.cpp
-                        ../cpld/rtl_memory_bus.cpp
-                        ../cpld/rtl_interconnect.cpp
-                        ../cpld/rtl_spi_slave.cpp
+set(SOURCE_FILES        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_model.cpp
+                        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_interface.cpp
+                        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_cpu_bus.cpp
+                        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_memory_bus.cpp
+                        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_interconnect.cpp
+                        ../emulators/apple_iie/emulators/apple_iie/cpld/rtl_spi_slave.cpp
                         
                         #../self_test/rtl_self_test.cpp
                         #../self_test/rtl_self_test_MMU.cpp
                         #../self_test/rtl_self_test_CPLD.cpp
 
-                        ../emulator/onboard/board.c
-                        ../emulator/onboard/board_service.c
-                        ../emulator/onboard/rom_firmware.c
-                        ../emulator/onboard/keyboard_controller.c
-                        ../emulator/onboard/spi_controller.c
-                        ../emulator/onboard/memory_controller.c
-                        ../emulator/onboard/rom_backing.c
-                        ../emulator/onboard/boot_stage1_stream.c
-                        ../emulator/onboard/boot_stage1_controller.c
-                        ../emulator/onboard/rom_download_stream.c
-                        ../emulator/onboard/rom_download_controller.c
-                        ../emulator/onboard/iomem_controller.c
-                        ../emulator/onboard/harddrive_controller.c
-                        ../emulator/onboard/onboard_transport.c
+                        ../emulators/apple_iie/emulator/onboard/board.c
+                        ../emulators/apple_iie/emulator/onboard/board_service.c
+                        ../emulators/apple_iie/emulator/onboard/rom_firmware.c
+                        ../emulators/apple_iie/emulator/onboard/keyboard_controller.c
+                        ../emulators/apple_iie/emulator/onboard/spi_controller.c
+                        ../emulators/apple_iie/emulator/onboard/memory_controller.c
+                        ../emulators/apple_iie/emulator/onboard/rom_backing.c
+                        ../emulators/apple_iie/emulator/onboard/boot_stage1_stream.c
+                        ../emulators/apple_iie/emulator/onboard/boot_stage1_controller.c
+                        ../emulators/apple_iie/emulator/onboard/rom_download_stream.c
+                        ../emulators/apple_iie/emulator/onboard/rom_download_controller.c
+                        ../emulators/apple_iie/emulator/onboard/iomem_controller.c
+                        ../emulators/apple_iie/emulator/onboard/harddrive_controller.c
+                        ../emulators/apple_iie/emulator/onboard/onboard_transport.c
 
-                        ../emulator/rtl_cpu_65816/rtl_cpu_65816.c
+                        ../emulators/apple_iie/emulator/rtl_cpu_65816/rtl_cpu_65816.c
 
-                        ../emulator/rtl_video_ctrl/rtl_video.c
-                        ../emulator/rtl_video_ctrl/mmu_controller.c
-                        ../emulator/rtl_video_ctrl/sw_switch.c
+                        ../emulators/apple_iie/emulator/rtl_video_ctrl/rtl_video.c
+                        ../emulators/apple_iie/emulator/rtl_video_ctrl/mmu_controller.c
+                        ../emulators/apple_iie/emulator/rtl_video_ctrl/sw_switch.c
 
-                        ../emulator/slot_peripherals/hard_drive.c
-                        ../emulator/slot_peripherals/disc_drive.c
+                        ../emulators/apple_iie/emulator/slot_peripherals/hard_drive.c
+                        ../emulators/apple_iie/emulator/slot_peripherals/disc_drive.c
 
-                        ../emulator/disasm_65816/disasm_816.c
+                        ../emulators/apple_iie/emulator/disasm_65816/disasm_816.c
 
-                        ../source/app_emulator.c
-                        ../source/input_drv.c
-                        ../source/filesys_drv.c
+                        ../emulators/apple_iie/source/app_emulator.c
+                        ../emulators/apple_iie/source/input_drv.c
+                        ../emulators/apple_iie/source/filesys_drv.c
 
-                        ../graphics/draw.c
-                        ../graphics/graphics.c
-                        ../graphics/font_4x6.c
-                        ../graphics/font_8x8.c
-                        ../graphics/font_12x16.c
+                        ../host_common/graphics/draw.c
+                        ../host_common/graphics/graphics.c
+                        ../host_common/graphics/font_4x6.c
+                        ../host_common/graphics/font_8x8.c
+                        ../host_common/graphics/font_12x16.c
 
-                        ../sdl_library/sdl_input.c
-                        ../sdl_library/sdl_main.c
-                        ../sdl_library/sdl_mouse.c
-                        ../sdl_library/sdl_window.c
+                        ../host_common/sdl_library/sdl_input.c
+                        ../host_common/sdl_library/sdl_main.c
+                        ../host_common/sdl_library/sdl_mouse.c
+                        ../host_common/sdl_library/sdl_window.c
 
-                        ../drivers/lcd_driver.c
-                        ../drivers/mouse_driver.c
-                        ../drivers/keyraw_driver.c
+                        ../host_common/drivers/lcd_driver.c
+                        ../host_common/drivers/mouse_driver.c
+                        ../host_common/drivers/keyraw_driver.c
 
-                        ../system/system_timer.c
-                        ../system/t_threads.c
-                        ../system/heap_mngr.c
+                        ../host_common/system/system_timer.c
+                        ../host_common/system/t_threads.c
+                        ../host_common/system/heap_mngr.c
 
-                        ../framework/buffer.c
-                        ../framework/timer.c
+                        ../host_common/framework/buffer.c
+                        ../host_common/framework/timer.c
 
-                        ../xa_embedded/asm_embedded.c
-                        ../xa_embedded/xa.c
-                        ../xa_embedded/xaa.c
-                        ../xa_embedded/xacharset.c
-                        ../xa_embedded/xal.c
-                        ../xa_embedded/xao.c
-                        ../xa_embedded/xap.c
-                        ../xa_embedded/xar.c
-                        ../xa_embedded/xar2.c
-                        ../xa_embedded/xat.c
-                        ../xa_embedded/xau.c
+                        ../emulators/apple_iie/xa_embedded/asm_embedded.c
+                        ../emulators/apple_iie/xa_embedded/xa.c
+                        ../emulators/apple_iie/xa_embedded/xaa.c
+                        ../emulators/apple_iie/xa_embedded/xacharset.c
+                        ../emulators/apple_iie/xa_embedded/xal.c
+                        ../emulators/apple_iie/xa_embedded/xao.c
+                        ../emulators/apple_iie/xa_embedded/xap.c
+                        ../emulators/apple_iie/xa_embedded/xar.c
+                        ../emulators/apple_iie/xa_embedded/xar2.c
+                        ../emulators/apple_iie/xa_embedded/xat.c
+                        ../emulators/apple_iie/xa_embedded/xau.c
                     )
 
 include_directories(    ${VERILATOR_INC}
@@ -116,27 +116,27 @@ include_directories(    ${VERILATOR_INC}
                         #/home/marcio/Projects/GIT_Dev/SDL/build/include/SDL2
 
                         ../
-                        ../graphics
-                        ../system
-                        ../framework
-                        ../drivers
-                        ../sdl_library
-                        ../xa_embedded
+                        ../host_common/graphics
+                        ../host_common/system
+                        ../host_common/framework
+                        ../host_common/drivers
+                        ../host_common/sdl_library
+                        ../emulators/apple_iie/xa_embedded
 
-                        ../emulator/rtl_video_ctrl
-                        ../emulator/rtl_cpu_65816
-                        ../emulator/onboard
-                        ../emulator/slot_peripherals
+                        ../emulators/apple_iie/emulator/rtl_video_ctrl
+                        ../emulators/apple_iie/emulator/rtl_cpu_65816
+                        ../emulators/apple_iie/emulator/onboard
+                        ../emulators/apple_iie/emulator/slot_peripherals
 
-                        ../emulator/rtl_cpu_65816
-                        ../emulator/rtl_video_ctrl
+                        ../emulators/apple_iie/emulator/rtl_cpu_65816
+                        ../emulators/apple_iie/emulator/rtl_video_ctrl
 
-                        ../emulator/disasm_65816
-                        ../emulator
+                        ../emulators/apple_iie/emulator/disasm_65816
+                        ../emulators/apple_iie/emulator
 
-                        ../source
+                        ../emulators/apple_iie/source
                         ../self_test
-                        ../cpld
+                        ../emulators/apple_iie/emulators/apple_iie/cpld
 
                         )
 
@@ -156,7 +156,7 @@ target_link_libraries(${MODULE_NAME} ${RTL_MODEL_TB} verilated SDL2 m dl)
 
 #add_custom_target   (   build_rtl_TB ALL
 #                        COMMAND ./build.sh IOU_MMU_tb.v
-#                        WORKING_DIRECTORY ${CMAKE_HOME_DIRECTORY}/../rtl_IOU_MMU_TB
+#                        WORKING_DIRECTORY ${CMAKE_HOME_DIRECTORY}/../rtl/apple_fpga/rtl_IOU_MMU_TB
 #                        COMMENT "Build RTL"
 #                    )
 

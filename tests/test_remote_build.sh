@@ -9,19 +9,19 @@ export PATH="$test_root/bin:$PATH"
 export RTL_BUILD_HOST=fake-rtl
 mkdir -p "$HOME/Tools/atf15xx_yosys/vendor" "$test_root/bin"
 fixture="$test_root/project"
-mkdir -p "$fixture/scripts" "$fixture/rtl_MMU" "$fixture/rtl_IOU"
+mkdir -p "$fixture/scripts" "$fixture/rtl/apple_fpga/rtl_MMU" "$fixture/rtl/apple_fpga/rtl_IOU"
 cp "$project_root/scripts/"*.sh "$fixture/scripts/"
-printf 'module MMU; endmodule\n' > "$fixture/rtl_MMU/MMU.v"
-printf 'module MMU_part; endmodule\n' > "$fixture/rtl_MMU/MMU_part.v"
-printf 'module IOU; endmodule\n' > "$fixture/rtl_IOU/IOU.v"
-printf 'module IOU_part; endmodule\n' > "$fixture/rtl_IOU/IOU_part.v"
+printf 'module MMU; endmodule\n' > "$fixture/rtl/apple_fpga/rtl_MMU/MMU.v"
+printf 'module MMU_part; endmodule\n' > "$fixture/rtl/apple_fpga/rtl_MMU/MMU_part.v"
+printf 'module IOU; endmodule\n' > "$fixture/rtl/apple_fpga/rtl_IOU/IOU.v"
+printf 'module IOU_part; endmodule\n' > "$fixture/rtl/apple_fpga/rtl_IOU/IOU_part.v"
 # MMU_io in the real project instantiates these reusable hardware helpers,
-# which currently reside in rtl_IOU rather than rtl_MMU.
+# which currently reside in rtl/apple_fpga/rtl_IOU rather than rtl/apple_fpga/rtl_MMU.
 for shared in TTL_ls138_2 TTL_ls259 IOU_exp16 IOU_toggle_d; do
-    printf 'module %s; endmodule\n' "$shared" > "$fixture/rtl_IOU/$shared.v"
+    printf 'module %s; endmodule\n' "$shared" > "$fixture/rtl/apple_fpga/rtl_IOU/$shared.v"
 done
-printf 'STALE EDIF\n' > "$fixture/rtl_MMU/MMU.edif"
-printf 'not a physical top\n' > "$fixture/rtl_IOU_MMU_TB.v"
+printf 'STALE EDIF\n' > "$fixture/rtl/apple_fpga/rtl_MMU/MMU.edif"
+printf 'not a physical top\n' > "$fixture/rtl/apple_fpga/rtl_IOU_MMU_TB.v"
 
 atf_root="$HOME/Tools/atf15xx_yosys"
 printf 'lib\n' > "$atf_root/cells.lib"
@@ -110,9 +110,9 @@ run() { (cd "$fixture" && ./scripts/build-cpld.sh "$@") > "$test_root/last.log" 
 fail() { if run "$@"; then cat "$test_root/last.log"; echo "Expected failure: $*" >&2; exit 1; fi; }
 
 run mmu
-mapfile -t dirs < <(find "$fixture/build/rtl-cpld" -mindepth 1 -maxdepth 1 -type d -name 'MMU_*')
+mapfile -t dirs < <(find "$fixture/rtl/build/rtl-cpld" -mindepth 1 -maxdepth 1 -type d -name 'MMU_*')
 [[ ${#dirs[@]} == 1 && -s ${dirs[0]}/MMU.edif && -s ${dirs[0]}/MMU.jed ]]
-[[ ${dirs[0]} == "$fixture/build/rtl-cpld/MMU_20261121_171134" ]]
+[[ ${dirs[0]} == "$fixture/rtl/build/rtl-cpld/MMU_20261121_171134" ]]
 [[ -s ${dirs[0]}/sources.sha256 && -s ${dirs[0]}/toolchain.txt && -s ${dirs[0]}/synth.ys ]]
 [[ -f ${dirs[0]}/MMU.pin ]]
 [[ $(cat "${dirs[0]}/MMU.edif") == 'edif for MMU' ]]
@@ -120,38 +120,38 @@ mapfile -t dirs < <(find "$fixture/build/rtl-cpld" -mindepth 1 -maxdepth 1 -type
 note 'MMU: reads MMU sources plus four shared helpers, excludes IOU top, fits ASV and returns artifacts'
 
 CPLD_IOU_DEFINES=IOU_COMPLETE run iou
-mapfile -t ios < <(find "$fixture/build/rtl-cpld" -mindepth 1 -maxdepth 1 -type d -name 'IOU_*')
+mapfile -t ios < <(find "$fixture/rtl/build/rtl-cpld" -mindepth 1 -maxdepth 1 -type d -name 'IOU_*')
 [[ ${#ios[@]} == 1 && -s ${ios[0]}/IOU.fit && -s ${ios[0]}/IOU.jed ]]
-[[ ${ios[0]} == "$fixture/build/rtl-cpld/IOU_20261121_171134" ]]
+[[ ${ios[0]} == "$fixture/rtl/build/rtl-cpld/IOU_20261121_171134" ]]
 grep -q -- '-DIOU_COMPLETE' "${ios[0]}/synth.ys"
 [[ ! -f ${ios[0]}/MMU.edif ]]
 note 'IOU: uses independent source files and explicit IOU_COMPLETE define'
 
 CPLD_MMU_DEFINES=FULL_MMU_ADDR run mmu
-grep -ql -- '-DFULL_MMU_ADDR' "$fixture"/build/rtl-cpld/MMU_*/synth.ys
+grep -ql -- '-DFULL_MMU_ADDR' "$fixture"/rtl/build/rtl-cpld/MMU_*/synth.ys
 note 'MMU: optional FULL_MMU_ADDR included in synthesis'
 
 CPLD_MMU_DEFINES=SPK_IN_MMU run mmu
-grep -ql -- '-DSPK_IN_MMU' "$fixture"/build/rtl-cpld/MMU_*/synth.ys
+grep -ql -- '-DSPK_IN_MMU' "$fixture"/rtl/build/rtl-cpld/MMU_*/synth.ys
 note 'MMU: SPK_IN_MMU variant includes shared IOU_toggle_d helper'
 
 # Missing dependencies must fail loudly rather than producing a silently
 # incomplete netlist. Restore the file for subsequent all/failure tests.
-mv "$fixture/rtl_IOU/TTL_ls259.v" "$fixture/rtl_IOU/TTL_ls259.v.hidden"
+mv "$fixture/rtl/apple_fpga/rtl_IOU/TTL_ls259.v" "$fixture/rtl/apple_fpga/rtl_IOU/TTL_ls259.v.hidden"
 fail mmu
 grep -q 'Missing shared MMU dependency.*TTL_ls259.v' "$test_root/last.log"
-mv "$fixture/rtl_IOU/TTL_ls259.v.hidden" "$fixture/rtl_IOU/TTL_ls259.v"
+mv "$fixture/rtl/apple_fpga/rtl_IOU/TTL_ls259.v.hidden" "$fixture/rtl/apple_fpga/rtl_IOU/TTL_ls259.v"
 note 'MMU: missing cross-directory shared module fails clearly'
 
 run all
-[[ $(find "$fixture/build/rtl-cpld" -mindepth 1 -maxdepth 1 -type d -name 'MMU_*' | wc -l) == 4 ]]
-[[ $(find "$fixture/build/rtl-cpld" -mindepth 1 -maxdepth 1 -type d -name 'IOU_*' | wc -l) == 2 ]]
-[[ -d "$fixture/build/rtl-cpld/MMU_20261121_171134_03" ]]
-[[ -d "$fixture/build/rtl-cpld/IOU_20261121_171134_01" ]]
+[[ $(find "$fixture/rtl/build/rtl-cpld" -mindepth 1 -maxdepth 1 -type d -name 'MMU_*' | wc -l) == 4 ]]
+[[ $(find "$fixture/rtl/build/rtl-cpld" -mindepth 1 -maxdepth 1 -type d -name 'IOU_*' | wc -l) == 2 ]]
+[[ -d "$fixture/rtl/build/rtl-cpld/MMU_20261121_171134_03" ]]
+[[ -d "$fixture/rtl/build/rtl-cpld/IOU_20261121_171134_01" ]]
 note 'all: two independent builds; non-overwriting per-run output directories'
 
-[[ -f "$fixture/build/rtl-cpld/MMU_20261121_171134/MMU.jed" ]]
-[[ -f "$fixture/build/rtl-cpld/MMU_20261121_171134_01/MMU.jed" ]]
+[[ -f "$fixture/rtl/build/rtl-cpld/MMU_20261121_171134/MMU.jed" ]]
+[[ -f "$fixture/rtl/build/rtl-cpld/MMU_20261121_171134_01/MMU.jed" ]]
 note 'timestamp collisions use numeric suffixes without replacing older results'
 
 MOCK_TIMESTAMP=wrong fail mmu
@@ -168,12 +168,12 @@ MOCK_SSH_FAIL=1 fail mmu
 note 'SSH failure returns nonzero'
 
 MOCK_YOSYS_FAIL=1 fail mmu
-latest="$fixture/build/rtl-cpld/MMU_20261121_171134_04"
+latest="$fixture/rtl/build/rtl-cpld/MMU_20261121_171134_04"
 [[ -f "$latest/yosys.log" && ! -e "$latest/MMU.jed" ]]
 note 'Yosys failure retains diagnostics without presenting a stale JEDEC'
 
 MOCK_FITTER_FAIL=1 fail iou
-latest="$fixture/build/rtl-cpld/IOU_20261121_171134_02"
+latest="$fixture/rtl/build/rtl-cpld/IOU_20261121_171134_02"
 [[ -f "$latest/fitter.log" && -s "$latest/IOU.edif" && ! -e "$latest/IOU.jed" ]]
 note 'fitter failure retains EDIF and diagnostics, returns nonzero'
 

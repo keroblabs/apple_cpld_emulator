@@ -10,8 +10,8 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-FW = ROOT / "firmware/bootloader"
-RTL = ROOT / "rtl_single"
+FW = ROOT / "emulators/apple_iie/firmware/bootloader"
+RTL = ROOT / "rtl/apple_fpga/rtl_single"
 
 
 def render_rom(name, bits, image):
@@ -182,7 +182,7 @@ def main():
             FW / "boot_stage0.hex": "".join(f"{b:02x}\n" for b in stage0),
             RTL / "boot_stage0_rom.v": render_rom("boot_stage0_rom", 6, stage0),
             FW / "boot_stage1.hex": "".join(f"{b:02x}\n" for b in stage1),
-            ROOT / "emulator/onboard/boot_stage1_image.h": render_stage1_header(stage1),
+            ROOT / "emulators/apple_iie/emulator/onboard/boot_stage1_image.h": render_stage1_header(stage1),
         }
         write_outputs(outputs, args.check)
         print(f"BOOT_STAGE0 at $FFC0: {stage0_used_bytes} code bytes; 6 vector bytes; 64 total")
