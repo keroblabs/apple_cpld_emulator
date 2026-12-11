@@ -3,13 +3,13 @@
 set -euo pipefail
 
 tests_dir="$(cd "$(dirname "$0")" && pwd)"
-repo_dir="$(cd "$tests_dir/../../.." && pwd)"
-cd "$repo_dir"
+repo_dir="$(cd "$tests_dir/../../../../.." && pwd)"
+cd "$repo_dir/emulators/apple_iie"
 build_dir="$(mktemp -d)"
-original_image="$repo_dir/images/harddrive/hdd_01.bin"
+original_image="$repo_dir/emulators/apple_iie/images/harddrive/hdd_01.bin"
 original_hash="$(sha256sum -- "$original_image" | awk '{print $1}')"
 echo "Original HDD image SHA-256 before tests: $original_hash"
-original_disk="$repo_dir/images/discs/solo-flight.dsk"
+original_disk="$repo_dir/emulators/apple_iie/images/discs/solo-flight.dsk"
 disk_hash=""
 disk_root=-
 
@@ -22,7 +22,7 @@ cleanup() {
         echo "FAIL: original HDD image changed during verification" >&2
         status=1
     fi
-    if [[ -n "$(git -C "$repo_dir" status --porcelain -- images/harddrive/hdd_01.bin)" ]]; then
+    if [[ -n "$(git -C "$repo_dir" status --porcelain -- emulators/apple_iie/images/harddrive/hdd_01.bin)" ]]; then
         echo "FAIL: original HDD image has a Git worktree or index change" >&2
         status=1
     fi
@@ -47,20 +47,20 @@ verilator="$VERILATOR_ROOT/bin/verilator"
 # Oscillator-domain peripherals use the same real /14 divider as the system
 # integration. Run their directed asynchronous-clock and timing checks first.
 if [[ "${EM0001_PRODUCTION_PROBE_ONLY:-0}" != 1 ]]; then
-    bash "$repo_dir/tests/test_clock_block.sh"
-    bash "$repo_dir/tests/test_mailbox_cdc.sh"
-    bash "$repo_dir/tests/test_paddle_block.sh"
+    bash "$repo_dir/rtl/apple_fpga/verification/test_clock_block.sh"
+    bash "$repo_dir/rtl/apple_fpga/verification/test_mailbox_cdc.sh"
+    bash "$repo_dir/rtl/apple_fpga/verification/test_paddle_block.sh"
 fi
 
-onboard="$repo_dir/emulator/onboard"
-cpld="$repo_dir/cpld"
-rtl_single="${CPLD_RTL_DIR:-$repo_dir/rtl_single}"
+onboard="$repo_dir/emulators/apple_iie/emulator/onboard"
+cpld="$repo_dir/emulators/apple_iie/cpld"
+rtl_single="${CPLD_RTL_DIR:-$repo_dir/rtl/apple_fpga/rtl_single}"
 rtl_files=("$rtl_single"/*.v)
-headers=("-I$onboard" "-I$cpld" "-I$repo_dir/system"
-         "-I$repo_dir/source" "-I$repo_dir/framework"
-         "-I$repo_dir/emulator/rtl_video_ctrl" "-I$repo_dir/emulator/slot_peripherals"
-         "-I$repo_dir/emulator/rtl_cpu_65816" "-I$repo_dir/emulator/disasm_65816"
-         "-I$repo_dir/xa_embedded")
+headers=("-I$onboard" "-I$cpld" "-I$repo_dir/host_common/system"
+         "-I$repo_dir/emulators/apple_iie/source" "-I$repo_dir/host_common/framework"
+         "-I$repo_dir/emulators/apple_iie/emulator/rtl_video_ctrl" "-I$repo_dir/emulators/apple_iie/emulator/slot_peripherals"
+         "-I$repo_dir/emulators/apple_iie/emulator/rtl_cpu_65816" "-I$repo_dir/emulators/apple_iie/emulator/disasm_65816"
+         "-I$repo_dir/emulators/apple_iie/xa_embedded")
 
 verify_image() {
     local image="$1"
@@ -98,24 +98,24 @@ test_cflags=(-std=c11 -Wall -Wextra -Werror -O2 -DFILESYS_DRV_TEST -DIOMEM_CONTR
 "$CC" "${test_cflags[@]}" -c "$onboard/keyboard_controller.c" -o "$build_dir/keyboard_controller.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/board_service.c" -o "$build_dir/board_service.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/onboard_transport.c" -o "$build_dir/onboard_transport.o"
-"$CC" "${test_cflags[@]}" -c "$repo_dir/source/filesys_drv.c" -o "$build_dir/filesys_drv.o"
+"$CC" "${test_cflags[@]}" -c "$repo_dir/emulators/apple_iie/source/filesys_drv.c" -o "$build_dir/filesys_drv.o"
 "$CC" -std=c11 -Wall -Wextra -Werror -O2 "${headers[@]}" \
     -c "$onboard/memory_controller.c" -o "$build_dir/memory_controller.o"
 "$CC" -std=c11 -O2 "${headers[@]}" \
-    -c "$repo_dir/emulator/rtl_video_ctrl/mmu_controller.c" -o "$build_dir/mmu_controller.o"
+    -c "$repo_dir/emulators/apple_iie/emulator/rtl_video_ctrl/mmu_controller.c" -o "$build_dir/mmu_controller.o"
 "$CC" -std=c11 -O2 "${headers[@]}" \
-    -c "$repo_dir/emulator/rtl_video_ctrl/sw_switch.c" -o "$build_dir/sw_switch.o"
+    -c "$repo_dir/emulators/apple_iie/emulator/rtl_video_ctrl/sw_switch.c" -o "$build_dir/sw_switch.o"
 "$CC" -std=c11 -Wall -Wextra -Werror -O2 -I"$onboard" \
     -c "$onboard/rom_backing.c" -o "$build_dir/rom_backing.o"
 "$CC" "${test_cflags[@]}" -c "$onboard/rom_firmware.c" -o "$build_dir/rom_firmware.o"
 "$CC" -std=c11 -O2 "${headers[@]}" \
-    -c "$repo_dir/emulator/slot_peripherals/disc_drive.c" -o "$build_dir/disc_drive.o"
+    -c "$repo_dir/emulators/apple_iie/emulator/slot_peripherals/disc_drive.c" -o "$build_dir/disc_drive.o"
 "$CC" -std=c11 -O2 "${headers[@]}" \
-    -c "$repo_dir/emulator/rtl_cpu_65816/rtl_cpu_65816.c" -o "$build_dir/rtl_cpu_65816.o"
+    -c "$repo_dir/emulators/apple_iie/emulator/rtl_cpu_65816/rtl_cpu_65816.c" -o "$build_dir/rtl_cpu_65816.o"
 "$CC" -std=c11 -O2 "${headers[@]}" \
-    -c "$repo_dir/emulator/disasm_65816/disasm_816.c" -o "$build_dir/disasm_816.o"
+    -c "$repo_dir/emulators/apple_iie/emulator/disasm_65816/disasm_816.c" -o "$build_dir/disasm_816.o"
 xa_objects=()
-for xa_source in "$repo_dir"/xa_embedded/*.c; do
+for xa_source in "$repo_dir"/emulators/apple_iie/xa_embedded/*.c; do
     xa_object="$build_dir/xa_$(basename "${xa_source%.c}").o"
     "$CC" -std=c11 -O2 -DFILESYS_DRV_TEST "${headers[@]}" \
         -c "$xa_source" -o "$xa_object"
@@ -168,10 +168,10 @@ fi
 
 "$build_dir/cpld_top/Vcpld_top" --rom-download-stream "$fixture_root" || exit $?
 "$build_dir/cpld_top/Vcpld_top" --rom-download "$fixture_root" || exit $?
-"$build_dir/cpld_top/Vcpld_top" --boot-stage1 "$repo_dir/firmware/bootloader/boot_stage1.hex" || exit $?
-"$build_dir/cpld_top/Vcpld_top" --boot-rom-registers "$repo_dir/firmware/bootloader/boot_stage0.hex" || exit $?
-ROM_BOOT_MODE=integrated "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/images" || exit $?
-ROM_BOOT_MODE=desktop "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/images" || exit $?
+"$build_dir/cpld_top/Vcpld_top" --boot-stage1 "$repo_dir/emulators/apple_iie/firmware/bootloader/boot_stage1.hex" || exit $?
+"$build_dir/cpld_top/Vcpld_top" --boot-rom-registers "$repo_dir/emulators/apple_iie/firmware/bootloader/boot_stage0.hex" || exit $?
+ROM_BOOT_MODE=integrated "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/emulators/apple_iie/images" || exit $?
+ROM_BOOT_MODE=desktop "$build_dir/cpld_top/Vcpld_top" --production-rom-boot "$repo_dir/emulators/apple_iie/images" || exit $?
 HW0016_TIMING_TRACE="$repo_dir/docs/verification/CPLD-HW-0016/traces/cpu-bus-timing.csv" \
     "$build_dir/cpld_top/Vcpld_top" --hw0016-timing || exit $?
 CPLD_EM0001_TIMING_TRACE="$repo_dir/docs/verification/CPLD-EM-0001/traces/cpu-bus-timing.csv" \
@@ -192,9 +192,9 @@ else
     "$build_dir/cpld_top/Vcpld_top" --desktop-cpu "$disk_root" || status=1
 fi
 verify_image "$build_dir/bus-default.bin"
-bash "$repo_dir/tests/test_hw0009_data_bus_mutation.sh"
-bash "$repo_dir/tests/test_hw0010_bank7_mutation.sh"
-bash "$repo_dir/tests/test_hw0016_timing_mutations.sh"
-bash "$repo_dir/tests/test_em0001_timing_mutations.sh"
-bash "$repo_dir/tests/test_em0001_production_mutations.sh"
+bash "$repo_dir/rtl/apple_fpga/verification/test_hw0009_data_bus_mutation.sh"
+bash "$repo_dir/rtl/apple_fpga/verification/test_hw0010_bank7_mutation.sh"
+bash "$repo_dir/rtl/apple_fpga/verification/test_hw0016_timing_mutations.sh"
+bash "$repo_dir/emulators/apple_iie/verification/test_em0001_timing_mutations.sh"
+bash "$repo_dir/emulators/apple_iie/verification/test_em0001_production_mutations.sh"
 exit "$status"

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
+repo_dir="$(cd "$(dirname "$0")/../../.." && pwd)"
 build_dir="$(mktemp -d)"
 cleanup() { rm -rf -- "$build_dir"; }
 trap cleanup EXIT
 
-rtl_dir="$repo_dir/rtl_single"
-probe="$repo_dir/tests/hw0009_data_bus_oe_probe.cpp"
+rtl_dir="$repo_dir/rtl/apple_fpga/rtl_single"
+probe="$repo_dir/rtl/apple_fpga/verification/hw0009_data_bus_oe_probe.cpp"
 verilator="${VERILATOR_ROOT:-$HOME/Tools/verilator}/bin/verilator"
 if [[ ! -x "$verilator" ]]; then
     verilator="$(command -v verilator || true)"

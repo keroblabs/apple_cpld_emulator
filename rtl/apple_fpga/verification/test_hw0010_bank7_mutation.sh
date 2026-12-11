@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
+repo_dir="$(cd "$(dirname "$0")/../../.." && pwd)"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf -- "$tmp_dir"' EXIT
-rtl_dir="$repo_dir/rtl_single"
-probe="$repo_dir/tests/hw0010_bank7_mutation_probe.cpp"
+rtl_dir="$repo_dir/rtl/apple_fpga/rtl_single"
+probe="$repo_dir/rtl/apple_fpga/verification/hw0010_bank7_mutation_probe.cpp"
 verilator="${VERILATOR_ROOT:-$HOME/Tools/verilator}/bin/verilator"
 if [[ ! -x "$verilator" ]]; then
     verilator="$(command -v verilator || true)"

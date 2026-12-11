@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 ulimit -c 0
 
-repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 evidence_dir=${EM0001_MUTATION_EVIDENCE_DIR:-"$repo_dir/docs/verification/CPLD-EM-0001/mutations"}
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -13,7 +13,7 @@ summary="$evidence_dir/production-results.txt"
 run_mutation() {
     local name=$1 target=$2 expected=$3 rtl_dir="$tmp/$1/rtl"
     mkdir -p "$rtl_dir"
-    cp -- "$repo_dir/rtl_single/"*.v "$rtl_dir/"
+    cp -- "$repo_dir/rtl/apple_fpga/rtl_single/"*.v "$rtl_dir/"
 
     if [[ "$name" == missing_sram_read_driver ]]; then
         python3 - "$rtl_dir/mmu_addr.v" <<'PY'
@@ -51,7 +51,7 @@ PY
     CPLD_RTL_DIR="$rtl_dir" \
         EM0001_PRODUCTION_PROBE_ONLY=1 \
         EM0001_PROBE_TARGET="$target" \
-        bash "$repo_dir/emulator/onboard/verification/run_tests.sh" \
+        bash "$repo_dir/emulators/apple_iie/emulator/onboard/verification/run_tests.sh" \
         > "$log" 2>&1 || status=$?
 
     if [[ $status -eq 0 ]] || \

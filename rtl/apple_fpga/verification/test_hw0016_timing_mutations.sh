@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 evidence_dir=${HW0016_MUTATION_EVIDENCE_DIR:-"$repo_dir/docs/verification/CPLD-HW-0016/mutations"}
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -16,14 +16,14 @@ if [[ -z "$verilator" || ! -x "$verilator" ]]; then
     exit 2
 fi
 
-probe="$repo_dir/tests/hw0016_timing_probe.cpp"
+probe="$repo_dir/rtl/apple_fpga/verification/hw0016_timing_probe.cpp"
 summary="$evidence_dir/results.txt"
 : > "$summary"
 
 build_probe() {
     local name=$1 rtl_dir="$tmp/$1/rtl" obj_dir="$tmp/$1/obj"
     mkdir -p "$rtl_dir" "$obj_dir"
-    cp -- "$repo_dir/rtl_single/"*.v "$rtl_dir/"
+    cp -- "$repo_dir/rtl/apple_fpga/rtl_single/"*.v "$rtl_dir/"
     if [[ "$name" != clean ]]; then
         python3 - "$rtl_dir" "$name" <<'PY'
 from pathlib import Path

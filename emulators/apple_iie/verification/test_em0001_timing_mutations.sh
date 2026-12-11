@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 ulimit -c 0
 
-repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 evidence_dir=${EM0001_MUTATION_EVIDENCE_DIR:-"$repo_dir/docs/verification/CPLD-EM-0001/mutations"}
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -26,10 +26,10 @@ trace_path=${EM0001_TIMING_TRACE:-"$repo_dir/docs/verification/CPLD-EM-0001/trac
 build_probe() {
     local name=$1 rtl_dir="$tmp/$1/rtl" obj_dir="$tmp/$1/obj"
     mkdir -p "$rtl_dir" "$obj_dir" "$tmp/$name/cpp"
-    cp -- "$repo_dir/rtl_single/"*.v "$rtl_dir/"
-    cp -- "$repo_dir/cpld/rtl_model.cpp" "$repo_dir/cpld/rtl_interface.cpp" \
-        "$repo_dir/cpld/rtl_cpu_bus.cpp" "$repo_dir/cpld/rtl_memory_bus.cpp" \
-        "$repo_dir/cpld/rtl_interconnect.cpp" "$repo_dir/cpld/rtl_spi_slave.cpp" \
+    cp -- "$repo_dir/rtl/apple_fpga/rtl_single/"*.v "$rtl_dir/"
+    cp -- "$repo_dir/emulators/apple_iie/cpld/rtl_model.cpp" "$repo_dir/emulators/apple_iie/cpld/rtl_interface.cpp" \
+        "$repo_dir/emulators/apple_iie/cpld/rtl_cpu_bus.cpp" "$repo_dir/emulators/apple_iie/cpld/rtl_memory_bus.cpp" \
+        "$repo_dir/emulators/apple_iie/cpld/rtl_interconnect.cpp" "$repo_dir/emulators/apple_iie/cpld/rtl_spi_slave.cpp" \
         "$tmp/$name/cpp/"
 
     if [[ "$name" == cached_read_at_phi2_fall ]]; then
@@ -82,22 +82,22 @@ path.write_text(text.replace(old, new))
 PY
     fi
 
-    local c_includes="-I$repo_dir/cpld -I$repo_dir/system -I$repo_dir/framework -I$repo_dir/emulator/onboard -I$repo_dir/emulator/rtl_cpu_65816 -I$repo_dir/emulator/rtl_video_ctrl -I$repo_dir/emulator/slot_peripherals"
+    local c_includes="-I$repo_dir/emulators/apple_iie/cpld -I$repo_dir/host_common/system -I$repo_dir/host_common/framework -I$repo_dir/emulators/apple_iie/emulator/onboard -I$repo_dir/emulators/apple_iie/emulator/rtl_cpu_65816 -I$repo_dir/emulators/apple_iie/emulator/rtl_video_ctrl -I$repo_dir/emulators/apple_iie/emulator/slot_peripherals"
     "$cc" -std=c11 -O2 -ffunction-sections -fdata-sections $c_includes \
-        -c "$repo_dir/emulator/onboard/board_service.c" \
+        -c "$repo_dir/emulators/apple_iie/emulator/onboard/board_service.c" \
         -o "$tmp/$name/board_service.o"
     "$cc" -std=c11 -O2 -ffunction-sections -fdata-sections $c_includes \
-        -c "$repo_dir/emulator/onboard/memory_controller.c" \
+        -c "$repo_dir/emulators/apple_iie/emulator/onboard/memory_controller.c" \
         -o "$tmp/$name/memory_controller.o"
 
-    local includes="-I$repo_dir/cpld -I$repo_dir/system -I$repo_dir/framework -I$repo_dir/emulator/onboard -I$repo_dir/emulator/rtl_cpu_65816 -I$repo_dir/emulator/rtl_video_ctrl -I$repo_dir/emulator/slot_peripherals -I$repo_dir/rtl_single/obj_dir -I$verilator_root/include -I$verilator_root/include/vltstd"
+    local includes="-I$repo_dir/emulators/apple_iie/cpld -I$repo_dir/host_common/system -I$repo_dir/host_common/framework -I$repo_dir/emulators/apple_iie/emulator/onboard -I$repo_dir/emulators/apple_iie/emulator/rtl_cpu_65816 -I$repo_dir/emulators/apple_iie/emulator/rtl_video_ctrl -I$repo_dir/emulators/apple_iie/emulator/slot_peripherals -I$repo_dir/rtl/build/apple_fpga/rtl_single/obj_dir -I$verilator_root/include -I$verilator_root/include/vltstd"
     "$verilator" --cc --exe --build -j 2 -Wno-UNUSEDPARAM --pins-inout-enables \
         --top-module cpld_top --Mdir "$obj_dir" -I"$rtl_dir" \
         -CFLAGS "$includes -std=c++17 -ffunction-sections -fdata-sections" \
         -LDFLAGS "$tmp/$name/board_service.o $tmp/$name/memory_controller.o -Wl,--gc-sections" \
         "$rtl_dir"/*.v \
-        "$repo_dir/emulator/onboard/verification/test_em0001_timing.cpp" \
-        "$repo_dir/tests/em0001_timing_probe_main.cpp" \
+        "$repo_dir/emulators/apple_iie/emulator/onboard/verification/test_em0001_timing.cpp" \
+        "$repo_dir/emulators/apple_iie/verification/em0001_timing_probe_main.cpp" \
         "$tmp/$name/cpp/rtl_model.cpp" "$tmp/$name/cpp/rtl_interface.cpp" \
         "$tmp/$name/cpp/rtl_cpu_bus.cpp" "$tmp/$name/cpp/rtl_memory_bus.cpp" \
         "$tmp/$name/cpp/rtl_interconnect.cpp" "$tmp/$name/cpp/rtl_spi_slave.cpp" \
