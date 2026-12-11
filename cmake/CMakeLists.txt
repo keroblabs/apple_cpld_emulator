@@ -73,7 +73,7 @@ set(SOURCE_FILES        ../emulators/apple_iie/cpld/rtl_model.cpp
                         ../host_common/graphics/draw.c
                         ../host_common/graphics/graphics.c
                         ../host_common/graphics/font_4x6.c
-                        ../host_common/graphics/font8x8.c
+                        ../host_common/graphics/font_8x8.c
                         ../host_common/graphics/font_12x16.c
 
                         ../host_common/sdl_library/sdl_input.c
